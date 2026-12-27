@@ -10,7 +10,7 @@ ApplicationWindow {
     minimumWidth: 980
     minimumHeight: 640
     visible: true
-    title: "Quantum Store"
+    title: tr.t("Quantum Store")
     color: theme.bg
     onClosing: store.quitWhenIdle()
 
@@ -22,9 +22,9 @@ ApplicationWindow {
     Theme { id: theme }
 
     readonly property var nav: [
-        { id: "inicio", icon: "home", text: "Inicio" },
-        { id: "juegos", icon: "sports_esports", text: "Juegos" },
-        { id: "instaladas", icon: "apps", text: "Tus apps" },
+        { id: "inicio", icon: "home", text: tr.t("Inicio") },
+        { id: "juegos", icon: "sports_esports", text: tr.t("Juegos") },
+        { id: "instaladas", icon: "apps", text: tr.t("Tus apps") },
     ]
 
     RowLayout {
@@ -54,8 +54,8 @@ ApplicationWindow {
                     }
                     ColumnLayout {
                         spacing: -2
-                        T { text: "Quantum"; font.pixelSize: 20; font.weight: Font.ExtraBold }
-                        T { text: "STORE"; font.pixelSize: 11; font.weight: Font.DemiBold; font.letterSpacing: 4; color: theme.muted }
+                        T { text: tr.t("Quantum"); font.pixelSize: 20; font.weight: Font.ExtraBold }
+                        T { text: "STORE"; font.pixelSize: 12; font.weight: Font.DemiBold; font.letterSpacing: 4; color: theme.muted }
                     }
                 }
 
@@ -70,8 +70,19 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         implicitHeight: 48
                         radius: 24
+                        activeFocusOnTab: true
+                        Accessible.role: Accessible.Button
+                        Accessible.name: navItem.modelData.text + (navItem.on ? tr.t(", sección activa") : "")
+                        Accessible.onPressAction: window.go(navItem.modelData.id)
+                        Keys.onReturnPressed: window.go(navItem.modelData.id)
+                        Keys.onSpacePressed: window.go(navItem.modelData.id)
                         color: on ? theme.primaryContainer : navArea.containsMouse ? theme.high : "transparent"
                         Behavior on color { ColorAnimation { duration: 180 } }
+                        Rectangle {
+                            anchors.fill: parent; radius: parent.radius; color: "transparent"
+                            border.width: navItem.activeFocus ? 2 : 0; border.color: theme.primary
+                            z: 5; visible: navItem.activeFocus
+                        }
                         RowLayout {
                             anchors.fill: parent
                             anchors.leftMargin: 18
@@ -99,7 +110,7 @@ ApplicationWindow {
 
                 // Trabajos en curso (instalaciones)
                 Repeater {
-                    model: store.jobs
+                    model: store?.jobs ?? []
                     Rectangle {
                         id: jobCard
                         required property var modelData
@@ -140,21 +151,34 @@ ApplicationWindow {
                                     Behavior on width { NumberAnimation { duration: 200 } }
                                 }
                             }
-                            T { Layout.fillWidth: true; text: jobCard.modelData.line; font.pixelSize: 11; color: theme.muted }
+                            T {
+                                Layout.fillWidth: true
+                                text: jobCard.modelData.line
+                                font.pixelSize: 12
+                                color: theme.muted
+                                wrapMode: Text.Wrap
+                                maximumLineCount: 5
+                                elide: Text.ElideRight
+                            }
                         }
                     }
                 }
                 QtObject {
                     id: indet
                     property real t: 0
-                    property var timer: Timer { interval: 30; running: store.jobs.length > 0; repeat: true; onTriggered: indet.t += 0.06 }
+                    property var timer: Timer {
+                        interval: 30
+                        running: (store?.jobs ?? []).some(job => job.state === "running" && job.progress < 0)
+                        repeat: true
+                        onTriggered: indet.t += 0.06
+                    }
                 }
 
                 T {
-                    visible: store.dryrun && !demoMode
+                    visible: (store?.dryrun ?? false) && !demoMode
                     Layout.fillWidth: true
-                    text: "Modo simulación"
-                    font.pixelSize: 11
+                    text: tr.t("Modo simulación")
+                    font.pixelSize: 12
                     color: theme.tertiary
                     horizontalAlignment: Text.AlignHCenter
                 }
@@ -179,6 +203,8 @@ ApplicationWindow {
                     color: backArea.containsMouse ? theme.high : theme.card
                     Sym { anchors.centerIn: parent; text: "arrow_back" }
                     MouseArea { id: backArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                        Accessible.role: Accessible.Button
+                        Accessible.name: tr.t("Volver")
                         onClicked: { window.page = window.prevPage === "detalle" ? "inicio" : window.prevPage; search.text = ""; } }
                 }
                 Rectangle {
@@ -199,6 +225,7 @@ ApplicationWindow {
                             id: search
                             objectName: "search"
                             Layout.fillWidth: true
+                            Accessible.name: tr.t("Buscar apps, juegos o paquetes")
                             font.family: theme.font
                             font.pixelSize: 16
                             color: theme.fg
@@ -209,7 +236,7 @@ ApplicationWindow {
                             T {
                                 anchors.verticalCenter: parent.verticalCenter
                                 visible: !search.text
-                                text: "Busca apps, juegos o paquetes…"
+                                text: tr.t("Busca apps, juegos o paquetes…")
                                 font.pixelSize: 16
                                 color: theme.muted
                             }

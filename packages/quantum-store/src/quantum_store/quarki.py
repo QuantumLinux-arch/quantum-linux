@@ -146,10 +146,12 @@ def owner(desktop_id):
 
 
 def launch(src, id_):
+    if not id_ or str(id_).startswith("-"):
+        return 1
     if src == "flathub":
         cmd = ["flatpak", "run", id_]
     else:
-        desk = [l for l in run(["pacman", "-Qlq", id_]).splitlines() if re.match(r"/usr/share/applications/.*\.desktop$", l)]
+        desk = [l for l in run(["pacman", "-Qlq", "--", id_]).splitlines() if re.match(r"/usr/share/applications/.*\.desktop$", l)]
         if not desk:
             return 1
         cmd = ["gtk-launch", os.path.basename(desk[0])]

@@ -6,4 +6,4 @@ Exec=quantum-exe %f
 Icon=wine
 Terminal=false
 NoDisplay=true
-MimeType=application/x-ms-dos-executable;application/x-msdownload;application/vnd.microsoft.portable-executable;application/x-msi;application/x-ms-installer;application/x-wine-extension-msp;
+MimeType=application/x-ms-dos-executable;application/x-msdownload;application/vnd.microsoft.portable-executable;application/x-msi;application/x-ms-installer;application/x-wine-extension-msp;application/msix;application/vnd.ms-appx;application/x-msix;application/x-appx;

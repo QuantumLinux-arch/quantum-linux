@@ -46,8 +46,8 @@ ApplicationWindow {
             font.pixelSize: 15
             elide: Text.ElideNone
             text: exe.installer
-                ? "Parece un instalador. Quantum lo abrirá con Wine y, cuando termine, el programa aparecerá en tu menú de apps."
-                : "Quantum puede abrirlo con Wine, que permite usar muchos programas de Windows en Linux."
+                ? "Parece un instalador. Quantum lo abrirá con Wine en su propio espacio y, cuando termine, el programa aparecerá en tu menú de apps."
+                : "Quantum puede abrirlo con Wine en su propio espacio, que permite usar muchos programas de Windows en Linux."
         }
 
         // Qué esperar
@@ -86,18 +86,32 @@ ApplicationWindow {
             spacing: 8
             RowLayout {
                 spacing: 10
-                BusyIndicator { running: exe.state === "installing" || exe.state === "preparing"; implicitWidth: 28; implicitHeight: 28 }
+                BusyIndicator { running: exe.state === "installing" || exe.state === "preparing" || exe.state === "running"; implicitWidth: 28; implicitHeight: 28 }
                 Sym { visible: exe.state === "done"; text: "check_circle"; size: 26; fill: 1; color: "#22B573" }
                 Sym { visible: exe.state === "error"; text: "error"; size: 26; fill: 1; color: theme.error }
                 T {
                     Layout.fillWidth: true
                     font.weight: Font.Bold
-                    text: exe.state === "done" ? "Abriendo " + exe.fileName + "…"
-                        : exe.state === "error" ? exe.line
-                        : exe.state === "installing" ? "Instalando Wine (solo esta vez)…" : "Preparando Wine por primera vez…"
+                    wrapMode: Text.WordWrap
+                    elide: Text.ElideNone
+                    text: exe.state === "error" ? exe.line
+                        : exe.state === "done" ? exe.line
+                        : exe.state === "installing" ? "Instalando Wine (solo esta vez)…"
+                        : exe.state === "preparing" ? "Preparando el espacio del programa…"
+                        : exe.state === "running" ? "Ejecutando el instalador…"
+                        : exe.line
                 }
             }
-            T { visible: exe.state === "installing" || exe.state === "preparing"; Layout.fillWidth: true; text: exe.line; color: theme.muted; font.pixelSize: 12 }
+            T {
+                visible: (exe.state === "installing" || exe.state === "preparing" || exe.state === "running") && exe.line !== ""
+                Layout.fillWidth: true
+                text: exe.line
+                color: theme.muted
+                font.pixelSize: 12
+                wrapMode: Text.WordWrap
+                elide: Text.ElideNone
+                maximumLineCount: 2
+            }
         }
 
         CheckBox {
@@ -108,13 +122,16 @@ ApplicationWindow {
         }
 
         RowLayout {
-            visible: exe.state === "ask" || exe.state === "error"
+            visible: exe.state === "ask" || exe.state === "error" || exe.state === "done"
             Layout.fillWidth: true
             spacing: 10
-            Btn { text: "Buscar en la Store"; icon: "search"; style: "outline"; onClicked: exe.searchStore() }
+            Btn { visible: exe.state === "ask" || exe.state === "error"; text: "Buscar en la Store"; icon: "search"; style: "outline"; onClicked: exe.searchStore() }
             Item { Layout.fillWidth: true }
-            Btn { text: "Cancelar"; style: "tonal"; onClicked: Qt.quit() }
-            Btn { text: exe.hasWine ? "Abrir con Wine" : "Instalar Wine y abrir"; icon: "play_arrow"; onClicked: exe.open(remember.checked) }
+            Btn { visible: exe.state === "ask"; text: "Cancelar"; style: "tonal"; onClicked: Qt.quit() }
+            Btn { visible: exe.state === "error"; text: "Cerrar"; style: "outline"; onClicked: Qt.quit() }
+            Btn { visible: exe.state === "done" && exe.canOpen; text: "Abrir ahora"; icon: "play_arrow"; onClicked: exe.openInstalled() }
+            Btn { visible: exe.state === "done"; text: "Cerrar"; style: "outline"; onClicked: Qt.quit() }
+            Btn { visible: exe.state === "ask"; text: exe.hasWine ? "Abrir con Wine" : "Instalar Wine y abrir"; icon: "play_arrow"; onClicked: exe.open(remember.checked) }
         }
     }
 }

@@ -2,7 +2,8 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// Portada: destacados grandes + filas de apps de Flathub.
+// Portada: destacados grandes + filas de apps de Flathub. Mientras carga muestra
+// esqueletos y, si no hay conexión, una tarjeta clara con botón de reintentar.
 Flickable {
     id: pg
     objectName: "flick-inicio"
@@ -11,7 +12,10 @@ Flickable {
     boundsBehavior: Flickable.StopAtBounds
     ScrollBar.vertical: ScrollBar {}
 
-    readonly property var h: store.home || ({})
+    readonly property var h: store?.home ?? ({})
+    readonly property bool loading: (store?.busy ?? []).indexOf("home") >= 0
+    readonly property bool hasContent: ["hero", "popular", "games", "create", "office", "trending"].some(k => (pg.h[k] || []).length > 0)
+    readonly property bool failed: !loading && !hasContent && !!(store?.homeError ?? false)
     property int heroIdx: 0
 
     Timer {
@@ -77,7 +81,7 @@ Flickable {
                         anchors.verticalCenter: parent.verticalCenter
                         width: parent.width * 0.45
                         spacing: 12
-                        Image { source: theme.web(hero.modelData.icon); sourceSize: Qt.size(160, 160); Layout.preferredWidth: 72; Layout.preferredHeight: 72; asynchronous: true }
+                        Image { source: theme.iconSource(hero.modelData.icon); sourceSize: Qt.size(160, 160); Layout.preferredWidth: 72; Layout.preferredHeight: 72; asynchronous: true }
                         T { text: hero.modelData.title; color: "white"; font.pixelSize: 40; font.weight: Font.ExtraBold }
                         T { Layout.fillWidth: true; text: hero.modelData.text; color: Qt.rgba(1, 1, 1, 0.85); font.pixelSize: 17; wrapMode: Text.WordWrap }
                         RowLayout {
@@ -86,7 +90,7 @@ Flickable {
                             Rectangle {
                                 implicitWidth: heroBtn.implicitWidth + 44; implicitHeight: 46; radius: 23
                                 color: heroArea.containsMouse ? "#FFFFFF" : Qt.rgba(1, 1, 1, 0.92)
-                                T { id: heroBtn; anchors.centerIn: parent; text: hero.modelData.installed ? "Abrir" : "Ver más"; color: "#111"; font.weight: Font.Bold }
+                                T { id: heroBtn; anchors.centerIn: parent; text: hero.modelData.installed ? tr.t("Abrir") : tr.t("Ver más"); color: "#111"; font.weight: Font.Bold }
                                 MouseArea { id: heroArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: window.openApp(hero.modelData.key) }
                             }
                         }
@@ -112,19 +116,60 @@ Flickable {
             }
         }
 
-        // carga inicial
+        // carga inicial: esqueletos con la forma del contenido real
         ColumnLayout {
-            visible: (store.busy || []).indexOf("home") >= 0 && !(pg.h.popular || []).length
-            Layout.alignment: Qt.AlignHCenter
-            Layout.topMargin: 120
-            BusyIndicator { Layout.alignment: Qt.AlignHCenter; running: true }
-            T { text: "Cargando la tienda…"; color: theme.muted }
+            visible: pg.loading && !pg.hasContent
+            Layout.fillWidth: true
+            spacing: 24
+            Skeleton { Layout.fillWidth: true; Layout.preferredHeight: 280; radius: 30 }
+            Repeater {
+                model: 2
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 12
+                    Skeleton { Layout.preferredWidth: 210; Layout.preferredHeight: 26; radius: 8 }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 14
+                        Repeater {
+                            model: 4
+                            Skeleton { Layout.fillWidth: true; Layout.preferredHeight: 128; radius: theme.radiusLarge }
+                        }
+                    }
+                }
+            }
         }
 
-        Shelf { title: "Lo más popular"; icon: "local_fire_department"; apps: pg.h.popular || [] }
-        Shelf { title: "Juegos"; icon: "sports_esports"; apps: pg.h.games || [] }
-        Shelf { title: "Para crear"; icon: "movie"; apps: pg.h.create || [] }
-        Shelf { title: "Oficina y estudio"; icon: "description"; apps: pg.h.office || [] }
-        Shelf { title: "En tendencia"; icon: "trending_up"; apps: pg.h.trending || [] }
+        // sin conexión: estado vacío útil y botón de reintentar
+        Rectangle {
+            visible: pg.failed
+            Layout.fillWidth: true
+            Layout.preferredHeight: 320
+            radius: theme.radiusLarge
+            color: theme.card
+            border.width: 1
+            border.color: theme.alpha(theme.fg, 0.08)
+            ColumnLayout {
+                anchors.centerIn: parent
+                width: Math.min(parent.width - 60, 520)
+                spacing: 12
+                Sym { Layout.alignment: Qt.AlignHCenter; text: "cloud_off"; size: 56; fill: 1; color: theme.primary }
+                T { Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; text: tr.t("No pudimos cargar la tienda"); font.pixelSize: 22; font.weight: Font.ExtraBold }
+                T { Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap; color: theme.muted; font.pixelSize: 14
+                    text: tr.t("Revisa tu conexión a internet y vuelve a intentarlo. Mientras tanto puedes usar la búsqueda.") }
+                Btn {
+                    Layout.alignment: Qt.AlignHCenter
+                    Layout.topMargin: 6
+                    icon: "refresh"; text: tr.t("Reintentar")
+                    onClicked: store.loadHome()
+                }
+            }
+        }
+
+        Shelf { title: tr.t("Lo más popular"); icon: "local_fire_department"; apps: pg.h.popular || [] }
+        Shelf { title: tr.t("Juegos"); icon: "sports_esports"; apps: pg.h.games || [] }
+        Shelf { title: tr.t("Para crear"); icon: "movie"; apps: pg.h.create || [] }
+        Shelf { title: tr.t("Oficina y estudio"); icon: "description"; apps: pg.h.office || [] }
+        Shelf { title: tr.t("En tendencia"); icon: "trending_up"; apps: pg.h.trending || [] }
     }
 }

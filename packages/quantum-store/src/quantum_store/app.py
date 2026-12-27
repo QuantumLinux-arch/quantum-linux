@@ -12,6 +12,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 import threading
 import time
@@ -97,6 +98,7 @@ class Store(QObject):
     def __init__(self):
         super().__init__()
         self._home, self._results, self._details = {}, {}, {}
+        self._home_error = False
         self._jobs, self._installed = [], []
         self._busy = set()
         self._colors = {}
@@ -111,6 +113,9 @@ class Store(QObject):
     # ---------------------------------------------------------- propiedades
     @pyqtProperty("QVariant", notify=homeChanged)
     def home(self): return self._home
+
+    @pyqtProperty(bool, notify=homeChanged)
+    def homeError(self): return self._home_error
 
     @pyqtProperty("QVariant", notify=resultsChanged)
     def results(self): return self._results
@@ -163,13 +168,15 @@ class Store(QObject):
                 self.toast.emit("No pude conectarme. Revisa tu internet.")
             res = None
         kind = tag.split(":", 1)[0]
-        if kind == "home" and res is not None:
-            self._home = res
+        if kind == "home":
+            self._home_error = res is None and not self._home
+            if res is not None:
+                self._home = res
             self.homeChanged.emit()
         elif kind == "search":
             gen, src = tag.split(":")[1:3]
             if int(gen) == self._search_gen:
-                self._results = {**self._results, src: res or []}
+                self._results = {**self._results, src: res or [], "error": res is None}
                 self.resultsChanged.emit()
         elif kind == "details" and res is not None:
             if DRYRUN and res.get("key") in self._fake:
@@ -309,15 +316,43 @@ class Store(QObject):
 
     @pyqtSlot(str)
     def launch(self, key):
-        src, id_ = key.split(":", 1)
+        try:
+            src, id_ = key.split(":", 1)
+        except ValueError:
+            return
         if DRYRUN:
             self.toast.emit(f"[simulación] abrir {id_}")
             return
         if src == "flathub":
+            if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,254}", id_ or ""):
+                self.toast.emit(_("Identificador de app no válido."))
+                return
             QProcess.startDetached("flatpak", ["run", id_])
+            return
+        if src not in ("arch", "aur"):
+            return
+        # Nombre de paquete Arch/AUR estricto: jamás se interpola en un shell.
+        if not re.fullmatch(r"[a-z0-9@._+-]{1,255}", id_ or ""):
+            self.toast.emit(_("Nombre de paquete no válido."))
+            return
+        try:
+            out = subprocess.run(["pacman", "-Qlq", "--", id_], capture_output=True, text=True, timeout=10).stdout
+        except (OSError, subprocess.SubprocessError):
+            out = ""
+        desktop = ""
+        for line in out.splitlines():
+            parts = line.split(None, 1)
+            if len(parts) != 2:
+                continue
+            path = Path(parts[1])
+            if (str(path).startswith("/usr/share/applications/") and path.name.endswith(".desktop")
+                    and "/" not in path.name and path.is_file()):
+                desktop = path.name
+                break
+        if desktop:
+            QProcess.startDetached("gtk-launch", [desktop])
         else:
-            # repos/AUR: buscar su .desktop por nombre de paquete
-            QProcess.startDetached("sh", ["-c", f"gtk-launch $(pacman -Qlq {id_} | grep -m1 '/usr/share/applications/.*\\.desktop$' | xargs -r basename)"])
+            self.toast.emit(_("No se encontró el lanzador de {0}.").format(id_))
 
     @pyqtSlot(str)
     def cancel(self, key):
