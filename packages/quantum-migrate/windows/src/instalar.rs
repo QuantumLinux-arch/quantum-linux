@@ -100,6 +100,7 @@ struct App {
     cancel: Arc<AtomicBool>,
     logo: egui::TextureHandle,
     confirm_wipe: bool,
+    summary_error: String,
     room: Arc<Mutex<u8>>,      // «Hacer espacio»: 0 sin empezar, 1 trabajando, 2 listo
 }
 
@@ -132,7 +133,7 @@ impl App {
             step: Step::Welcome, pc, drives: vec![], usb: None, mode: None, name, login, login_edited: false,
             pw1: String::new(), pw2: String::new(), autologin: false, chosen, things: true, things_size,
             work: Arc::new(Mutex::new(WorkState::default())), cancel: Arc::new(AtomicBool::new(false)), logo, confirm_wipe: false,
-            room: Arc::new(Mutex::new(0)),
+            summary_error: String::new(), room: Arc::new(Mutex::new(0)),
         }
     }
 
@@ -151,13 +152,16 @@ impl App {
         None
     }
 
-    fn start(&mut self) {
-        let pc = self.pc().unwrap();
-        let usb = self.usb_disks().into_iter().find(|d| Some(d.number) == self.usb).unwrap();
-        let mode = self.mode.clone().unwrap();
+    fn start(&mut self) -> Result<(), String> {
+        let pc = self.pc().ok_or_else(|| "Todavía estoy revisando tu PC. Espera un momento y vuelve a intentarlo.".to_string())?;
+        let usb = self.usb_disks().into_iter().find(|d| Some(d.number) == self.usb)
+            .ok_or_else(|| "El pendrive ya no está conectado. Vuelve al paso «Pendrive», conéctalo y elígelo de nuevo.".to_string())?;
+        let mode = self.mode.clone().ok_or_else(|| "Elige cómo quieres instalar Quantum.".to_string())?;
         let (target, qsize) = match &mode {
-            Mode::Beside => (pc.system_disk().cloned().unwrap(), pc.beside_size()),
-            Mode::Wipe(n) => (pc.disks.iter().find(|d| d.number == *n).cloned().unwrap(), 0),
+            Mode::Beside => (pc.system_disk().cloned()
+                .ok_or_else(|| "No encontré el disco de Windows. Vuelve al paso «Cómo» y elígelo de nuevo.".to_string())?, pc.beside_size()),
+            Mode::Wipe(n) => (pc.disks.iter().find(|d| d.number == *n).cloned()
+                .ok_or_else(|| "El disco elegido ya no aparece. Vuelve al paso «Cómo» y elígelo de nuevo.".to_string())?, 0),
         };
         let st = platform::settings();
         let mut apps = vec![]; let mut games = vec![]; let mut steam = vec![]; let mut ai = String::new();
@@ -265,6 +269,7 @@ impl App {
             let mut w = work.lock().unwrap(); w.step = 7; w.done = true;
         });
         self.step = Step::Work;
+        Ok(())
     }
 }
 
@@ -330,9 +335,13 @@ impl eframe::App for App {
                                     Step::Account => Step::Apps, Step::Apps => Step::Things, Step::Things => Step::Summary,
                                     s => s,
                                 };
-                                if self.step == Step::Summary && next_label == "Instalar Quantum" { self.start(); }
+                                if self.step == Step::Summary && next_label == "Instalar Quantum" {
+                                    self.summary_error.clear();
+                                    if let Err(e) = self.start() { self.summary_error = e; }
+                                }
                             }
                             if self.step != Step::Welcome && secondary(ui, "Atrás", icons::ARROW_BACK) {
+                                self.summary_error.clear();
                                 self.step = match self.step {
                                     Step::Usb => Step::Welcome, Step::Mode => Step::Usb, Step::Account => Step::Mode, Step::Apps => Step::Account,
                                     Step::Things => Step::Apps, Step::Summary => Step::Things, s => s,
@@ -590,6 +599,10 @@ impl App {
         }
         ui.add_space(12.0);
         ui.label(RichText::new("Primero se descarga Quantum (3,7 GB). Después el PC se reinicia solo y la instalación sigue sin que hagas nada, salvo una confirmación en una pantalla azul que te explicamos al final.").size(14.0).color(MUTED));
+        if !self.summary_error.is_empty() {
+            ui.add_space(8.0);
+            ui.label(RichText::new(&self.summary_error).size(14.0).color(AMBER));
+        }
         if matches!(self.mode, Some(Mode::Wipe(_))) {
             ui.add_space(10.0);
             ui.checkbox(&mut self.confirm_wipe, RichText::new("Entiendo que ese disco se borra por completo").size(15.0).color(RED));

@@ -2,7 +2,7 @@
 
 pkgname=quantum-installer
 pkgver=1.0.0
-pkgrel=3
+pkgrel=5
 pkgdesc="Instalación automática de Quantum Linux (la usa el instalador de Windows): motor y pantalla de progreso"
 arch=('any')
 url="https://quantumlinux-arch.github.io"

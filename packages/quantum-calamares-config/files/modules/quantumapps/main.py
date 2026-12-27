@@ -84,10 +84,11 @@ def install_ai(root, model, when):
     try:
         status = "Instalando el asistente con IA"
         # con tiempo máximo: con internet lento pacman podía quedarse aquí sin fin
-        r = libcalamares.utils.target_env_call(["pacman", "-Sy", "--needed", "--noconfirm", "ollama"], "", 600)
+        r = libcalamares.utils.target_env_call(["pacman", "-Syu", "--needed", "--noconfirm", "ollama"], "", 600)
         if r != 0:
             libcalamares.utils.warning("quantumapps: no se pudo instalar ollama (sin internet?)")
-        libcalamares.utils.target_env_call(["systemctl", "enable", "ollama.service"])
+        else:
+            libcalamares.utils.target_env_call(["systemctl", "enable", "ollama.service"])
         os.makedirs(os.path.join(root, "var/lib/quantum"), exist_ok=True)
         with open(os.path.join(root, "var/lib/quantum/ai-model"), "w") as f:
             f.write(model + "\n")
@@ -128,7 +129,8 @@ def parse_games(value, pattern):
     for item in str(value or "").split(";"):
         gid, _, name = item.partition("\t")
         if re.fullmatch(pattern, gid):
-            out.append((gid, name.strip() or gid))
+            name = re.sub(r"[\t\r\n]+", " ", name).strip()
+            out.append((gid, name or gid))
     return out
 
 
@@ -156,7 +158,8 @@ def run():
     when = str(gs.value("quantumAppsWhen") or "none")
     ids = [i for i in str(gs.value("quantumApps") or "").split() if re.fullmatch(r"[A-Za-z0-9._-]+", i)]
     labels = str(gs.value("quantumAppNames") or "").split(";")
-    names.update({i: (labels[k] if k < len(labels) and labels[k] else i) for k, i in enumerate(ids)})
+    names.update({i: (re.sub(r"[\t\r\n]+", " ", labels[k]).strip() if k < len(labels) and labels[k] else i)
+                  for k, i in enumerate(ids)})
     root = gs.value("rootMountPoint")
     ai = str(gs.value("quantumAI") or "")
     if ai and re.fullmatch(r"[a-z0-9._:-]+", ai):

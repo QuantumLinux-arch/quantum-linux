@@ -12,10 +12,17 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import time
 from pathlib import Path
+try:
+    from quantum_i18n import _
+except ImportError:          # sin el módulo de idiomas: en español
+    def _(s):
+        return s
+
 
 TARGET = Path("/mnt/quantum")
 SFS = "/run/archiso/bootmnt/quantum/x86_64/airootfs.sfs"
@@ -23,12 +30,12 @@ EFI_GUID = "c12a7328-f81f-11d2-ba4b-00a0c93ec93b"
 GiB = 1024 ** 3
 
 STEPS = [
-    ("disk", "Preparando el disco", 4),
-    ("copy", "Copiando Quantum Linux", 55),
-    ("system", "Configurando el sistema", 10),
-    ("user", "Creando tu cuenta", 3),
-    ("boot", "Preparando el arranque", 18),
-    ("extras", "Dejando listas tus apps y tus cosas", 10),
+    ("disk", _("Preparando el disco"), 4),
+    ("copy", _("Copiando Quantum Linux"), 55),
+    ("system", _("Configurando el sistema"), 10),
+    ("user", _("Creando tu cuenta"), 3),
+    ("boot", _("Preparando el arranque"), 18),
+    ("extras", _("Dejando listas tus apps y tus cosas"), 10),
 ]
 done_weight = 0
 current = ""
@@ -86,7 +93,7 @@ def find_disk(spec):
         return cands[0]
     if not size and len(disks) == 1:
         return disks[0]
-    raise RuntimeError("No pude identificar con seguridad el disco elegido en Windows")
+    raise RuntimeError(_("No pude identificar con seguridad el disco elegido en Windows"))
 
 
 def free_regions(dev):
@@ -106,7 +113,7 @@ def sector_size(dev):
 
 
 def part_path(dev, n):
-    return f"{dev}p{n}" if dev[-1].isdigit() else f"{dev}{n}"
+    return f"{dev}p{n}" if dev[-1].isdigit() else "{0}{1}".format(dev, n)
 
 
 def settle():
@@ -118,7 +125,7 @@ def partition(ans, dry):
     """Devuelve (esp, boot, root) y si la ESP es nueva."""
     disk = find_disk(ans.get("disk", {}))
     dev = disk["path"]
-    progress(0.1, f"Disco: {disk.get('model') or dev} ({int(disk['size']) // 10**9} GB)")
+    progress(0.1, _("Disco: {0} ({1} GB)").format(disk.get('model') or dev, int(disk['size']) // 10**9))
     if ans["mode"] == "wipe":
         if dry:
             return dev, None
@@ -133,14 +140,14 @@ def partition(ans, dry):
     pt = lsblk(dev)[0]
     esp = next((c["path"] for c in pt.get("children", []) if (c.get("parttype") or "").lower() == EFI_GUID), None)
     if not esp:
-        raise RuntimeError("El disco no tiene partición EFI: no se puede instalar junto a Windows en este PC")
+        raise RuntimeError(_("El disco no tiene partición EFI: no se puede instalar junto a Windows en este PC"))
     regs = free_regions(dev)
     if not regs:
-        raise RuntimeError("No encontré espacio libre en el disco")
+        raise RuntimeError(_("No encontré espacio libre en el disco"))
     a, b, n = max(regs, key=lambda r: r[2])
     ss = sector_size(dev)
     if n * ss < ans.get("minFree", 20 * GiB):
-        raise RuntimeError(f"El espacio libre ({n * ss // 10**9} GB) es menor que el que se reservó en Windows")
+        raise RuntimeError(_("El espacio libre ({0} GB) es menor que el que se reservó en Windows").format(n * ss // 10**9))
     if dry:
         return dev, None
     # alinear a 1 MiB
@@ -155,7 +162,7 @@ def partition(ans, dry):
     new = [c for c in lsblk(dev)[0].get("children", []) if c["path"] not in before]
     new.sort(key=lambda c: int(c["size"]))
     if len(new) != 2:
-        raise RuntimeError("No se crearon bien las particiones nuevas")
+        raise RuntimeError(_("No se crearon bien las particiones nuevas"))
     return dev, (esp, new[0]["path"], new[1]["path"], False)
 
 
@@ -165,7 +172,7 @@ def format_and_mount(dev, parts):
         run(["mkfs.vfat", "-F", "32", "-n", "EFI", esp])
     run(["mkfs.ext4", "-F", "-q", "-L", "quantum-boot", boot])
     run(["mkfs.btrfs", "-f", "-q", "-L", "quantum", root])
-    progress(0.6, "Creando los volúmenes")
+    progress(0.6, _("Creando los volúmenes"))
     TARGET.mkdir(parents=True, exist_ok=True)
     run(["mount", root, str(TARGET)])
     for sv in ("@", "@home", "@cache", "@log"):
@@ -195,7 +202,7 @@ def unpack():
             last = int(line)
             progress(last / 100, f"{last} %")
     if p.wait() != 0:
-        raise RuntimeError("No se pudo copiar el sistema")
+        raise RuntimeError(_("No se pudo copiar el sistema"))
 
 
 # ------------------------------------------------------------------ sistema
@@ -207,9 +214,12 @@ KEYMAPS = {"latam": "la-latin1", "es": "es", "us": "us", "gb": "uk", "br": "br-a
 def configure(ans):
     t = TARGET
     run(["/usr/lib/quantum/installer/cleanup-live"], chroot=True, check=False)
-    progress(0.2, "Idioma y hora")
+    progress(0.2, _("Idioma y hora"))
     run(["systemd-machine-id-setup", "--root", str(t)], check=False)
     loc = ans.get("locale", "es_CL.UTF-8")
+    # Solo un locale con forma válida (sin saltos de línea ni rutas)
+    if not isinstance(loc, str) or not re.fullmatch(r"[A-Za-z0-9_.@-]{2,40}", loc):
+        loc = "es_CL.UTF-8"
     gen = (t / "etc/locale.gen").read_text()
     for l in {loc, "en_US.UTF-8"}:
         gen = re.sub(rf"^#\s*({re.escape(l)} .*)$", r"\1", gen, flags=re.M)
@@ -217,25 +227,33 @@ def configure(ans):
     run(["locale-gen"], chroot=True)
     (t / "etc/locale.conf").write_text(f"LANG={loc}\n")
     tz = ans.get("timezone", "UTC")
-    if (t / "usr/share/zoneinfo" / tz).exists():
-        lt = t / "etc/localtime"
-        lt.unlink(missing_ok=True)
-        lt.symlink_to(f"/usr/share/zoneinfo/{tz}")
+    # Solo rutas IANA reales dentro de zoneinfo (nada de "", ".." ni directorios)
+    if not isinstance(tz, str) or not re.fullmatch(r"[A-Za-z0-9_+-]+(?:/[A-Za-z0-9_+-]+)*", tz) \
+            or not (t / "usr/share/zoneinfo" / tz).is_file():
+        tz = "UTC"
+    lt = t / "etc/localtime"
+    lt.unlink(missing_ok=True)
+    lt.symlink_to(f"/usr/share/zoneinfo/{tz}")
     run(["hwclock", "--systohc"], chroot=True, check=False)
-    kb = ans.get("keyboard", {})
+    kb = ans.get("keyboard", {}) if isinstance(ans.get("keyboard", {}), dict) else {}
     lay, var = kb.get("layout") or "latam", kb.get("variant") or ""
+    # Solo valores xkb simples: sin comillas, saltos de línea ni secciones Xorg.
+    if not isinstance(lay, str) or not re.fullmatch(r"[A-Za-z0-9_.\-]+", lay):
+        lay = "latam"
+    if not isinstance(var, str) or not re.fullmatch(r"[A-Za-z0-9_.\-]*", var):
+        var = ""
     (t / "etc/vconsole.conf").write_text(f"KEYMAP={KEYMAPS.get(lay, 'us')}\n")
     x = t / "etc/X11/xorg.conf.d"
     x.mkdir(parents=True, exist_ok=True)
     (x / "00-keyboard.conf").write_text(
         'Section "InputClass"\n    Identifier "system-keyboard"\n    MatchIsKeyboard "on"\n'
         f'    Option "XkbLayout" "{lay}"\n' + (f'    Option "XkbVariant" "{var}"\n' if var else "") + "EndSection\n")
-    progress(0.45, "Particiones")
+    progress(0.45, _("Particiones"))
     fstab = run(["genfstab", "-U", str(t)])
     fstab = re.sub(r",subvolid=\d+", "", fstab)
     with open(t / "etc/fstab", "a") as f:
         f.write(fstab + "\ntmpfs /tmp tmpfs defaults,noatime,mode=1777 0 0\n")
-    progress(0.6, "Servicios")
+    progress(0.6, _("Servicios"))
     for s in ("NetworkManager", "bluetooth", "sddm", "fstrim.timer", "power-profiles-daemon", "cups",
               "avahi-daemon", "systemd-timesyncd", "paccache.timer"):
         run(["systemctl", "enable", s], chroot=True, check=False)
@@ -245,7 +263,7 @@ def configure(ans):
     nm = Path("/etc/NetworkManager/system-connections")
     if nm.is_dir():
         shutil.copytree(nm, t / "etc/NetworkManager/system-connections", dirs_exist_ok=True)
-    progress(0.75, "Drivers")
+    progress(0.75, _("Drivers"))
     run(["/usr/lib/quantum/installer/hw-cleanup"], chroot=True, check=False)
 
 
@@ -253,11 +271,12 @@ def create_user(ans):
     u = ans["user"]
     login = u["login"]
     if not re.fullmatch(r"[a-z_][a-z0-9_-]{0,31}", login) or login in ("root", "liveuser"):
-        raise RuntimeError("Nombre de usuario no válido")
+        raise RuntimeError(_("Nombre de usuario no válido"))
     for g in ("gamemode", "autologin"):
         run(["groupadd", "-f", "-r", g], chroot=True, check=False)
     groups = "users,wheel,lp,video,network,storage,audio,gamemode" + (",autologin" if u.get("autologin") else "")
-    run(["useradd", "-m", "-G", groups, "-s", "/bin/bash", "-c", u.get("name", login), login], chroot=True)
+    display_name = re.sub(r"[\r\n:]+", " ", str(u.get("name", login))).strip()[:120] or login
+    run(["useradd", "-m", "-G", groups, "-s", "/bin/bash", "-c", display_name, login], chroot=True)
     run(["usermod", "-p", u["password"], login], chroot=True)
     run(["chmod", "700", f"/home/{login}"], chroot=True)
     sd = TARGET / "etc/sudoers.d"
@@ -265,6 +284,10 @@ def create_user(ans):
     (sd / "10-installer").write_text("%wheel ALL=(ALL:ALL) ALL\n")
     os.chmod(sd / "10-installer", 0o440)
     host = ans.get("hostname") or f"{login}-quantum"
+    labels = host.split(".") if isinstance(host, str) and len(host) <= 64 else []
+    if not labels or any(not re.fullmatch(r"[A-Za-z0-9_](?:[A-Za-z0-9_-]{0,61}[A-Za-z0-9_])?", x)
+                         for x in labels):
+        raise RuntimeError("Nombre de equipo no válido")
     (TARGET / "etc/hostname").write_text(host + "\n")
     (TARGET / "etc/hosts").write_text(f"127.0.0.1 localhost\n::1 localhost\n127.0.1.1 {host}\n")
     if u.get("autologin"):
@@ -279,12 +302,12 @@ def bootloader(ans, new_esp, answers_dir):
     run(["plymouth-set-default-theme", "quantum"], chroot=True, check=False)
     conf = t / "etc/mkinitcpio.conf"
     txt = conf.read_text()
-    hooks = "base udev plymouth autodetect microcode modconf kms keyboard keymap consolefont block filesystems fsck grub-btrfs-overlayfs"
+    hooks = ("base udev plymouth autodetect microcode modconf kms keyboard keymap consolefont block filesystems fsck grub-btrfs-overlayfs")
     txt = re.sub(r"^HOOKS=\(.*\)$", f"HOOKS=({hooks})", txt, flags=re.M)
     conf.write_text(txt)
-    progress(0.1, "Imagen de arranque")
+    progress(0.1, _("Imagen de arranque"))
     run(["mkinitcpio", "-P"], chroot=True)
-    progress(0.55, "Menú de arranque")
+    progress(0.55, _("Menú de arranque"))
     g = t / "etc/default/grub"
     txt = g.read_text()
     vals = {"GRUB_TIMEOUT": "3", "GRUB_DEFAULT": "0", "GRUB_DISABLE_SUBMENU": "true", "GRUB_TERMINAL_OUTPUT": "gfxterm",
@@ -322,49 +345,92 @@ def bootloader(ans, new_esp, answers_dir):
             shutil.copy2(answers_dir / f, a / f)
             os.chmod(a / f, 0o600)
     (a / "mok-password").write_text(sb.get("mokPassword", "quantum"))
-    progress(0.7, "Arranque seguro")
+    os.chmod(a / "mok-password", 0o600)
+    progress(0.7, _("Arranque seguro"))
     run(["/usr/lib/quantum/secureboot/setup"], chroot=True)
-    progress(0.85, "Buscando Windows")
+    progress(0.85, _("Buscando Windows"))
     run(["grub-mkconfig", "-o", "/boot/grub/grub.cfg"], chroot=True)
     for f in ("MOK.key", "MOK.crt", "mok-password"):
         (a / f).unlink(missing_ok=True)
 
 
+def _clean_label(value):
+    return re.sub(r"[\t\r\n]+", " ", str(value or "")).strip()
+
+
+def _pending_rows(items, id_pat):
+    """Filas «id\\tNombre» con id validado y nombre sin tabuladores/saltos de línea."""
+    rows = []
+    if not isinstance(items, list):
+        return rows
+    for pair in items:
+        if not isinstance(pair, (list, tuple)) or len(pair) < 2:
+            continue
+        ident, name = pair[0], pair[1]
+        if not isinstance(ident, str) or not re.fullmatch(id_pat, ident):
+            continue
+        rows.append("{0}\t{1}".format(ident, _clean_label(name) or ident))
+    return rows
+
+
 def extras(ans, login, data_dir):
     t = TARGET
     run(["/usr/lib/quantum/installer/setup-snapper"], chroot=True, check=False)
-    progress(0.3, "Tus apps")
+    progress(0.3, _("Tus apps"))
     q = t / "var/lib/quantum"
     q.mkdir(parents=True, exist_ok=True)
-    rows = [f"{i}\t{n}" for i, n in ans.get("apps", []) + ans.get("games", []) if re.fullmatch(r"[A-Za-z0-9._-]+", i)]
+    rows = _pending_rows(ans.get("apps", []), r"[A-Za-z0-9._-]+") + _pending_rows(ans.get("games", []), r"[A-Za-z0-9._-]+")
     if rows:
         (q / "pending-apps").write_text("\n".join(rows) + "\n")
-    st = [f"{i}\t{n}" for i, n in ans.get("steamGames", []) if re.fullmatch(r"[a-z0-9-]+", i)]
+    st = _pending_rows(ans.get("steamGames", []), r"[a-z0-9-]+")
     if st:
         (q / "pending-games").write_text("\n".join(st) + "\n")
-    if ans.get("ai") and re.fullmatch(r"[a-z0-9._:-]+", ans["ai"]):
-        (q / "ai-model").write_text(ans["ai"] + "\n")
-        run(["pacman", "-Sy", "--needed", "--noconfirm", "ollama"], chroot=True, check=False)
+    model = ans.get("ai")
+    if isinstance(model, str) and re.fullmatch(r"[a-z0-9._:-]+", model):
+        (q / "ai-model").write_text(model + "\n")
+        run(["pacman", "-Syu", "--needed", "--noconfirm", "ollama"], chroot=True, check=False)
         run(["systemctl", "enable", "ollama.service"], chroot=True, check=False)
-    # «Mis cosas de Windows»: se copian al disco y el asistente las pasa al primer inicio
+    # «Mis cosas de Windows»: se copian al disco y el asistente las pasa al primer inicio.
+    # El pendrive es no confiable: nada de symlinks ni de seguir enlaces fuera de la carpeta.
     src = None
     for root in ([data_dir.parent] if data_dir else []) + [Path("/run/quantum-datos")]:
-        if (root / "Quantum - Mis cosas de Windows" / "manifest.json").is_file():
-            src = root / "Quantum - Mis cosas de Windows"
+        try:
+            root_res = Path(root).resolve()
+            cand = Path(root) / "Quantum - Mis cosas de Windows"
+            cand_res = cand.resolve()
+        except (OSError, RuntimeError, TypeError):
+            continue
+        manifest = cand / "manifest.json"
+        if cand.is_symlink() or manifest.is_symlink() or not cand_res.is_relative_to(root_res):
+            continue
+        if manifest.is_file():
+            src = cand_res
             break
     if ans.get("migrate") and src:
         dst = q / "migrate" / "Quantum - Mis cosas de Windows"
-        total = sum(f.stat().st_size for f in src.rglob("*") if f.is_file()) or 1
+        dst.mkdir(parents=True, exist_ok=True)
+        files = []
+        for dirpath, dirnames, filenames in os.walk(src, followlinks=False):
+            base = Path(dirpath)
+            dirnames[:] = [d for d in dirnames if not os.path.islink(base / d)]
+            rel_dir = base.relative_to(src)
+            (dst / rel_dir).mkdir(parents=True, exist_ok=True)
+            for name in filenames:
+                f = base / name
+                try:
+                    st_f = os.lstat(f)
+                except OSError:
+                    continue
+                if stat.S_ISREG(st_f.st_mode):        # solo archivos regulares
+                    files.append(f)
+        total = sum(f.stat().st_size for f in files) or 1
         doneb = 0
-        for f in src.rglob("*"):
+        for f in sorted(files):
             r = dst / f.relative_to(src)
-            if f.is_dir():
-                r.mkdir(parents=True, exist_ok=True)
-            elif f.is_file():
-                r.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(f, r)
-                doneb += f.stat().st_size
-                progress(0.4 + 0.6 * doneb / total, "Copiando tus cosas de Windows")
+            r.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(f, r, follow_symlinks=False)
+            doneb += f.stat().st_size
+            progress(0.4 + 0.6 * doneb / total, _("Copiando tus cosas de Windows"))
         run(["chown", "-R", f"{login}:{login}", "/var/lib/quantum/migrate"], chroot=True)
 
 
@@ -381,9 +447,9 @@ def main():
     dry = "--dry-run" in sys.argv
     ans = json.loads(path.read_text())
     if ans.get("format") != 1:
-        raise SystemExit("Formato de respuestas desconocido")
+        raise SystemExit(_("Formato de respuestas desconocido"))
     if not Path("/sys/firmware/efi").is_dir():
-        emit(step="disk", state="error", percent=0, detail="Este PC arrancó en modo antiguo (BIOS): la instalación automática necesita UEFI")
+        emit(step="disk", state="error", percent=0, detail=_("Este PC arrancó en modo antiguo (BIOS): la instalación automática necesita UEFI"))
         return 2
     emit(steps=[{"key": k, "title": t} for k, t, _ in STEPS])
     login, dev, parts = None, None, None
@@ -394,7 +460,7 @@ def main():
             if key == "disk":
                 dev, parts = partition(ans, dry)
                 if dry:
-                    emit(step=key, state="ok", percent=100, detail=f"Prueba: se instalaría en {dev}")
+                    emit(step=key, state="ok", percent=100, detail=_("Prueba: se instalaría en {0}").format(dev))
                     return 0
                 format_and_mount(dev, parts)
             elif key == "copy":

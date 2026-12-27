@@ -11,6 +11,7 @@ import os
 import re
 import shutil
 import sqlite3
+import stat
 import subprocess
 import time
 from pathlib import Path
@@ -202,22 +203,38 @@ def installed_flatpaks():
     return set(out.split()) if code == 0 else set()
 
 
+def inside_base(base, rel):
+    """Ruta resuelta de base/rel solo si queda dentro de la carpeta exportada (o None)."""
+    try:
+        root = Path(base).resolve()
+        cand = (Path(base) / str(rel)).resolve()
+        return cand if cand.is_relative_to(root) else None
+    except (OSError, RuntimeError, ValueError):
+        return None
+
+
 def summary(base, m):
     """Lo que trae el pendrive, para la pantalla «Encontramos tus cosas»."""
     files = sum(f.get("files", 0) for f in m.get("folders", []))
     size = sum(f.get("bytes", 0) for f in m.get("folders", []))
     wifi = []
-    if m.get("wifi"):
+    wifi_path = inside_base(base, m["wifi"]) if m.get("wifi") else None
+    if wifi_path is not None:
         try:
-            wifi = json.loads((base / m["wifi"]).read_text())
+            wifi = json.loads(wifi_path.read_text())
         except (OSError, ValueError):
             pass
+    if not isinstance(wifi, list):
+        wifi = []
+    acc = m.get("account", {}) if isinstance(m.get("account", {}), dict) else {}
+    pic = inside_base(base, acc["picture"]) if acc.get("picture") else None
+    wal = inside_base(base, acc["wallpaper"]) if acc.get("wallpaper") else None
     return {
         "computer": m.get("computer", ""), "name": m.get("user", {}).get("name", ""),
         "created": m.get("created", ""), "complete": bool(m.get("complete")),
         "files": files, "bytes": size, "folders": [f["title"] for f in m.get("folders", [])],
-        "picture": str(base / m["account"]["picture"]) if m.get("account", {}).get("picture") else "",
-        "wallpaper": str(base / m["account"]["wallpaper"]) if m.get("account", {}).get("wallpaper") else "",
+        "picture": str(pic) if pic else "",
+        "wallpaper": str(wal) if wal else "",
         "settings": bool(m.get("settings")),
         "browsers": [b["title"] for b in m.get("browsers", [])],
         "wifi": [w.get("ssid", "") for w in wifi],
@@ -276,17 +293,39 @@ class Copier:
         except OSError:
             pass
 
+    def _inside_base(self, rel):
+        """Ruta resuelta de base/rel solo si queda dentro de la carpeta exportada."""
+        try:
+            root = self.base.resolve()
+            cand = (self.base / str(rel)).resolve()
+            return cand if cand.is_relative_to(root) else None
+        except (OSError, RuntimeError, ValueError):
+            return None
+
     def tree(self, rel_src, dst_root, label, errors):
         """Copia base/rel_src/* a dst_root. Devuelve cuántos archivos pasó."""
-        src_root = self.base / rel_src
-        n = 0
-        if not src_root.is_dir():
+        src_root = self._inside_base(rel_src)
+        if src_root is None:
+            errors.append(f"{rel_src}: fuera de la carpeta exportada")
             return 0
-        for dirpath, _dirs, files in os.walk(src_root):
+        n = 0
+        if not src_root.is_dir() or src_root.is_symlink():
+            return 0
+        for dirpath, dirs, files in os.walk(src_root):
+            # Nunca seguir carpetas enlazadas fuera del árbol exportado.
+            dirs[:] = [d for d in dirs if not os.path.islink(os.path.join(dirpath, d))]
             for name in sorted(files):
                 if name.endswith(".copiando"):
                     continue
                 src = Path(dirpath) / name
+                # Solo archivos regulares: nada de enlaces ni dispositivos/FIFO
+                # (un enlace a /dev/zero colgaría la copia para siempre).
+                try:
+                    mode = os.lstat(src).st_mode
+                except OSError:
+                    continue
+                if stat.S_ISLNK(mode) or not stat.S_ISREG(mode):
+                    continue
                 rel = src.relative_to(src_root)
                 m = re.match(r"(.*)\.qpart(\d{3})$", name)
                 try:
@@ -294,7 +333,8 @@ class Copier:
                         if m.group(2) != "001":
                             continue
                         whole = rel.with_name(m.group(1))
-                        parts = sorted(src.parent.glob(re.escape(m.group(1)) + ".qpart[0-9][0-9][0-9]"))
+                        parts = sorted(p for p in src.parent.glob(re.escape(m.group(1)) + ".qpart[0-9][0-9][0-9]")
+                                       if p.is_file() and not p.is_symlink())
                         size = sum(p.stat().st_size for p in parts)
                         dst, same = self._target(dst_root / whole, size)
                         if same:
@@ -563,14 +603,14 @@ class Importer:
     def do_account(self):
         done, s = [], load_settings()
         acc, st = self.m.get("account", {}), self.m.get("settings") or {}
-        pic = acc.get("picture")
-        if pic and (self.base / pic).is_file():
+        pic = inside_base(self.base, acc.get("picture")) if acc.get("picture") else None
+        if pic is not None and pic.is_file():
             face = HOME / ".face"
             if face.exists():
                 shutil.copy2(face, HOME / ".face.antes-de-windows")
             # .face se guarda como PNG (lo leen la pantalla de bloqueo y el inicio de sesión)
-            if run(["magick", str(self.base / pic), "-resize", "512x512^", "-gravity", "center", "-extent", "512x512", f"png:{face}"])[0] != 0:
-                shutil.copy2(self.base / pic, face)
+            if run(["magick", str(pic), "-resize", "512x512^", "-gravity", "center", "-extent", "512x512", f"png:{face}"])[0] != 0:
+                shutil.copy2(pic, face)
             uid = os.getuid()
             run(["busctl", "call", "--system", "org.freedesktop.Accounts", f"/org/freedesktop/Accounts/User{uid}",
                  "org.freedesktop.Accounts.User", "SetIconFile", "s", str(face)], timeout=30)
@@ -581,13 +621,13 @@ class Importer:
             uid = os.getuid()
             run(["busctl", "call", "--system", "org.freedesktop.Accounts", f"/org/freedesktop/Accounts/User{uid}",
                  "org.freedesktop.Accounts.User", "SetRealName", "s", name], timeout=30)
-        wall = acc.get("wallpaper")
-        if wall and (self.base / wall).is_file():
+        wall = inside_base(self.base, acc.get("wallpaper")) if acc.get("wallpaper") else None
+        if wall is not None and wall.is_file():
             d = user_dir("PICTURES", "Imágenes") / "Fondos"
             d.mkdir(parents=True, exist_ok=True)
-            ext = Path(wall).suffix or ".jpg"
+            ext = wall.suffix or ".jpg"
             target = d / f"Fondo de Windows{ext}"
-            shutil.copy2(self.base / wall, target)
+            shutil.copy2(wall, target)
             s.setdefault("appearance", {})["wallpaper"] = str(target)
             done.append("tu fondo")
         if st:
@@ -611,7 +651,10 @@ class Importer:
 
     # ---- Wi-Fi
     def do_wifi(self):
-        nets = json.loads((self.base / self.m["wifi"]).read_text())
+        wifi_path = inside_base(self.base, self.m.get("wifi", ""))
+        nets = json.loads(wifi_path.read_text()) if wifi_path is not None else []
+        if not isinstance(nets, list):
+            nets = []
         code, out = run(["nmcli", "-t", "-f", "NAME", "connection", "show"])
         have = set(out.splitlines()) if code == 0 else set()
         added, failed = 0, 0
@@ -641,11 +684,14 @@ class Importer:
         fx_from_windows = any(b["kind"] == "firefox" for b in browsers)
         html_for_firefox = None
         for b in browsers:
-            src = self.base / b["dir"]
+            src = inside_base(self.base, b.get("dir", ""))
+            if src is None:
+                notes.append(f"{b.get('title', 'Navegador')}: carpeta fuera de la copia")
+                continue
             if b["kind"] == "chromium":
                 for prof in b.get("profiles", []):
-                    bm = src / prof / "Bookmarks"
-                    if not bm.is_file():
+                    bm = (src / prof / "Bookmarks").resolve()
+                    if not bm.is_relative_to(self.base.resolve()) or not bm.is_file():
                         continue
                     title = f"Favoritos de {b['title']} (Windows)"
                     page = chromium_to_html(bm, title)
@@ -672,13 +718,14 @@ class Importer:
                 stamp = time.strftime("%Y%m%d-%H%M%S")
                 keep = prof / f"antes-de-windows-{stamp}"
                 for f in ("places.sqlite", "favicons.sqlite", "logins.json", "key4.db"):
-                    if (src / f).is_file():
+                    cand = src / f
+                    if cand.is_file() and not cand.is_symlink():
                         if (prof / f).exists():
                             keep.mkdir(exist_ok=True)
                             shutil.move(str(prof / f), str(keep / f))
                         for side in ("-wal", "-shm"):
                             (prof / (f + side)).unlink(missing_ok=True)
-                        shutil.copy2(src / f, prof / f)
+                        shutil.copy2(cand, prof / f)
                 done.append("Firefox (favoritos, historial y contraseñas)")
         # favoritos de Chrome/Edge en Firefox, si Firefox todavía no se usó y no vino su propio perfil
         if html_for_firefox and not fx_from_windows and not running("firefox"):
@@ -702,8 +749,8 @@ class Importer:
         for g in self.m.get("steam", []):
             target = apps / "common" / Path(g["dir"]).name
             self.copier.tree(g["dir"], target, g["name"], errors)
-            man = self.base / g["manifest"]
-            if man.is_file():
+            man = inside_base(self.base, g.get("manifest", ""))
+            if man is not None and man.is_file():
                 text = man.read_text(errors="ignore")
                 # que Steam no espere la carpeta de Windows (D:\SteamLibrary…)
                 text = re.sub(r'\t"LauncherPath"\t+"[^"]*"\n', "", text)

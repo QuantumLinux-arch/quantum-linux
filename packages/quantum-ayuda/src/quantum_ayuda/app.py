@@ -109,9 +109,26 @@ def sanitize(text):
             reps.append((n, "<red>"))
     for a, b in sorted(reps, key=lambda r: -len(r[0])):
         text = text.replace(a, b)
+    # Nombre real (GECOS), con cualquier capitalización: «Ana» no es «ana»
+    try:
+        import pwd
+        gecos = pwd.getpwuid(os.getuid()).pw_gecos or ""
+    except Exception:
+        gecos = ""
+    for word in re.split(r"[^A-Za-zÀ-ÿ']+", gecos):
+        if len(word) > 3:
+            text = re.sub(re.escape(word), "<nombre>", text, flags=re.I)
     text = re.sub(r"\b(?:\d{1,3}\.){3}\d{1,3}\b", "<ip>", text)
+    # IPv6 con o sin compresión «::» (incluido fe80::… enlazado, que lleva la MAC)
+    text = re.sub(r"\b(?:[0-9a-fA-F]{1,4}:){2,7}[0-9a-fA-F]{1,4}\b"
+                  r"|\b[0-9a-fA-F]{1,4}(?::[0-9a-fA-F]{1,4})*::[0-9a-fA-F]{1,4}(?::[0-9a-fA-F]{1,4})*\b"
+                  r"|\b(?:[0-9a-fA-F]{1,4}:){1,7}:\b"
+                  r"|\b::(?:[0-9a-fA-F]{1,4}:?){1,7}\b", "<ip>", text)
     text = re.sub(r"\b(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}\b", "<mac>", text)
     text = re.sub(r"\b[\w.+-]+@[\w-]+\.[\w.]+\b", "<correo>", text)
+    # Credenciales en URLs (usuario:contraseña@ y parámetros sensibles)
+    text = re.sub(r"(://)[^/@\s]+@", r"\1<cred>@", text)
+    text = re.sub(r"(?i)([?&](?:token|key|secret|password|passwd|auth|api[-_]?key|session|cookie)=)[^&\s]+", r"\1<secreto>", text)
     return text
 
 
@@ -165,8 +182,10 @@ def sent_today():
         times = json.loads(SENT.read_text())
     except (OSError, ValueError):
         times = []
+    if not isinstance(times, list):
+        times = []
     now = time.time()
-    return [t for t in times if now - t < 86400]
+    return [t for t in times if isinstance(t, (int, float)) and not isinstance(t, bool) and now - t < 86400]
 
 
 def remember_sent():
