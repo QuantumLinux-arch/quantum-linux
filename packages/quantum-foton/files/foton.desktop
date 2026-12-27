@@ -7,10 +7,14 @@ Exec=foton
 Icon=foton
 Terminal=false
 Categories=Game;
-Keywords=juegos;games;steam;epic;gog;heroic;proton;mangohud;fps;biblioteca;tienda;gratis;windows;exe;roblox;minecraft;
+Keywords=juegos;games;steam;epic;ofertas;descuentos;rebajas;gratis;gog;heroic;proton;mangohud;fps;biblioteca;tienda;windows;exe;roblox;minecraft;
 StartupWMClass=foton
-Actions=tienda;
+Actions=tienda;ofertas;
 
 [Desktop Action tienda]
 Name=Tienda de juegos
 Exec=foton --tienda
+
+[Desktop Action ofertas]
+Name=Ofertas y juegos gratis
+Exec=foton --ofertas

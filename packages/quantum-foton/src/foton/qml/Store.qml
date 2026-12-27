@@ -127,7 +127,9 @@ ColumnLayout {
                     Sym { text: chip.modelData.i; size: 17; fill: chip.on ? 1 : 0; color: chip.on ? theme.onPrimaryContainer : theme.fg; anchors.verticalCenter: parent.verticalCenter }
                     T { text: chip.modelData.t; font.weight: Font.DemiBold; color: chip.on ? theme.onPrimaryContainer : theme.fg; anchors.verticalCenter: parent.verticalCenter }
                 }
-                MouseArea { id: chipArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: store.filter = chip.modelData.id }
+                MouseArea { id: chipArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: store.filter = chip.modelData.id
+                    Accessible.role: Accessible.Button; Accessible.name: chip.modelData.t + (chip.on ? tr.t(", filtro activo") : tr.t(", filtro"))
+                    Accessible.onPressAction: store.filter = chip.modelData.id }
             }
         }
     }
@@ -171,11 +173,14 @@ ColumnLayout {
             T { visible: hint !== ""; text: hint; color: theme.muted; font.pixelSize: 13 }
         }
         Flow {
+            id: sflow
             Layout.fillWidth: true
-            spacing: 20
+            spacing: 18
+            readonly property int cols: Math.max(2, Math.min(6, Math.floor((Math.max(1, width) + 18) / (180 + 18))))
+            readonly property real cardW: Math.max(118, (Math.max(1, width) - (cols - 1) * 18) / cols)
             Repeater {
                 model: games
-                StoreCard { required property var modelData; required property int index; g: modelData; order: index }
+                StoreCard { required property var modelData; required property int index; g: modelData; order: index; cardWidth: sflow.cardW }
             }
         }
     }

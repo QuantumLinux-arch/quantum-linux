@@ -6,18 +6,30 @@ Item {
     id: card
     property var g
     property int order: 0
-    width: 196
-    height: 330
+    property string size: "m"                 // s | m | l
+    property real cardWidth: 0                // la asigna la rejilla responsiva
+    readonly property real k: size === "s" ? 0.76 : size === "l" ? 1.25 : 1
+    readonly property real w: cardWidth > 0 ? cardWidth : 196 * k
+    readonly property bool hot: area.containsMouse || starBtn.hovered || moreBtn.hovered
+    width: w
+    height: w * 1.5 + 36
+    activeFocusOnTab: true
+    Accessible.role: Accessible.Button
+    Accessible.name: g.name + " — " + window.srcName(g.source)
+    Accessible.description: window.ago(g.lastPlayed)
+    Accessible.onPressAction: foton.play(card.g.key)
+    Keys.onReturnPressed: foton.play(card.g.key)
+    Keys.onSpacePressed: foton.play(card.g.key)
 
     opacity: 0
-    transform: Translate { id: tr; y: 18 }
+    transform: Translate { id: slide; y: 18 }
     Component.onCompleted: appear.start()
     SequentialAnimation {
         id: appear
         PauseAnimation { duration: Math.min(card.order, 14) * 35 }
         ParallelAnimation {
             NumberAnimation { target: card; property: "opacity"; to: 1; duration: 300; easing.type: Easing.OutCubic }
-            NumberAnimation { target: tr; property: "y"; to: 0; duration: 380; easing.type: Easing.OutCubic }
+            NumberAnimation { target: slide; property: "y"; to: 0; duration: 380; easing.type: Easing.OutCubic }
         }
     }
 
@@ -39,12 +51,18 @@ Item {
     Rectangle {
         id: cover
         width: parent.width
-        height: 294
-        radius: 20
+        height: parent.width * 1.5
+        radius: Math.max(14, Math.min(22, parent.width * 0.09))
+        opacity: card.g.hidden ? 0.45 : 1
         clip: true
         color: theme.card
         scale: area.pressed ? 0.97 : area.containsMouse ? 1.04 : 1
         Behavior on scale { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+        Rectangle {
+            anchors.fill: parent; radius: parent.radius; color: "transparent"
+            border.width: card.activeFocus ? 2 : 0; border.color: theme.primary
+            z: 5; visible: card.activeFocus
+        }
 
         Image {
             id: art
@@ -93,17 +111,19 @@ Item {
         }
         // origen
         Rectangle {
+            visible: card.size !== "s" || area.containsMouse
             anchors.left: parent.left; anchors.top: parent.top; anchors.margins: 10
             implicitWidth: srcTxt.implicitWidth + 16; implicitHeight: 24; radius: 12
             color: Qt.rgba(0, 0, 0, 0.55)
-            T { id: srcTxt; anchors.centerIn: parent; text: window.srcName(card.g.source); color: "white"; font.pixelSize: 11; font.weight: Font.Bold }
+            T { id: srcTxt; anchors.centerIn: parent; text: window.srcName(card.g.source); color: "white"; font.pixelSize: 12; font.weight: Font.Bold }
         }
     }
     T {
         anchors.top: cover.bottom; anchors.topMargin: 10
         width: parent.width
         text: card.g.name
-        font.pixelSize: 14; font.weight: Font.DemiBold
+        elide: Text.ElideRight
+        font.pixelSize: card.size === "s" ? 13 : 14; font.weight: Font.DemiBold
     }
     // Roblox sin instalar: «Jugar» lo instala primero
     Rectangle {
@@ -111,7 +131,7 @@ Item {
         anchors.right: cover.right; anchors.bottom: cover.bottom; anchors.margins: 10
         implicitWidth: instTxt.implicitWidth + 18; implicitHeight: 26; radius: 13
         color: Qt.rgba(0, 0, 0, 0.65)
-        T { id: instTxt; anchors.centerIn: parent; text: "Instalar y jugar"; color: "white"; font.pixelSize: 11; font.weight: Font.Bold }
+        T { id: instTxt; anchors.centerIn: parent; text: tr.t("Instalar y jugar"); color: "white"; font.pixelSize: 12; font.weight: Font.Bold }
     }
 
     MouseArea {
@@ -119,6 +139,35 @@ Item {
         anchors.fill: cover
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
-        onClicked: foton.play(card.g.key)
+        acceptedButtons: Qt.LeftButton | Qt.RightButton
+        onClicked: m => m.button === Qt.RightButton ? editGame.show(card.g) : foton.play(card.g.key)
+    }
+    // favorito (siempre visible si lo es; al pasar el mouse para marcarlo) y editar
+    Row {
+        anchors.right: cover.right; anchors.top: cover.top; anchors.margins: 8
+        spacing: 6
+        z: 2
+        CardBtn { id: starBtn; icon: "star"; filled: card.g.fav; tint: card.g.fav ? "#F5C542" : "white"; visible: card.g.fav || card.hot; onClicked: foton.toggleFav(card.g.key) }
+        CardBtn { id: moreBtn; icon: "more_horiz"; visible: card.hot; onClicked: editGame.show(card.g) }
+    }
+    Rectangle {
+        visible: card.g.hidden
+        anchors.horizontalCenter: cover.horizontalCenter; anchors.bottom: cover.bottom; anchors.bottomMargin: 10
+        implicitWidth: hidTxt.implicitWidth + 18; implicitHeight: 24; radius: 12
+        color: Qt.rgba(0, 0, 0, 0.7)
+        T { id: hidTxt; anchors.centerIn: parent; text: tr.t("Oculto"); color: "white"; font.pixelSize: 12; font.weight: Font.Bold }
+    }
+
+    component CardBtn: Rectangle {
+        id: cb
+        property string icon
+        property bool filled: false
+        property color tint: "white"
+        property bool hovered: cbArea.containsMouse
+        signal clicked
+        width: 32; height: 32; radius: 16
+        color: cbArea.containsMouse ? Qt.rgba(0, 0, 0, 0.8) : Qt.rgba(0, 0, 0, 0.55)
+        Sym { anchors.centerIn: parent; text: cb.icon; size: 19; fill: cb.filled ? 1 : 0; color: cb.tint }
+        MouseArea { id: cbArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: cb.clicked() }
     }
 }

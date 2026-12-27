@@ -126,7 +126,7 @@ Overlay {
                     ColumnLayout {
                         Layout.fillWidth: true; spacing: 0
                         T { Layout.fillWidth: true; text: cand.modelData.split("/").pop(); font.weight: Font.Bold }
-                        T { Layout.fillWidth: true; text: cand.modelData.replace(/.*drive_c\//, "C:/"); color: theme.muted; font.pixelSize: 11; elide: Text.ElideMiddle }
+                        T { Layout.fillWidth: true; text: cand.modelData.replace(/.*drive_c\//, "C:/"); color: theme.muted; font.pixelSize: 12; elide: Text.ElideMiddle }
                     }
                 }
                 MouseArea { id: candArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { foton.chooseExe(a.pName, a.pPrefix, cand.modelData); a.close(); } }

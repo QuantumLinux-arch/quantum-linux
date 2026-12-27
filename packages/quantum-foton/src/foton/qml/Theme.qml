@@ -29,6 +29,16 @@ QtObject {
     readonly property string icons: "Material Symbols Rounded"
     readonly property int anim: 260
 
+    // Medidas comunes (las mismas que el shell y el resto de apps)
+    readonly property int radiusSmall: 10
+    readonly property int radius: 16
+    readonly property int radiusLarge: 24
+    readonly property int textSmall: 12
+    readonly property int textNormal: 14
+    readonly property int textTitle: 22
+    readonly property int controlHeight: 44
+    readonly property int minTarget: 36
+
     function alpha(k, a) { const q = Qt.color(k); return Qt.rgba(q.r, q.g, q.b, a); }
     function iconSource(icon) {
         if (!icon) return "image://icon/package-x-generic";
