@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="6f0b5e1a-4f2e-4a0e-9a8e-2c3d4e5f6a7b" Name="Quantum Bench MSI"
+           Language="1033" Version="1.0.0.0" Manufacturer="Quantum Linux"
+           UpgradeCode="7a1c2e3f-4b5d-4c6e-8f90-1234567890ab">
+    <Package InstallerVersion="200" Compressed="yes" InstallScope="perMachine" />
+    <MediaTemplate EmbedCab="yes" />
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="ProgramFilesFolder">
+        <Directory Id="INSTALLDIR" Name="QuantumBenchMsi">
+          <Component Id="PayloadExe" Guid="8b2d3e4f-5c6d-4e7f-9a01-234567890abc">
+            <File Id="MsiExe" Name="msitest.exe" Source="payload.exe" KeyPath="yes" />
+          </Component>
+        </Directory>
+      </Directory>
+    </Directory>
+    <Feature Id="Main" Title="Quantum Bench MSI" Level="1">
+      <ComponentRef Id="PayloadExe" />
+    </Feature>
+  </Product>
+</Wix>

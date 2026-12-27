@@ -1,0 +1,236 @@
+{
+  "name": "Quantum Linux 2.7 — sistema de corrección por fases",
+  "version": 1,
+  "description": "Reproduce los fallos confirmados en los paquetes oficiales 2.7, aplica parches, compila paquetes corregidos y los verifica en WSL y en la VM real con el ISO oficial.",
+  "base_dir": "repo-real",
+  "output_dir": "fixes-out",
+  "packages": [
+    {
+      "name": "quantum-store",
+      "title": "Quantum Store: inyección de shell al abrir apps y endurecimiento de http_json",
+      "severity": "crítica",
+      "kind": "overlay",
+      "base_dir": "quantum-store-1.0.0-16-any",
+      "base_version": "1.0.0-16",
+      "target_version": "1.0.0-17",
+      "arch": "any",
+      "patch": "patches/quantum-store.patch",
+      "tests": [
+        "store_launch",
+        "store_http_json"
+      ],
+      "fixes": [
+        "launch: sin sh -c; nombre de paquete Arch/AUR validado y búsqueda segura de .desktop; Flathub valida id",
+        "http_json: tope de 4 MiB en respuesta y caché, lectura tolerante de caché corrupta y escritura atómica",
+        "quarki.py: pacman -Qlq -- <id> y rechazo de ids con guion inicial; backends toleran respuestas de API malformadas en vez de reventar",
+        "IU: esqueletos animados en portada y búsqueda, estado sin conexión con Reintentar (homeError/error en app.py), foco/Accesible, tokens 10/16/24 y microcopy"
+      ]
+    },
+    {
+      "name": "quantum-desktop",
+      "title": "Quantum Cursors: límites contra zip bombs y rutas hostiles",
+      "severity": "alta",
+      "kind": "overlay",
+      "base_dir": "quantum-desktop-1.0.0-59-any",
+      "base_version": "1.0.0-59",
+      "target_version": "1.0.0-60",
+      "arch": "any",
+      "patch": "patches/quantum-desktop.patch",
+      "tests": [
+        "cursors_zipbomb"
+      ],
+      "fixes": [
+        "límites de archivo comprimido (64 MiB), total descomprimido (128 MiB), archivo individual (64 MiB) y 5000 entradas",
+        "extracción segura de ZIP (sin symlinks, sin traversal, escritura por flujo con tope) y control de tamaños en tar y carpetas",
+        "un tema legítimo pequeño se sigue instalando igual",
+        "quantum-theme sanea teclado/acento/monitor antes de escribir wayfire.ini (sin inyección de secciones [autostart]); quantum-cursors valida el Xcursor antes de la vista previa",
+        "Barra de título forzada para apps de Android/Waydroid (forced_views = app_id contains \"waydroid\" en plantilla y quantum-theme): sus ventanas ya muestran - □ × como el resto"
+      ]
+    },
+    {
+      "name": "quantum-shell",
+      "title": "Quantum Shell: correcciones 109 + Quarki BYOK/LFM2.5-230M, herramientas y carga perezosa",
+      "severity": "media",
+      "kind": "overlay",
+      "base_dir": "quantum-shell-1.0.0-108-any",
+      "base_version": "1.0.0-108",
+      "target_version": "1.0.0-110",
+      "arch": "any",
+      "patch": "patches/quantum-shell.patch",
+      "tests": [
+        "about_info",
+        "macdock_ids",
+        "ai_byok",
+        "shell_lazy"
+      ],
+      "fixes": [
+        "about-info.sh:99: patrón case válido (HOME_URL de GitHub → sitio oficial); bash -n pasa",
+        "MacDock.qml: renombrados sbPillSes y navRowMa para eliminar los dos ID duplicados que marca Qt6",
+        "Quarki BYOK: /usr/bin/quantum-ai con OpenAI, Claude (Anthropic), Gemini, Groq, OpenRouter y compatible OpenAI; claves en llavero o archivo 0600; probado con servidor simulado",
+        "System Prompt editable + herramientas propias (open_app, install_app, uninstall_app, search_web, volumen, brillo, modo oscuro/juego, bloqueo, captura, ajustes) con confirmación en instalar/desinstalar",
+        "Nuevo nivel local «Ultraligero (230M)» con LFM2.5-230M (hf.co/LiquidAI/LFM2.5-230M-GGUF:Q4_K_M, 10 idiomas, tool calling), probado de verdad en WSL con llama.cpp y Ollama 0.40.26 (tool calling con few-shot; límite: en órdenes compuestas puede omitir una acción)",
+        "Carga perezosa: Launcher, ControlCenter, Dashboard, WallpaperPicker, SessionMenu, Island/Popups/Osd y CursorTrail se crean al usarse; Updates vigila el archivo de reinicio con FileView sin lanzar cat cada 15 s",
+        "Búsqueda web real: quantum-ai web combina Wikipedia (es), Bing RSS y Google News RSS con orden por fecha y when:1d en actualidad; Quarki ejecuta search_web asíncrono con cola y añade open_web",
+        "Estilos importados recortados a lo visual (un estilo ya no puede fijar ai.baseUrl/systemPrompt ni el teclado); la baseUrl BYOK solo vale para el proveedor custom y el RSS se parsea sin DTD/entidades",
+        "quantum-ai rechaza redirecciones HTTP a otro origen/esquema (un 301/302 ya no reenvía Authorization con la clave BYOK)",
+        "IU: isla en reposo solo con logo (sin reloj duplicado), botón de app activa circular solo icono, foco visible/Accessible en componentes y texto secundario mínimo 13 px"
+      ]
+    },
+    {
+      "name": "quantum-files",
+      "title": "Archivos: reordenar pestañas al arrastrar y resize fluido por bordes/esquinas",
+      "severity": "media",
+      "kind": "overlay",
+      "base_dir": "quantum-files-1.0.0-14-any",
+      "base_version": "1.0.0-14",
+      "target_version": "1.0.0-15",
+      "arch": "any",
+      "patch": "patches/quantum-files.patch",
+      "tests": [
+        "files_tabs_resize",
+        "ui_polish"
+      ],
+      "fixes": [
+        "pestañas: arrastrar para reordenar con previsualización animada e indicador de caída; conserva la pestaña activa",
+        "clic y arrastre de pestañas corregidos: los handlers flecha usaban mouse.x en vez de e.x y lanzaban ReferenceError; verificado con ratón virtual real en la VM",
+        "atajos Ctrl+Shift+RePág/AvPág para mover la pestaña activa",
+        "bordes de redimensionado de 8 px y esquinas de 16 px con startSystemResize (Wayland); desactivados en maximizada/pantalla completa",
+        "IU: cabecera compacta de 36+48 px (−76 px), acciones secundarias en menú, barra contextual de selección, foco/Accessible y microcopy"
+      ]
+    },
+    {
+      "name": "quantum-installer",
+      "title": "Quantum Installer: validar locale/timezone/hostname y proteger mok-password",
+      "severity": "alta",
+      "kind": "overlay",
+      "base_dir": "quantum-installer-1.0.0-6-any",
+      "base_version": "1.0.0-6",
+      "target_version": "1.0.0-7",
+      "arch": "any",
+      "patch": "patches/quantum-installer.patch",
+      "tests": [
+        "installer_engine"
+      ],
+      "fixes": [
+        "locale con forma válida (sin saltos de línea) y fallback es_CL.UTF-8",
+        "timezone solo ruta IANA real dentro de zoneinfo (sin .. ni directorios) y fallback UTC",
+        "hostname con etiquetas RFC válidas (sin espacios/saltos de línea) y fallback solo si viene vacío",
+        "mok-password se escribe con modo 0600",
+        "keyboard.layout/variant validados (sin inyección de secciones Xorg como root); extras() no sigue symlinks del pendrive (solo archivos regulares dentro de la carpeta exportada) ni permite saltos de línea en pending-apps; Ollama con pacman -Syu"
+      ]
+    },
+    {
+      "name": "quantum-secureboot",
+      "title": "Quantum Secure Boot: no filtrar la contraseña MOK en el log",
+      "severity": "alta",
+      "kind": "overlay",
+      "base_dir": "quantum-secureboot-1.0.0-1-x86_64",
+      "base_version": "1.0.0-1",
+      "target_version": "1.0.0-2",
+      "arch": "x86_64",
+      "patch": "patches/quantum-secureboot.patch",
+      "tests": [
+        "secureboot_log"
+      ],
+      "fixes": [
+        "setup: el mensaje de éxito ya no incluye $pw; mokutil --import sigue recibiendo la contraseña por stdin"
+      ]
+    },
+    {
+      "name": "quantum-foton",
+      "title": "Fotón: catálogo y caché de portadas robustos (tamaño, JSON corrupto, escritura atómica)",
+      "severity": "media",
+      "kind": "overlay",
+      "base_dir": "quantum-foton-1.0.0-12-any",
+      "base_version": "1.0.0-12",
+      "target_version": "1.0.0-13",
+      "arch": "any",
+      "patch": "patches/quantum-foton.patch",
+      "tests": [
+        "foton_library"
+      ],
+      "fixes": [
+        "lectura de JSON local con tope 4 MiB y respuesta de red con tope (2 MiB en búsqueda de portada)",
+        "cover_lookup y catalog validan tipos y claves (sin KeyError/TypeError con JSON manipulado)",
+        "caché de portadas escrita de forma atómica (tmp + replace)",
+        "Parsers de Steam/Heroic/Windows toleran datos malformados sin tumbar la biblioteca; Proton-GE valida el tag (nunca una ruta) y topa descarga y extracción",
+        "IU: cabecera sin título repetido, rejillas responsivas 2–7 columnas con portada proporcional, tienda adaptable, «Tus juegos», foco/Accesible y tokens"
+      ]
+    },
+    {
+      "name": "quantum-andromeda",
+      "title": "Andrómeda: iconos/fichas/APK, estado de Android y mandos DualSense/Xbox/Switch/genéricos",
+      "severity": "media",
+      "kind": "local",
+      "base_version": "1.0.0-1",
+      "target_version": "1.0.0-5",
+      "arch": "any",
+      "source_package": "packages/quantum-andromeda",
+      "tests": [
+        "andromeda_gamepads"
+      ],
+      "fixes": [
+        "paquete local 1.0.0-5: reemplaza al 1.0.0-1 del ISO",
+        "iconos reales de F-Droid con caché y TTL (11 iconos resueltos en la VM), ficha de app y captura",
+        "añade parser APK/ARSC/AXML, caché de metadatos/iconos, instalación .apk/.xapk/.apkm/.apks",
+        "android-tools pasa a optdepends (solo necesario para lotes con adb/OBB), evitando descargar dependencias en el ISO live",
+        "Puente de mandos: detección amplia (BTN_GAMEPAD, BTN_JOYSTICK, botones de cara, cruceta/joysticks), monta todos los /dev/input/eventN y añade mapas .kl de Android en el overlay de /system para DualSense, DualShock, Xbox, Switch, 8BitDo, Logitech, Steam, Razer, Hori, PowerA/PDP, Hyperkin, Rock Candy, Thrustmaster y cualquier mando desconocido (Vendor_XXXX_Product_YYYY.kl)",
+        "IU: cabecera compacta sin título, «Tus apps», tiles y rejillas fluidas (columnas /320), foco/Accesible y tokens visuales comunes",
+        "Iconos de destacados: respaldo extrayendo el icono real del APK cuando F-Droid no publica ninguno (SuperTuxKart, Simon Tatham's Puzzles), reintento de descarga, emisión progresiva icono a icono y lectura inmediata de la caché local (_choose_icon)"
+      ]
+    },
+    {
+      "name": "quantum-wayfire-decor",
+      "title": "Decoración Wayfire: agarre invisible de 8 px para redimensionar por bordes y esquinas (también APK)",
+      "severity": "media",
+      "kind": "local",
+      "base_version": "0.11.0-5",
+      "target_version": "0.11.0-6",
+      "arch": "x86_64",
+      "source_package": "packages/quantum-wayfire-decor",
+      "tests": [
+        "decor_resize_grab"
+      ],
+      "fixes": [
+        "nodo de entrada delante del contenido con zonas de 8 px en bordes y esquinas (opción quantum-decor/resize_edge, 8 por defecto)",
+        "funciona en cualquier ventana decorada por Wayfire: Wayland, XWayland y apps de Waydroid/APK en multi-ventana",
+        "no engorda el borde visible (1 px) ni quita clics a los botones de la barra de título; se desactiva en maximizada/mosaico/pantalla completa",
+        "compila sin depender de wlroots-full/vulkan (usa wlr/util/edges.h y wlr/xcursor.h); PKGBUILD local 0.11.0-6",
+        "coordenadas locales corregidas (offset restado en handle_pointer_enter/motion, no dos veces): esquina y borde inferior redimensionan de verdad; verificado con ratón virtual en X11 tras reiniciar SDDM para cargar el plugin nuevo",
+        "Reevalúa la decoración cuando cambia el app_id de una vista (las superficies de Waydroid se mapean antes de recibirlo y el matcher forced_views no llegaba a aplicar)"
+      ]
+    }
+  ],
+  "phases": [
+    {
+      "id": "baseline",
+      "number": 0,
+      "title": "Fase 0 · Reproducir los fallos",
+      "description": "Verifica versiones base y ejecuta las pruebas de regresión en modo baseline: cada vulnerabilidad debe reproducirse en los paquetes oficiales 2.7."
+    },
+    {
+      "id": "patch",
+      "number": 1,
+      "title": "Fase 1 · Aplicar parches",
+      "description": "Copia los paquetes oficiales a un árbol de trabajo, aplica los parches con patch -p1, elimina bytecode obsoleto y valida sintaxis Python/shell; prepara Andrómeda local."
+    },
+    {
+      "id": "build",
+      "number": 2,
+      "title": "Fase 2 · Compilar paquetes",
+      "description": "Genera PKGBUILDs equivalentes desde .PKGINFO (mismos metadatos y versión incrementada) y compila con makepkg en WSL."
+    },
+    {
+      "id": "verify",
+      "number": 3,
+      "title": "Fase 3 · Verificar paquetes compilados",
+      "description": "Extrae los .pkg.tar.zst recién compilados y ejecuta la batería en modo fixed: todos los fallos deben quedar corregidos y las funciones legítimas seguir operativas."
+    },
+    {
+      "id": "vm",
+      "number": 4,
+      "title": "Fase 4 · Probar en la VM real",
+      "description": "Arranca el ISO oficial Quantum Linux 2.7 en QEMU/KVM, instala los paquetes compilados con pacman -U, ejecuta la batería dentro de la VM (incluida la interacción real con ratón virtual uinput: pestañas y resize de Archivos, resize X11 con quantum-decor tras reiniciar SDDM) y captura evidencias."
+    }
+  ]
+}

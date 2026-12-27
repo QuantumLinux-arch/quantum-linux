@@ -1,0 +1,244 @@
+diff -ruN a/usr/bin/quantum-cursors b/usr/bin/quantum-cursors
+--- a/usr/bin/quantum-cursors	2026-12-24 16:41:59.000000000 -0800
++++ b/usr/bin/quantum-cursors	2026-12-26 12:08:22.373101000 -0800
+@@ -16,6 +16,11 @@
+ # los cuatro de la vista previa: flecha, mano, texto y espera (con nombres alternativos)
+ SHAPES = [("left_ptr", "default", "arrow"), ("hand2", "pointer", "hand1"), ("xterm", "text", "ibeam"), ("watch", "wait", "progress", "left_ptr_watch")]
+ 
++MAX_ARCHIVE_BYTES = 64 * 1024 * 1024
++MAX_TOTAL_BYTES = 128 * 1024 * 1024
++MAX_FILE_BYTES = 64 * 1024 * 1024
++MAX_ENTRIES = 5000
++
+ 
+ def themes():
+     seen, out = set(), []
+@@ -51,7 +56,12 @@
+         return None
+     _, pos = best
+     _, _, _, _, w, h, xh, yh, _ = struct.unpack_from("<IIIIIIIII", data, pos)
+-    return w, h, xh, yh, data[pos + 36: pos + 36 + w * h * 4]
++    if not (0 < w <= 4096 and 0 < h <= 4096):
++        return None
++    px = data[pos + 36: pos + 36 + w * h * 4]
++    if len(px) < w * h * 4:
++        return None
++    return w, h, xh, yh, px
+ 
+ 
+ def find_shape(d, names):
+@@ -98,25 +108,118 @@
+     print(json.dumps(out, ensure_ascii=False))
+ 
+ 
++def _safe_parts(name):
++    if not isinstance(name, str) or not name or "\x00" in name or "\\" in name:
++        raise SystemExit("El archivo tiene rutas no válidas.")
++    p = Path(name)
++    if p.is_absolute() or ".." in p.parts:
++        raise SystemExit("El archivo tiene rutas no válidas.")
++    return p.parts
++
++
++def _check_tree(path):
++    total = 0
++    count = 0
++    for base, dirs, files in os.walk(path, followlinks=False):
++        for name in dirs + files:
++            count += 1
++            if count > MAX_ENTRIES:
++                raise SystemExit("El tema tiene demasiados archivos.")
++            full = Path(base) / name
++            try:
++                if full.is_symlink():
++                    continue
++                total += full.stat().st_size
++            except OSError:
++                continue
++            if total > MAX_TOTAL_BYTES:
++                raise SystemExit("El tema es demasiado grande.")
++    return total
++
++
++def _extract_zip(z, root):
++    infos = z.infolist()
++    if len(infos) > MAX_ENTRIES:
++        raise SystemExit("El archivo tiene demasiados elementos.")
++    total = 0
++    for info in infos:
++        _safe_parts(info.filename)
++        mode = (info.external_attr >> 16) & 0o170000
++        if mode == 0o120000:
++            raise SystemExit("El archivo contiene enlaces simbólicos no permitidos.")
++        if info.file_size > MAX_FILE_BYTES:
++            raise SystemExit("El archivo contiene un archivo demasiado grande.")
++        total += info.file_size
++        if total > MAX_TOTAL_BYTES:
++            raise SystemExit("El archivo descomprimido es demasiado grande.")
++    root_resolved = root.resolve()
++    written = 0
++    for info in infos:
++        rel = _safe_parts(info.filename)
++        if not rel:
++            continue
++        dest = root.joinpath(*rel)
++        if info.is_dir() or info.filename.endswith("/"):
++            dest.mkdir(parents=True, exist_ok=True)
++            continue
++        dest.parent.mkdir(parents=True, exist_ok=True)
++        if not dest.resolve().is_relative_to(root_resolved):
++            raise SystemExit("El archivo tiene rutas no válidas.")
++        file_written = 0
++        with z.open(info) as src, open(dest, "wb") as out:
++            while True:
++                chunk = src.read(256 * 1024)
++                if not chunk:
++                    break
++                file_written += len(chunk)
++                written += len(chunk)
++                if file_written > MAX_FILE_BYTES or written > MAX_TOTAL_BYTES:
++                    raise SystemExit("El archivo descomprimido es demasiado grande.")
++                out.write(chunk)
++
++
++def _extract_tar(t, root):
++    members = []
++    total = 0
++    for m in t:
++        _safe_parts(m.name)
++        if len(members) >= MAX_ENTRIES:
++            raise SystemExit("El archivo tiene demasiados elementos.")
++        if m.isreg():
++            if m.size > MAX_FILE_BYTES:
++                raise SystemExit("El archivo contiene un archivo demasiado grande.")
++            total += m.size
++            if total > MAX_TOTAL_BYTES:
++                raise SystemExit("El archivo descomprimido es demasiado grande.")
++        elif not (m.isdir() or m.issym() or m.islnk()):
++            raise SystemExit("El archivo contiene elementos no permitidos.")
++        members.append(m)
++    t.extractall(root, members=members, filter="data")
++
++
+ def cmd_install(src):
+     src = Path(src).expanduser()
++    if not src.exists():
++        raise SystemExit("No se encontró el archivo de cursores.")
+     USER_DIR.mkdir(parents=True, exist_ok=True)
+     added = []
+     with tempfile.TemporaryDirectory() as tmp:
+         root = Path(tmp)
+         if src.is_dir():
++            _check_tree(src)
+             shutil.copytree(src, root / src.name, symlinks=True)
+-        elif zipfile.is_zipfile(src):
+-            with zipfile.ZipFile(src) as z:
+-                for m in z.namelist():                      # nada fuera de la carpeta temporal
+-                    if m.startswith("/") or ".." in Path(m).parts:
+-                        raise SystemExit("El archivo tiene rutas no válidas.")
+-                z.extractall(root)
+-        elif tarfile.is_tarfile(src):
+-            with tarfile.open(src) as t:
+-                t.extractall(root, filter="data")
+         else:
+-            raise SystemExit("No es un tema de cursores (usa .tar.gz, .tar.xz, .zip o una carpeta).")
++            if src.stat().st_size > MAX_ARCHIVE_BYTES:
++                raise SystemExit("El archivo es demasiado grande.")
++            if zipfile.is_zipfile(src):
++                with zipfile.ZipFile(src) as z:
++                    _extract_zip(z, root)
++            elif tarfile.is_tarfile(src):
++                with tarfile.open(src) as t:
++                    _extract_tar(t, root)
++            else:
++                raise SystemExit("No es un tema de cursores (usa .tar.gz, .tar.xz, .zip o una carpeta).")
++        _check_tree(root)
+         for cur in root.rglob("cursors"):
+             theme = cur.parent
+             if not cur.is_dir() or theme == root:
+diff -ruN a/usr/bin/quantum-theme b/usr/bin/quantum-theme
+--- a/usr/bin/quantum-theme	2026-12-24 16:41:59.000000000 -0800
++++ b/usr/bin/quantum-theme	2026-12-26 15:56:37.937895700 -0800
+@@ -152,6 +152,14 @@
+     return colorsys.rgb_to_hls(*(int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)))[0] * 360
+ 
+ 
++def _ini_token(value, pattern):
++    """Valor seguro para interpolar en wayfire.ini: cadena con solo el patrón dado.
++
++    Sin esto, un ajuste con saltos de línea podría inyectar secciones enteras
++    (p. ej. [autostart]) en el wayfire.ini generado."""
++    return value if isinstance(value, str) and re.fullmatch(pattern, value) else ""
++
++
+ def accent_palette(mode, accent):
+     """Paleta con otro color de acento: matugen si está; si no, la de Quantum girada de tono."""
+     if shutil.which("matugen"):
+@@ -204,7 +212,7 @@
+         except (subprocess.SubprocessError, ValueError, KeyError) as e:
+             print(f"quantum-theme: matugen falló ({e}); uso la paleta fija", file=sys.stderr)
+     accent = str(s["appearance"].get("accent") or BRAND_ACCENT)
+-    if accent.lower() != BRAND_ACCENT.lower() and len(accent) == 7 and accent.startswith("#"):
++    if accent.lower() != BRAND_ACCENT.lower() and re.fullmatch(r"#[0-9A-Fa-f]{6}", accent):
+         return mode, accent_palette(mode, accent), False
+     return mode, read_json(SHARE / "palette.json")[mode], False
+ 
+@@ -347,7 +355,9 @@
+     if decor == "quantum-decor":
+         left = bool(w.get("buttonsLeft"))
+         out += [f"button_side = {'left' if left else 'right'}",
+-                f"button_order = {'close minimize maximize' if left else 'minimize maximize close'}"]
++                f"button_order = {'close minimize maximize' if left else 'minimize maximize close'}",
++                # Waydroid no pide decoración: forzar la barra del servidor en sus ventanas
++                'forced_views = app_id contains "waydroid"']
+     return "\n".join(out) + "\n" + glass_ini(s)
+ 
+ 
+@@ -446,8 +456,19 @@
+ def outputs_ini(profiles=None):
+     if profiles is None:
+         profiles = output_profiles()
+-    return "".join(f"[output:{name}]\n" + "".join(f"{k} = {v}\n" for k, v in options.items()) + "\n"
+-                   for name, options in profiles.items())
++    # Nombres y valores vienen del monitor/archivos: sin saltos de línea ni
++    # caracteres de sección, para que no puedan inyectar secciones en el ini.
++    def clean_name(name):
++        return re.sub(r"[^A-Za-z0-9_.\-]", "-", str(name))
++    def clean_kv(k, v):
++        k = _ini_token(str(k).strip(), r"[A-Za-z0-9_.\-]+")
++        v = str(v).replace("\r", " ").replace("\n", " ")
++        return k, v
++    parts = []
++    for name, options in profiles.items():
++        body = "".join(f"{k} = {v}\n" for k, v in (clean_kv(k, v) for k, v in options.items()) if k)
++        parts.append(f"[output:{clean_name(name)}]\n" + body + "\n")
++    return "".join(parts)
+ 
+ 
+ def write_output_profiles(profiles):
+@@ -644,9 +665,9 @@
+         plugins = [p for p in plugins if p != "blur"]
+     values = {
+         "@PLUGINS@": " ".join(plugins),
+-        "@KB_LAYOUT@": layout or "latam,es,us",
+-        "@KB_VARIANT@": variant or "",
+-        "@KB_OPTIONS@": s["keyboard"].get("options", ""),
++        "@KB_LAYOUT@": _ini_token(layout, r"[A-Za-z0-9_,.\-]+") or "latam,es,us",
++        "@KB_VARIANT@": _ini_token(variant, r"[A-Za-z0-9_.\-]+"),
++        "@KB_OPTIONS@": _ini_token(s["keyboard"].get("options", ""), r"[A-Za-z0-9_.:,\-]+") or "grp:alt_shift_toggle",
+         "@ACTIVE_COLOR@": wf_color(c["surface_container_high"]),
+         "@INACTIVE_COLOR@": wf_color(c["surface_container"], "f0"),
+         "@TITLE_COLOR@": wf_color(c["on_surface"]),
+diff -ruN a/usr/share/quantum/wayfire/wayfire.ini b/usr/share/quantum/wayfire/wayfire.ini
+--- a/usr/share/quantum/wayfire/wayfire.ini	2026-12-24 16:41:59.000000000 -0800
++++ b/usr/share/quantum/wayfire/wayfire.ini	2026-12-26 15:56:37.939513200 -0800
+@@ -29,6 +29,9 @@
+ disable_touchpad_while_typing = true
+ 
+ [quantum-decor]
++# Las apps de Android (Waydroid) no piden decoración del servidor: sin esto su
++# ventana ocuparía toda la pantalla sin barra de título ni botones - □ ×.
++forced_views = app_id contains "waydroid"
+ font = Inter Semi-Bold
+ font_color = @TITLE_COLOR@
+ font_scale = 0.48

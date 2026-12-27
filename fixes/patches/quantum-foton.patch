@@ -1,0 +1,708 @@
+diff -ruN a/usr/lib/quantum-foton/foton/library.py b/usr/lib/quantum-foton/foton/library.py
+--- a/usr/lib/quantum-foton/foton/library.py	2026-12-20 14:04:42.000000000 -0800
++++ b/usr/lib/quantum-foton/foton/library.py	2026-12-26 13:51:08.457212300 -0800
+@@ -44,6 +44,45 @@
+ COVERS_CACHE = Path(os.environ.get("XDG_CACHE_HOME", HOME / ".cache")) / "quantum" / "foton-covers.json"
+ 
+ 
++MAX_JSON_BYTES = 4 * 1024 * 1024
++
++
++def _read_json_file(path, limit=MAX_JSON_BYTES):
++    try:
++        path = Path(path)
++        if not path.is_file() or path.stat().st_size > limit:
++            return None
++        return json.loads(path.read_text())
++    except (OSError, ValueError):
++        return None
++
++
++def _read_json_response(resp, limit=MAX_JSON_BYTES):
++    raw = resp.read(limit + 1)
++    if len(raw) > limit:
++        raise ValueError("respuesta JSON demasiado grande")
++    return json.loads(raw.decode("utf-8"))
++
++
++def _write_json_atomic(path, value):
++    try:
++        path = Path(path)
++        path.parent.mkdir(parents=True, exist_ok=True)
++        tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
++        tmp.write_text(json.dumps(value))
++        tmp.replace(path)
++    except OSError:
++        pass
++
++
++def _safe_int(v, default=0):
++    """Entero defensivo: los .acf/JSON de terceros pueden traer cualquier cosa."""
++    try:
++        return int(v)
++    except (TypeError, ValueError):
++        return default
++
++
+ # ------------------------------------------------------------------ utilidades
+ 
+ def parse_vdf(text):
+@@ -87,7 +126,7 @@
+ def game(source, id_, name, launch, cover="", hero="", icon="", last=0):
+     return {"key": f"{source}:{id_}", "source": source, "id": str(id_), "name": name,
+             "cover": cover, "hero": hero, "icon": icon or "applications-games",
+-            "lastPlayed": int(last or 0), "launch": launch}
++            "lastPlayed": _safe_int(last), "launch": launch}
+ 
+ 
+ # ---------------------------------------------------------------------- Steam
+@@ -115,9 +154,11 @@
+     libs = {root}
+     try:
+         vdf = parse_vdf((root / "steamapps" / "libraryfolders.vdf").read_text(errors="ignore"))
+-        for v in vdf.get("libraryfolders", {}).values():
+-            if isinstance(v, dict) and v.get("path"):
+-                libs.add(Path(v["path"]))
++        folders = vdf.get("libraryfolders", {})
++        if isinstance(folders, dict):
++            for v in folders.values():
++                if isinstance(v, dict) and v.get("path"):
++                    libs.add(Path(str(v["path"])))
+     except OSError:
+         pass
+     out, seen = [], set()
+@@ -128,11 +169,12 @@
+                 st = parse_vdf(acf.read_text(errors="ignore")).get("AppState", {})
+             except OSError:
+                 continue
+-            appid, name = st.get("appid"), st.get("name", "")
+-            if not appid or appid in seen or STEAM_TOOLS.match(name):
++            appid, name = st.get("appid"), str(st.get("name", "") or "")
++            appid = str(appid).strip() if appid is not None else ""
++            if not appid.isdigit() or appid in seen or STEAM_TOOLS.match(name):
+                 continue
+             # bit 4 = totalmente instalado
+-            if not int(st.get("StateFlags", "0")) & 4:
++            if not _safe_int(st.get("StateFlags", "0")) & 4:
+                 continue
+             seen.add(appid)
+             url = f"steam://rungameid/{appid}"
+@@ -161,14 +203,17 @@
+             except (OSError, ValueError):
+                 continue
+             items = data.get("library") or data.get("games") or []
++            if not isinstance(items, list):
++                continue
+             for g in items:
+-                if not g.get("is_installed") or not g.get("app_name"):
++                if not isinstance(g, dict) or not g.get("is_installed") or not g.get("app_name"):
+                     continue
+-                url = f"heroic://launch?appName={g['app_name']}&runner={runner}"
++                app_name = str(g["app_name"])
++                url = f"heroic://launch?appName={app_name}&runner={runner}"
+                 launch = (["flatpak", "run", "com.heroicgameslauncher.hgl", url] if flatpak else ["xdg-open", url])
+-                entry = game(label, g["app_name"], g.get("title") or g["app_name"], launch,
+-                             cover=g.get("art_cover") or g.get("art_square") or "",
+-                             hero=g.get("art_background") or g.get("art_cover") or "",
++                entry = game(label, app_name, str(g.get("title") or app_name), launch,
++                             cover=str(g.get("art_cover") or g.get("art_square") or ""),
++                             hero=str(g.get("art_background") or g.get("art_cover") or ""),
+                              icon="heroic")
+                 out.append(entry)
+         if out:
+@@ -461,10 +506,10 @@
+ 
+ 
+ def load_win_games():
+-    try:
+-        return json.loads(WIN_GAMES.read_text())
+-    except (OSError, ValueError):
++    data = _read_json_file(WIN_GAMES)
++    if not isinstance(data, list):
+         return []
++    return [g for g in data if isinstance(g, dict)]
+ 
+ 
+ def save_win_games(games):
+@@ -506,10 +551,10 @@
+ 
+ def cover_lookup(name):
+     """Busca la portada en Steam por nombre (sin cuenta ni clave). Se guarda en caché."""
+-    try:
+-        cache = json.loads(COVERS_CACHE.read_text())
+-    except (OSError, ValueError):
++    cache = _read_json_file(COVERS_CACHE)
++    if not isinstance(cache, dict):
+         cache = {}
++    cache = {k: v for k, v in cache.items() if isinstance(k, str) and isinstance(v, str)}
+     key = name.lower()
+     if key in cache:
+         return cache[key]
+@@ -519,18 +564,22 @@
+         req = urllib.request.Request(f"https://store.steampowered.com/api/storesearch/?term={q}&l=spanish&cc=US",
+                                      headers={"User-Agent": UA})
+         with urllib.request.urlopen(req, timeout=10) as r:
+-            items = json.load(r).get("items") or []
++            data = _read_json_response(r, 2 * 1024 * 1024)
++        items = (data.get("items") or []) if isinstance(data, dict) else []
+         want = slug(name)
+         for it in items[:5]:
+-            got = slug(it.get("name", ""))
++            if not isinstance(it, dict):
++                continue
++            got = slug(str(it.get("name", "")))
+             if got == want or (len(want) > 4 and (got.startswith(want) or want.startswith(got))):
+-                appid = str(it["id"])
++                ident = it.get("id")
++                if isinstance(ident, (str, int)):
++                    appid = str(ident)
+                 break
+     except Exception:
+         return ""          # sin internet: se reintenta la próxima vez
+     cache[key] = appid
+-    COVERS_CACHE.parent.mkdir(parents=True, exist_ok=True)
+-    COVERS_CACHE.write_text(json.dumps(cache))
++    _write_json_atomic(COVERS_CACHE, cache)
+     return appid
+ 
+ 
+@@ -552,9 +601,15 @@
+     """Los agregados a mano y cada carpeta de ~/Juegos que tenga un .exe."""
+     out, used = [], set()
+     for w in load_win_games():
+-        if Path(w.get("exe", "")).exists():
+-            out.append(win_game(w["id"], w["name"], w["exe"], w["prefix"], w.get("steamid", "")))
+-            used.add(str(Path(w["exe"]).resolve()))
++        exe = w.get("exe", "")
++        if not isinstance(exe, str) or not Path(exe).exists():
++            continue
++        gid = str(w.get("id") or slug(Path(exe).stem))
++        sid = str(w.get("steamid") or "")
++        out.append(win_game(gid, str(w.get("name") or Path(exe).stem), exe,
++                            str(w.get("prefix") or PREFIXES / gid),
++                            sid if sid.isdigit() else ""))
++        used.add(str(Path(exe).resolve()))
+     if GAMES_DIR.is_dir():
+         for d in sorted(p for p in GAMES_DIR.iterdir() if p.is_dir()):
+             exes = exe_candidates(d)
+@@ -603,19 +658,28 @@
+ # --------------------------------------------------------------- catálogo
+ 
+ def catalog():
+-    try:
+-        games = json.loads((CATALOG_DIR / "catalog.json").read_text())["games"]
+-    except (OSError, ValueError, KeyError):
++    data = _read_json_file(CATALOG_DIR / "catalog.json")
++    if not isinstance(data, dict) or not isinstance(data.get("games"), list):
+         return []
+     out = []
+-    for g in games:
+-        g = dict(g)
+-        if g["kind"] == "steam":
++    for item in data["games"]:
++        if not isinstance(item, dict):
++            continue
++        g = dict(item)
++        kind, ref, gid = g.get("kind"), g.get("ref"), g.get("id")
++        if not isinstance(gid, str) or not gid or "/" in gid or "\\" in gid or gid in (".", ".."):
++            continue
++        if kind == "steam":
++            if not re.fullmatch(r"\d+", str(ref or "")):
++                continue
++            g["ref"] = str(ref)
+             g["cover"] = f"{STEAM_CDN}/{g['ref']}/library_600x900.jpg"
+             g["hero"] = f"{STEAM_CDN}/{g['ref']}/library_hero.jpg"
++        elif kind == "flathub":
++            g["cover"] = file_url(CATALOG_DIR / "art" / f"{gid}-cover.jpg")
++            g["hero"] = file_url(CATALOG_DIR / "art" / f"{gid}-hero.jpg")
+         else:
+-            g["cover"] = file_url(CATALOG_DIR / "art" / f"{g['id']}-cover.jpg")
+-            g["hero"] = file_url(CATALOG_DIR / "art" / f"{g['id']}-hero.jpg")
++            continue
+         out.append(g)
+     return out
+ 
+@@ -643,6 +707,8 @@
+ 
+ def install_flatpak(ref, progress=None):
+     """Instala un juego de Flathub para este usuario; avisa el avance (0..1)."""
++    if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+", str(ref or "")):
++        raise RuntimeError("referencia de Flatpak inválida")
+     subprocess.run(["flatpak", "remote-add", "--user", "--if-not-exists", "flathub",
+                     "https://dl.flathub.org/repo/flathub.flatpakrepo"], capture_output=True)
+     p = subprocess.Popen(["flatpak", "install", "--user", "-y", "--noninteractive", "flathub", ref],
+@@ -744,34 +810,66 @@
+     req = urllib.request.Request("https://api.github.com/repos/GloriousEggroll/proton-ge-custom/releases/latest",
+                                  headers={"User-Agent": UA, "Accept": "application/vnd.github+json"})
+     with urllib.request.urlopen(req, timeout=20) as r:
+-        rel = json.load(r)
+-    tars = [a for a in rel["assets"] if a["name"].endswith(".tar.gz")]
++        rel = _read_json_response(r, 2 * 1024 * 1024)
++    if not isinstance(rel, dict):
++        raise RuntimeError("respuesta de GitHub inválida")
++    tag = str(rel.get("tag_name") or "")
++    assets = rel.get("assets") if isinstance(rel.get("assets"), list) else []
++    tars = [a for a in assets if isinstance(a, dict) and str(a.get("name", "")).endswith(".tar.gz")]
+     # la versión para PC (x86_64) se llama justo «<tag>.tar.gz»; hay otras para ARM
+-    asset = next((a for a in tars if a["name"] == f"{rel['tag_name']}.tar.gz"), None) \
+-        or next(a for a in tars if "aarch64" not in a["name"] and "arm" not in a["name"])
+-    return rel["tag_name"], asset["browser_download_url"], asset.get("size", 0)
++    asset = next((a for a in tars if a["name"] == f"{tag}.tar.gz"), None) \
++        or next((a for a in tars if "aarch64" not in a["name"] and "arm" not in a["name"]), None)
++    url = str((asset or {}).get("browser_download_url") or "")
++    if not tag or not asset or not url.startswith("https://"):
++        raise RuntimeError("no encontré la descarga de Proton-GE")
++    return tag, url, _safe_int(asset.get("size"))
++
++
++MAX_PROTON_DOWNLOAD = 1024 ** 3        # 1 GiB comprimido
++MAX_PROTON_UNPACK = 4 * 1024 ** 3      # 4 GiB descomprimido
++MAX_PROTON_FILE = 2 * 1024 ** 3        # 2 GiB por archivo
+ 
+ 
+ def install_proton_ge(progress=None):
+     """Descarga e instala la última versión de Proton-GE para Steam."""
+     tag, url, size = proton_ge_latest()
++    # El tag viene de la red: jamás puede ser una ruta.
++    if not re.fullmatch(r"[A-Za-z0-9._\-]+", tag) or ".." in tag or tag.startswith("."):
++        raise RuntimeError("versión de Proton-GE inválida")
+     d = compat_dir()
+     if (d / tag).is_dir():
+         return tag
+     d.mkdir(parents=True, exist_ok=True)
+     tmp = d / f".{tag}.tar.gz"
+-    req = urllib.request.Request(url, headers={"User-Agent": UA})
+-    with urllib.request.urlopen(req, timeout=60) as r, open(tmp, "wb") as f:
+-        total = int(r.headers.get("Content-Length") or size or 0)
+-        done = 0
+-        while chunk := r.read(1 << 18):
+-            f.write(chunk)
+-            done += len(chunk)
+-            if progress and total:
+-                progress(done / total * 0.9)
+-    with tarfile.open(tmp) as t:
+-        t.extractall(d, filter="data")
+-    tmp.unlink(missing_ok=True)
++    try:
++        req = urllib.request.Request(url, headers={"User-Agent": UA})
++        with urllib.request.urlopen(req, timeout=60) as r, open(tmp, "wb") as f:
++            total = _safe_int(r.headers.get("Content-Length") or size or 0)
++            done = 0
++            while chunk := r.read(1 << 18):
++                done += len(chunk)
++                if done > MAX_PROTON_DOWNLOAD:
++                    raise RuntimeError("la descarga de Proton-GE es demasiado grande")
++                f.write(chunk)
++                if progress and total:
++                    progress(done / total * 0.9)
++        with tarfile.open(tmp) as t:
++            members, unpacked = [], 0
++            for m in t:
++                if len(members) >= 200000:
++                    raise RuntimeError("el paquete de Proton-GE tiene demasiados archivos")
++                if m.isreg():
++                    if m.size > MAX_PROTON_FILE:
++                        raise RuntimeError("un archivo de Proton-GE es demasiado grande")
++                    unpacked += m.size
++                    if unpacked > MAX_PROTON_UNPACK:
++                        raise RuntimeError("el paquete de Proton-GE es demasiado grande")
++                elif not (m.isdir() or m.issym() or m.islnk()):
++                    raise RuntimeError("el paquete de Proton-GE tiene elementos no permitidos")
++                members.append(m)
++            t.extractall(d, members=members, filter="data")
++    finally:
++        tmp.unlink(missing_ok=True)
+     if progress:
+         progress(1.0)
+     return tag
+diff -ruN a/usr/lib/quantum-foton/foton/qml/AddGame.qml b/usr/lib/quantum-foton/foton/qml/AddGame.qml
+--- a/usr/lib/quantum-foton/foton/qml/AddGame.qml	2026-12-20 14:04:42.000000000 -0800
++++ b/usr/lib/quantum-foton/foton/qml/AddGame.qml	2026-12-26 14:26:58.940142500 -0800
+@@ -126,7 +126,7 @@
+                     ColumnLayout {
+                         Layout.fillWidth: true; spacing: 0
+                         T { Layout.fillWidth: true; text: cand.modelData.split("/").pop(); font.weight: Font.Bold }
+-                        T { Layout.fillWidth: true; text: cand.modelData.replace(/.*drive_c\//, "C:/"); color: theme.muted; font.pixelSize: 11; elide: Text.ElideMiddle }
++                        T { Layout.fillWidth: true; text: cand.modelData.replace(/.*drive_c\//, "C:/"); color: theme.muted; font.pixelSize: 12; elide: Text.ElideMiddle }
+                     }
+                 }
+                 MouseArea { id: candArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { foton.chooseExe(a.pName, a.pPrefix, cand.modelData); a.close(); } }
+diff -ruN a/usr/lib/quantum-foton/foton/qml/Btn.qml b/usr/lib/quantum-foton/foton/qml/Btn.qml
+--- a/usr/lib/quantum-foton/foton/qml/Btn.qml	2026-12-20 14:04:42.000000000 -0800
++++ b/usr/lib/quantum-foton/foton/qml/Btn.qml	2026-12-26 14:24:02.934309500 -0800
+@@ -13,6 +13,12 @@
+     implicitWidth: row.implicitWidth + (small ? 28 : 40)
+     implicitHeight: small ? 36 : 46
+     radius: height / 2
++    activeFocusOnTab: true
++    Accessible.role: Accessible.Button
++    Accessible.name: b.text !== "" ? b.text : (b.icon !== "" ? b.icon : "Botón")
++    Accessible.onPressAction: b.clicked()
++    Keys.onReturnPressed: b.clicked()
++    Keys.onSpacePressed: b.clicked()
+     color: style === "filled" ? theme.primary
+          : style === "danger" ? theme.alpha(theme.error, area.containsMouse ? 0.28 : 0.18)
+          : style === "tonal" ? (area.containsMouse ? theme.highest : theme.high)
+@@ -49,4 +55,9 @@
+         cursorShape: Qt.PointingHandCursor
+         onClicked: b.clicked()
+     }
++    Rectangle {
++        anchors.fill: parent; radius: parent.radius
++        color: "transparent"; border.width: b.activeFocus ? 2 : 0; border.color: theme.primary
++        z: 6; visible: b.activeFocus
++    }
+ }
+diff -ruN a/usr/lib/quantum-foton/foton/qml/EditGame.qml b/usr/lib/quantum-foton/foton/qml/EditGame.qml
+--- a/usr/lib/quantum-foton/foton/qml/EditGame.qml	2026-12-20 14:04:42.000000000 -0800
++++ b/usr/lib/quantum-foton/foton/qml/EditGame.qml	2026-12-26 14:26:58.940142500 -0800
+@@ -205,7 +205,7 @@
+                                     sourceSize: Qt.size(184, 276)
+                                 }
+                                 // algunos juegos no tienen portada vertical en Steam
+-                                T { visible: rimg.status === Image.Error; anchors.fill: parent; anchors.margins: 8; text: res.modelData.name; wrapMode: Text.WordWrap; font.pixelSize: 11; color: theme.muted; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
++                                T { visible: rimg.status === Image.Error; anchors.fill: parent; anchors.margins: 8; text: res.modelData.name; wrapMode: Text.WordWrap; font.pixelSize: 12; color: theme.muted; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                                 MouseArea {
+                                     anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                     onClicked: { e.pCover = res.modelData.cover; e.pHero = res.modelData.hero; }
+diff -ruN a/usr/lib/quantum-foton/foton/qml/GameCard.qml b/usr/lib/quantum-foton/foton/qml/GameCard.qml
+--- a/usr/lib/quantum-foton/foton/qml/GameCard.qml	2026-12-20 14:04:42.000000000 -0800
++++ b/usr/lib/quantum-foton/foton/qml/GameCard.qml	2026-12-26 14:25:36.397355700 -0800
+@@ -7,10 +7,19 @@
+     property var g
+     property int order: 0
+     property string size: "m"                 // s | m | l
++    property real cardWidth: 0                // la asigna la rejilla responsiva
+     readonly property real k: size === "s" ? 0.76 : size === "l" ? 1.25 : 1
++    readonly property real w: cardWidth > 0 ? cardWidth : 196 * k
+     readonly property bool hot: area.containsMouse || starBtn.hovered || moreBtn.hovered
+-    width: 196 * k
+-    height: 294 * k + 36
++    width: w
++    height: w * 1.5 + 36
++    activeFocusOnTab: true
++    Accessible.role: Accessible.Button
++    Accessible.name: g.name + " — " + window.srcName(g.source)
++    Accessible.description: window.ago(g.lastPlayed)
++    Accessible.onPressAction: foton.play(card.g.key)
++    Keys.onReturnPressed: foton.play(card.g.key)
++    Keys.onSpacePressed: foton.play(card.g.key)
+ 
+     opacity: 0
+     transform: Translate { id: slide; y: 18 }
+@@ -42,13 +51,18 @@
+     Rectangle {
+         id: cover
+         width: parent.width
+-        height: 294 * card.k
+-        radius: 20 * Math.min(1, card.k + 0.1)
++        height: parent.width * 1.5
++        radius: Math.max(14, Math.min(22, parent.width * 0.09))
+         opacity: card.g.hidden ? 0.45 : 1
+         clip: true
+         color: theme.card
+         scale: area.pressed ? 0.97 : area.containsMouse ? 1.04 : 1
+         Behavior on scale { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
++        Rectangle {
++            anchors.fill: parent; radius: parent.radius; color: "transparent"
++            border.width: card.activeFocus ? 2 : 0; border.color: theme.primary
++            z: 5; visible: card.activeFocus
++        }
+ 
+         Image {
+             id: art
+@@ -101,7 +115,7 @@
+             anchors.left: parent.left; anchors.top: parent.top; anchors.margins: 10
+             implicitWidth: srcTxt.implicitWidth + 16; implicitHeight: 24; radius: 12
+             color: Qt.rgba(0, 0, 0, 0.55)
+-            T { id: srcTxt; anchors.centerIn: parent; text: window.srcName(card.g.source); color: "white"; font.pixelSize: 11; font.weight: Font.Bold }
++            T { id: srcTxt; anchors.centerIn: parent; text: window.srcName(card.g.source); color: "white"; font.pixelSize: 12; font.weight: Font.Bold }
+         }
+     }
+     T {
+@@ -117,7 +131,7 @@
+         anchors.right: cover.right; anchors.bottom: cover.bottom; anchors.margins: 10
+         implicitWidth: instTxt.implicitWidth + 18; implicitHeight: 26; radius: 13
+         color: Qt.rgba(0, 0, 0, 0.65)
+-        T { id: instTxt; anchors.centerIn: parent; text: tr.t("Instalar y jugar"); color: "white"; font.pixelSize: 11; font.weight: Font.Bold }
++        T { id: instTxt; anchors.centerIn: parent; text: tr.t("Instalar y jugar"); color: "white"; font.pixelSize: 12; font.weight: Font.Bold }
+     }
+ 
+     MouseArea {
+@@ -141,7 +155,7 @@
+         anchors.horizontalCenter: cover.horizontalCenter; anchors.bottom: cover.bottom; anchors.bottomMargin: 10
+         implicitWidth: hidTxt.implicitWidth + 18; implicitHeight: 24; radius: 12
+         color: Qt.rgba(0, 0, 0, 0.7)
+-        T { id: hidTxt; anchors.centerIn: parent; text: tr.t("Oculto"); color: "white"; font.pixelSize: 11; font.weight: Font.Bold }
++        T { id: hidTxt; anchors.centerIn: parent; text: tr.t("Oculto"); color: "white"; font.pixelSize: 12; font.weight: Font.Bold }
+     }
+ 
+     component CardBtn: Rectangle {
+diff -ruN a/usr/lib/quantum-foton/foton/qml/Library.qml b/usr/lib/quantum-foton/foton/qml/Library.qml
+--- a/usr/lib/quantum-foton/foton/qml/Library.qml	2026-12-20 14:04:42.000000000 -0800
++++ b/usr/lib/quantum-foton/foton/qml/Library.qml	2026-12-26 14:25:54.717907600 -0800
+@@ -5,6 +5,12 @@
+ ColumnLayout {
+     id: libroot
+     spacing: 24
++    // Rejilla responsiva: el número de columnas y el ancho de portada se adaptan
++    // al ancho disponible (2–7 columnas) sin dejar huecos raros.
++    readonly property real gridGap: window.prefs.size === "s" ? 14 : 18
++    readonly property real minCard: window.prefs.size === "s" ? 126 : window.prefs.size === "l" ? 210 : 160
++    readonly property int gridCols: Math.max(2, Math.min(7, Math.floor((Math.max(1, width) + gridGap) / (minCard + gridGap))))
++    readonly property real cardW: Math.max(108, (Math.max(1, width) - (gridCols - 1) * gridGap) / gridCols)
+     // ------------------------------------------------- juego destacado
+     Rectangle {
+         id: hero
+@@ -55,7 +61,7 @@
+         visible: window.all.length > 0
+         Layout.fillWidth: true
+         spacing: 10
+-        T { text: tr.t("Tu biblioteca"); font.pixelSize: 24; font.weight: Font.ExtraBold }
++        T { text: tr.t("Tus juegos"); font.pixelSize: 24; font.weight: Font.ExtraBold }
+         T { text: window.shown.length + (window.shown.length === 1 ? tr.t(" juego") : tr.t(" juegos")); color: theme.muted; Layout.leftMargin: 6 }
+         Item { Layout.fillWidth: true }
+         // orden
+@@ -83,7 +89,7 @@
+         ToolPill {
+             visible: window.hiddenCount > 0
+             icon: window.prefs.showHidden ? "visibility" : "visibility_off"
+-            text: tr.t("Ocultos (") + window.hiddenCount + ")"
++            text: tr.t("Mostrar ocultos (") + window.hiddenCount + ")"
+             on: window.prefs.showHidden
+             onClicked: foton.setPref("showHidden", !on)
+         }
+@@ -110,19 +116,22 @@
+                     Sym { visible: chip.modelData.id === "fav"; text: "star"; size: 17; fill: 1; color: chip.on ? theme.onPrimaryContainer : "#F5C542"; anchors.verticalCenter: parent.verticalCenter }
+                     T { text: chip.modelData.text; font.weight: Font.DemiBold; color: chip.on ? theme.onPrimaryContainer : theme.fg; anchors.verticalCenter: parent.verticalCenter }
+                 }
+-                MouseArea { id: chipArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: window.filter = chip.modelData.id }
++                MouseArea { id: chipArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: window.filter = chip.modelData.id
++                    Accessible.role: Accessible.Button
++                    Accessible.name: chip.modelData.text + (chip.on ? tr.t(", filtro activo") : tr.t(", filtro"))
++                    Accessible.onPressAction: window.filter = chip.modelData.id }
+             }
+         }
+     }
+ 
+-    // ---------------------------------------------- portadas (cuadrícula)
++    // ---------------------------------------------- portadas (cuadrícula responsiva)
+     Flow {
+         visible: window.prefs.view !== "list"
+         Layout.fillWidth: true
+-        spacing: window.prefs.size === "s" ? 16 : 20
++        spacing: libroot.gridGap
+         Repeater {
+             model: window.prefs.view !== "list" ? window.shown : []
+-            GameCard { required property var modelData; required property int index; g: modelData; order: index; size: window.prefs.size }
++            GameCard { required property var modelData; required property int index; g: modelData; order: index; size: window.prefs.size; cardWidth: libroot.cardW }
+         }
+     }
+     // ---------------------------------------------- lista
+@@ -179,8 +188,19 @@
+                     required property var modelData
+                     readonly property bool on: seg.value === modelData.v
+                     width: sbRow.implicitWidth + (modelData.t ? 26 : 22); height: 36; radius: 18
++                    activeFocusOnTab: true
++                    readonly property string accName: modelData.t !== ""
++                        ? modelData.t
++                        : seg.pref === "view" ? (modelData.v === "grid" ? tr.t("Cuadrícula") : tr.t("Lista"))
++                        : tr.t("Tamaño de portada ") + modelData.v.toUpperCase()
++                    Accessible.role: Accessible.Button
++                    Accessible.name: accName + (sb.on ? tr.t(", activo") : "")
++                    Accessible.onPressAction: foton.setPref(seg.pref, sb.modelData.v)
++                    Keys.onReturnPressed: foton.setPref(seg.pref, sb.modelData.v)
++                    Keys.onSpacePressed: foton.setPref(seg.pref, sb.modelData.v)
+                     color: on ? theme.primaryContainer : sbArea.containsMouse ? theme.high : "transparent"
+                     Behavior on color { ColorAnimation { duration: 140 } }
++                    Rectangle { anchors.fill: parent; radius: parent.radius; color: "transparent"; border.width: sb.activeFocus ? 2 : 0; border.color: theme.primary; z: 5; visible: sb.activeFocus }
+                     Row {
+                         id: sbRow
+                         anchors.centerIn: parent; spacing: 6
+diff -ruN a/usr/lib/quantum-foton/foton/qml/Main.qml b/usr/lib/quantum-foton/foton/qml/Main.qml
+--- a/usr/lib/quantum-foton/foton/qml/Main.qml	2026-12-20 14:04:42.000000000 -0800
++++ b/usr/lib/quantum-foton/foton/qml/Main.qml	2026-12-26 14:26:58.957742600 -0800
+@@ -64,13 +64,13 @@
+             // ------------------------------------------------ cabecera
+             RowLayout {
+                 Layout.fillWidth: true
+-                spacing: 16
+-                Mark { implicitWidth: 46; implicitHeight: 46; color: theme.fg }
+-                T { text: tr.t("Fotón"); font.pixelSize: 28; font.weight: Font.Black }
+-                Item { Layout.preferredWidth: 14 }
++                spacing: 12
++                // La marca va solo con su símbolo: el nombre ya está en la barra de título.
++                Mark { implicitWidth: 42; implicitHeight: 42; color: theme.fg }
++                Item { Layout.preferredWidth: 6 }
+                 // pestañas
+                 Rectangle {
+-                    implicitWidth: tabsRow.implicitWidth + 8; implicitHeight: 48; radius: 24
++                    implicitWidth: tabsRow.implicitWidth + 8; implicitHeight: 48; radius: theme.radiusLarge
+                     color: theme.card
+                     Row {
+                         id: tabsRow
+@@ -84,7 +84,13 @@
+                                 readonly property bool on: window.tab === modelData.id
+                                 width: tabTxt.implicitWidth + 64; height: 40; radius: 20
+                                 color: on ? theme.primaryContainer : tabArea.containsMouse ? theme.high : "transparent"
++                                activeFocusOnTab: true
++                                Accessible.role: Accessible.Button; Accessible.name: tabBtn.modelData.t + (tabBtn.on ? tr.t(", pestaña activa") : "")
++                                Accessible.onPressAction: { window.tab = tabBtn.modelData.id; page.contentY = 0; }
++                                Keys.onReturnPressed: { window.tab = tabBtn.modelData.id; page.contentY = 0; }
++                                Keys.onSpacePressed: { window.tab = tabBtn.modelData.id; page.contentY = 0; }
+                                 Behavior on color { ColorAnimation { duration: 160 } }
++                                Rectangle { anchors.fill: parent; radius: parent.radius; color: "transparent"; border.width: tabBtn.activeFocus ? 2 : 0; border.color: theme.primary; z: 5; visible: tabBtn.activeFocus }
+                                 Row {
+                                     anchors.centerIn: parent; spacing: 8
+                                     Sym { text: tabBtn.modelData.i; size: 20; fill: tabBtn.on ? 1 : 0; color: tabBtn.on ? theme.onPrimaryContainer : theme.fg; anchors.verticalCenter: parent.verticalCenter }
+@@ -100,7 +106,7 @@
+                     Layout.fillWidth: true
+                     Layout.minimumWidth: 200
+                     Layout.maximumWidth: 460
+-                    implicitHeight: 48; radius: 24
++                    implicitHeight: 48; radius: theme.radiusLarge
+                     color: theme.card
+                     border.width: search.activeFocus ? 2 : 1
+                     border.color: search.activeFocus ? theme.primary : theme.alpha(theme.fg, 0.06)
+@@ -110,6 +116,7 @@
+                         TextInput {
+                             id: search
+                             Layout.fillWidth: true
++                            Accessible.name: window.tab === "store" ? tr.t("Buscar en la tienda") : tr.t("Buscar en tus juegos")
+                             font.family: theme.font; font.pixelSize: 15; color: theme.fg; clip: true
+                             selectionColor: theme.primary
+                             T { anchors.verticalCenter: parent.verticalCenter; visible: !search.text; text: window.tab === "store" ? tr.t("Buscar en la tienda…") : tr.t("Buscar en tus juegos…"); color: theme.muted; font.pixelSize: 15 }
+diff -ruN a/usr/lib/quantum-foton/foton/qml/Store.qml b/usr/lib/quantum-foton/foton/qml/Store.qml
+--- a/usr/lib/quantum-foton/foton/qml/Store.qml	2026-12-20 14:04:42.000000000 -0800
++++ b/usr/lib/quantum-foton/foton/qml/Store.qml	2026-12-26 14:26:02.566753800 -0800
+@@ -127,7 +127,9 @@
+                     Sym { text: chip.modelData.i; size: 17; fill: chip.on ? 1 : 0; color: chip.on ? theme.onPrimaryContainer : theme.fg; anchors.verticalCenter: parent.verticalCenter }
+                     T { text: chip.modelData.t; font.weight: Font.DemiBold; color: chip.on ? theme.onPrimaryContainer : theme.fg; anchors.verticalCenter: parent.verticalCenter }
+                 }
+-                MouseArea { id: chipArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: store.filter = chip.modelData.id }
++                MouseArea { id: chipArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: store.filter = chip.modelData.id
++                    Accessible.role: Accessible.Button; Accessible.name: chip.modelData.t + (chip.on ? tr.t(", filtro activo") : tr.t(", filtro"))
++                    Accessible.onPressAction: store.filter = chip.modelData.id }
+             }
+         }
+     }
+@@ -171,11 +173,14 @@
+             T { visible: hint !== ""; text: hint; color: theme.muted; font.pixelSize: 13 }
+         }
+         Flow {
++            id: sflow
+             Layout.fillWidth: true
+-            spacing: 20
++            spacing: 18
++            readonly property int cols: Math.max(2, Math.min(6, Math.floor((Math.max(1, width) + 18) / (180 + 18))))
++            readonly property real cardW: Math.max(118, (Math.max(1, width) - (cols - 1) * 18) / cols)
+             Repeater {
+                 model: games
+-                StoreCard { required property var modelData; required property int index; g: modelData; order: index }
++                StoreCard { required property var modelData; required property int index; g: modelData; order: index; cardWidth: sflow.cardW }
+             }
+         }
+     }
+diff -ruN a/usr/lib/quantum-foton/foton/qml/StoreCard.qml b/usr/lib/quantum-foton/foton/qml/StoreCard.qml
+--- a/usr/lib/quantum-foton/foton/qml/StoreCard.qml	2026-12-20 14:04:42.000000000 -0800
++++ b/usr/lib/quantum-foton/foton/qml/StoreCard.qml	2026-12-26 14:25:43.391319900 -0800
+@@ -6,8 +6,17 @@
+     id: card
+     property var g
+     property int order: 0
+-    width: 196
+-    height: 346
++    property real cardWidth: 0
++    readonly property real w: cardWidth > 0 ? cardWidth : 196
++    width: w
++    height: w * 1.5 + 52
++    activeFocusOnTab: true
++    Accessible.role: Accessible.Button
++    Accessible.name: g.name + " — " + (g.kind === "steam" ? tr.t("Steam") : tr.t("Linux")) + tr.t(" · Gratis")
++    Accessible.description: g.genre
++    Accessible.onPressAction: detail.show(card.g)
++    Keys.onReturnPressed: detail.show(card.g)
++    Keys.onSpacePressed: detail.show(card.g)
+ 
+     opacity: 0
+     transform: Translate { id: slide; y: 18 }
+@@ -38,12 +47,17 @@
+     Rectangle {
+         id: cover
+         width: parent.width
+-        height: 294
+-        radius: 20
++        height: parent.width * 1.5
++        radius: Math.max(14, Math.min(22, parent.width * 0.09))
+         clip: true
+         color: theme.card
+         scale: area.pressed ? 0.97 : area.containsMouse ? 1.04 : 1
+         Behavior on scale { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
++        Rectangle {
++            anchors.fill: parent; radius: parent.radius; color: "transparent"
++            border.width: card.activeFocus ? 2 : 0; border.color: theme.primary
++            z: 5; visible: card.activeFocus
++        }
+ 
+         Image {
+             anchors.fill: parent
+@@ -64,7 +78,7 @@
+                 anchors.centerIn: parent
+                 spacing: 4
+                 Sym { text: card.g.kind === "steam" ? "cloud" : "deployed_code"; size: 13; fill: 1; color: "white"; anchors.verticalCenter: parent.verticalCenter }
+-                T { text: card.g.kind === "steam" ? tr.t("Steam") : tr.t("Linux"); color: "white"; font.pixelSize: 11; font.weight: Font.Bold; anchors.verticalCenter: parent.verticalCenter }
++                T { text: card.g.kind === "steam" ? tr.t("Steam") : tr.t("Linux"); color: "white"; font.pixelSize: 12; font.weight: Font.Bold; anchors.verticalCenter: parent.verticalCenter }
+             }
+         }
+         // PC modesta
+@@ -103,7 +117,7 @@
+         width: parent.width
+         spacing: 2
+         T { width: parent.width; text: card.g.name; font.pixelSize: 14; font.weight: Font.DemiBold }
+-        T { width: parent.width; text: card.g.genre + tr.t(" · Gratis"); font.pixelSize: 12; color: theme.muted }
++        T { width: parent.width; text: card.g.genre + tr.t(" · Gratis"); font.pixelSize: 13; color: theme.muted }
+     }
+ 
+     MouseArea {
+diff -ruN a/usr/lib/quantum-foton/foton/qml/Theme.qml b/usr/lib/quantum-foton/foton/qml/Theme.qml
+--- a/usr/lib/quantum-foton/foton/qml/Theme.qml	2026-12-20 14:04:42.000000000 -0800
++++ b/usr/lib/quantum-foton/foton/qml/Theme.qml	2026-12-26 14:25:26.518291900 -0800
+@@ -29,6 +29,16 @@
+     readonly property string icons: "Material Symbols Rounded"
+     readonly property int anim: 260
+ 
++    // Medidas comunes (las mismas que el shell y el resto de apps)
++    readonly property int radiusSmall: 10
++    readonly property int radius: 16
++    readonly property int radiusLarge: 24
++    readonly property int textSmall: 12
++    readonly property int textNormal: 14
++    readonly property int textTitle: 22
++    readonly property int controlHeight: 44
++    readonly property int minTarget: 36
++
+     function alpha(k, a) { const q = Qt.color(k); return Qt.rgba(q.r, q.g, q.b, a); }
+     function iconSource(icon) {
+         if (!icon) return "image://icon/package-x-generic";
+diff -ruN a/usr/lib/quantum-foton/foton/qml/ToolPill.qml b/usr/lib/quantum-foton/foton/qml/ToolPill.qml
+--- a/usr/lib/quantum-foton/foton/qml/ToolPill.qml	2026-12-20 14:04:42.000000000 -0800
++++ b/usr/lib/quantum-foton/foton/qml/ToolPill.qml	2026-12-26 14:25:26.518291900 -0800
+@@ -11,9 +11,16 @@
+     property bool full: false            // mostrar siempre el nombre (no solo el ícono)
+     signal clicked
+     implicitWidth: pillRow.implicitWidth + (window.compact && !full ? 26 : 30); implicitHeight: 44; radius: 22
++    activeFocusOnTab: true
++    border.width: activeFocus ? 2 : 1
++    border.color: activeFocus ? theme.primary : on ? theme.alpha(theme.primary, 0.6) : theme.alpha(theme.fg, 0.06)
++    Accessible.role: Accessible.Button
++    Accessible.name: text
++    Accessible.description: on ? tr.t("Activado") : tr.t("Desactivado")
++    Accessible.onPressAction: pill.clicked()
++    Keys.onReturnPressed: pill.clicked()
++    Keys.onSpacePressed: pill.clicked()
+     color: on ? theme.alpha(theme.primary, 0.18) : pillArea.containsMouse ? theme.high : theme.card
+-    border.width: 1
+-    border.color: on ? theme.alpha(theme.primary, 0.6) : theme.alpha(theme.fg, 0.06)
+     Behavior on color { ColorAnimation { duration: 150 } }
+     RowLayout {
+         id: pillRow

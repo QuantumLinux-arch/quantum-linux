@@ -1,0 +1,611 @@
+diff -ruN a/usr/lib/quantum-store/quantum_store/app.py b/usr/lib/quantum-store/quantum_store/app.py
+--- a/usr/lib/quantum-store/quantum_store/app.py	2026-12-13 08:43:20.000000000 -0800
++++ b/usr/lib/quantum-store/quantum_store/app.py	2026-12-26 14:24:48.278711200 -0800
+@@ -12,6 +12,7 @@
+ import os
+ import re
+ import shutil
++import subprocess
+ import sys
+ import threading
+ import time
+@@ -103,6 +104,7 @@
+     def __init__(self):
+         super().__init__()
+         self._home, self._results, self._details = {}, {}, {}
++        self._home_error = False
+         self._jobs, self._installed = [], []
+         self._busy = set()
+         self._colors = {}
+@@ -120,6 +122,9 @@
+     @pyqtProperty("QVariant", notify=homeChanged)
+     def home(self): return self._home
+ 
++    @pyqtProperty(bool, notify=homeChanged)
++    def homeError(self): return self._home_error
++
+     @pyqtProperty("QVariant", notify=resultsChanged)
+     def results(self): return self._results
+ 
+@@ -174,13 +179,15 @@
+                 self.toast.emit(_("No pude conectarme. Revisa tu internet."))
+             res = None
+         kind = tag.split(":", 1)[0]
+-        if kind == "home" and res is not None:
+-            self._home = res
++        if kind == "home":
++            self._home_error = res is None and not self._home
++            if res is not None:
++                self._home = res
+             self.homeChanged.emit()
+         elif kind == "search":
+             gen, src = tag.split(":")[1:3]
+             if int(gen) == self._search_gen:
+-                self._results = {**self._results, src: res or []}
++                self._results = {**self._results, src: res or [], "error": res is None}
+                 self.resultsChanged.emit()
+         elif kind == "details" and tag == f"details:{self._details_gen}":
+             if res is None:
+@@ -424,15 +431,43 @@
+ 
+     @pyqtSlot(str)
+     def launch(self, key):
+-        src, id_ = key.split(":", 1)
++        try:
++            src, id_ = key.split(":", 1)
++        except ValueError:
++            return
+         if DRYRUN:
+             self.toast.emit(_("[simulación] abrir {0}").format(id_))
+             return
+         if src == "flathub":
++            if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,254}", id_ or ""):
++                self.toast.emit(_("Identificador de app no válido."))
++                return
+             QProcess.startDetached("flatpak", ["run", id_])
++            return
++        if src not in ("arch", "aur"):
++            return
++        # Nombre de paquete Arch/AUR estricto: jamás se interpola en un shell.
++        if not re.fullmatch(r"[a-z0-9@._+-]{1,255}", id_ or ""):
++            self.toast.emit(_("Nombre de paquete no válido."))
++            return
++        try:
++            out = subprocess.run(["pacman", "-Qlq", "--", id_], capture_output=True, text=True, timeout=10).stdout
++        except (OSError, subprocess.SubprocessError):
++            out = ""
++        desktop = ""
++        for line in out.splitlines():
++            parts = line.split(None, 1)
++            if len(parts) != 2:
++                continue
++            path = Path(parts[1])
++            if (str(path).startswith("/usr/share/applications/") and path.name.endswith(".desktop")
++                    and "/" not in path.name and path.is_file()):
++                desktop = path.name
++                break
++        if desktop:
++            QProcess.startDetached("gtk-launch", [desktop])
+         else:
+-            # repos/AUR: buscar su .desktop por nombre de paquete
+-            QProcess.startDetached("sh", ["-c", f"gtk-launch $(pacman -Qlq {id_} | grep -m1 '/usr/share/applications/.*\\.desktop$' | xargs -r basename)"])
++            self.toast.emit(_("No se encontró el lanzador de {0}.").format(id_))
+ 
+     @pyqtSlot(str)
+     def cancel(self, key):
+diff -ruN a/usr/lib/quantum-store/quantum_store/backends.py b/usr/lib/quantum-store/quantum_store/backends.py
+--- a/usr/lib/quantum-store/quantum_store/backends.py	2026-12-13 08:43:20.000000000 -0800
++++ b/usr/lib/quantum-store/quantum_store/backends.py	2026-12-26 13:51:06.045126600 -0800
+@@ -34,26 +34,46 @@
+ 
+ 
+ def http_json(url, data=None, ttl=3600, cache_name=None):
+-    """GET/POST JSON con caché en disco (ttl en segundos)."""
++    """GET/POST JSON con caché en disco (ttl en segundos), con tope de tamaño y robusta a caché corrupta."""
+     path = CACHE / "http" / cache_name if cache_name else None
+-    if path and path.exists() and time.time() - path.stat().st_mtime < ttl:
++    limit = 4 * 1024 * 1024
++
++    def read_cache():
++        if not path or not path.exists():
++            return None
+         try:
++            if path.stat().st_size > limit:
++                return None
+             return json.loads(path.read_text())
+-        except ValueError:
+-            pass
++        except (OSError, ValueError):
++            return None
++
++    if path and path.exists() and time.time() - path.stat().st_mtime < ttl:
++        cached_obj = read_cache()
++        if cached_obj is not None:
++            return cached_obj
+     body = json.dumps(data).encode() if data is not None else None
+     req = urllib.request.Request(url, data=body, headers={"User-Agent": UA, "Content-Type": "application/json"})
+     try:
+         with urllib.request.urlopen(req, timeout=20) as r:
+-            obj = json.load(r)
++            raw = r.read(limit + 1)
++        if len(raw) > limit:
++            raise ValueError("respuesta JSON demasiado grande")
++        obj = json.loads(raw.decode("utf-8"))
+     except (OSError, ValueError):
+-        # sin internet: se usa la copia vieja si existe
+-        if path and path.exists():
+-            return json.loads(path.read_text())
++        # sin internet: se usa la copia vieja si existe (aunque esté corrupta, no se propaga)
++        old = read_cache()
++        if old is not None:
++            return old
+         raise
+     if path:
+-        path.parent.mkdir(parents=True, exist_ok=True)
+-        path.write_text(json.dumps(obj))
++        try:
++            path.parent.mkdir(parents=True, exist_ok=True)
++            tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
++            tmp.write_text(json.dumps(obj))
++            tmp.replace(path)
++        except OSError:
++            pass
+     return obj
+ 
+ 
+@@ -61,6 +81,20 @@
+     return re.sub(r"[^A-Za-z0-9._-]", "_", s)
+ 
+ 
++def _safe_int(v, default=0):
++    try:
++        return int(v)
++    except (TypeError, ValueError):
++        return default
++
++
++def _safe_float(v, default=0.0):
++    try:
++        return float(v)
++    except (TypeError, ValueError):
++        return default
++
++
+ def item(source, id_, name, summary="", icon="", installed=False, version="", badge=""):
+     return {"key": f"{source}:{id_}", "source": source, "id": id_, "name": name or id_,
+             "summary": summary or "", "icon": icon or "theme:package-x-generic",
+@@ -168,13 +202,20 @@
+     def search(self, q, limit=40):
+         d = http_json(f"{self.API}/search", {"query": q}, ttl=1800, cache_name=f"fh-search-{safe_name(q)}.json")
+         inst = self.installed()
+-        return [self._from_hit(h, inst) for h in d.get("hits", [])[:limit] if h.get("type", "desktop-application") != "runtime"]
++        hits = d.get("hits", []) if isinstance(d, dict) else []
++        if not isinstance(hits, list):
++            hits = []
++        return [self._from_hit(h, inst) for h in hits[:limit]
++                if isinstance(h, dict) and h.get("app_id") and h.get("type", "desktop-application") != "runtime"]
+ 
+     def collection(self, name, limit=18, installed=None):
+         d = http_json(f"{self.API}/collection/{name}?page=1&per_page={limit}", ttl=6 * 3600,
+                       cache_name=f"fh-{safe_name(name)}.json")
+         inst = self.installed() if installed is None else installed
+-        return [self._from_hit(h, inst) for h in d.get("hits", [])]
++        hits = d.get("hits", []) if isinstance(d, dict) else []
++        if not isinstance(hits, list):
++            hits = []
++        return [self._from_hit(h, inst) for h in hits if isinstance(h, dict) and h.get("app_id")]
+ 
+     def details(self, id_, installed=None):
+         if installed is None:
+@@ -187,10 +228,12 @@
+                 raise
+             d = {}
+         shots = []
+-        for s in d.get("screenshots", [])[:6]:
+-            sizes = [z for z in s.get("sizes", []) if isinstance(z, dict) and z.get("src")]
++        for s in (d.get("screenshots", []) or [])[:6]:
++            if not isinstance(s, dict):
++                continue
++            sizes = [z for z in (s.get("sizes", []) or []) if isinstance(z, dict) and z.get("src")]
+             # la más cercana a 750 px de ancho (nítida y liviana)
+-            sizes.sort(key=lambda z: abs(int(z.get("width") or 0) - 750))
++            sizes.sort(key=lambda z: abs(_safe_int(z.get("width")) - 750))
+             if sizes:
+                 shots.append(sizes[0]["src"])
+         desc = re.sub(r"<[^>]+>", " ", d.get("description", "")).strip()
+@@ -233,7 +276,11 @@
+         d = http_json(f"{self.API}/search/{urllib.parse.quote(q)}?by=name-desc", ttl=1800,
+                       cache_name=f"aur-{safe_name(q)}.json")
+         inst = self.installed()
+-        rs = sorted(d.get("results", []), key=lambda r: -float(r.get("Popularity") or 0))[:limit]
++        results = d.get("results", []) if isinstance(d, dict) else []
++        if not isinstance(results, list):
++            results = []
++        rs = sorted((r for r in results if isinstance(r, dict) and r.get("Name")),
++                    key=lambda r: -_safe_float(r.get("Popularity")))[:limit]
+         return [item("aur", r["Name"], r["Name"], r.get("Description"), f"theme:{r['Name']}",
+                      r["Name"] in inst, r.get("Version"), _("Comunidad")) for r in rs]
+ 
+diff -ruN a/usr/lib/quantum-store/quantum_store/qml/AppCard.qml b/usr/lib/quantum-store/quantum_store/qml/AppCard.qml
+--- a/usr/lib/quantum-store/quantum_store/qml/AppCard.qml	2026-12-13 08:43:20.000000000 -0800
++++ b/usr/lib/quantum-store/quantum_store/qml/AppCard.qml	2026-12-26 14:26:44.471622000 -0800
+@@ -9,10 +9,17 @@
+     property int index: 0
+     width: 236
+     height: 128
+-    radius: 22
++    radius: theme.radiusLarge
++    activeFocusOnTab: true
++    Accessible.role: Accessible.Button
++    Accessible.name: app.name + (app.summary ? ". " + app.summary : "")
++    Accessible.description: theme.sourceName(app.source) + (app.installed ? tr.t(" · instalada") : "")
++    Accessible.onPressAction: window.openApp(card.app.key)
++    Keys.onReturnPressed: window.openApp(card.app.key)
++    Keys.onSpacePressed: window.openApp(card.app.key)
+     color: area.containsMouse ? theme.high : theme.card
+-    border.width: 1
+-    border.color: theme.alpha(theme.fg, area.containsMouse ? 0.10 : 0.05)
++    border.width: card.activeFocus ? 2 : 1
++    border.color: card.activeFocus ? theme.primary : theme.alpha(theme.fg, area.containsMouse ? 0.10 : 0.05)
+     scale: area.pressed ? 0.97 : 1
+     Behavior on color { ColorAnimation { duration: 150 } }
+     Behavior on scale { NumberAnimation { duration: 120 } }
+@@ -57,7 +64,7 @@
+                 Layout.fillHeight: true
+                 text: card.app.summary
+                 color: theme.muted
+-                font.pixelSize: 12
++                font.pixelSize: 13
+                 wrapMode: Text.WordWrap
+                 maximumLineCount: 2
+                 verticalAlignment: Text.AlignTop
+@@ -76,4 +83,9 @@
+         cursorShape: Qt.PointingHandCursor
+         onClicked: window.openApp(card.app.key)
+     }
++    Rectangle {
++        anchors.fill: parent; radius: parent.radius; color: "transparent"
++        border.width: card.activeFocus ? 2 : 0; border.color: theme.primary
++        z: 4; visible: card.activeFocus
++    }
+ }
+diff -ruN a/usr/lib/quantum-store/quantum_store/qml/Btn.qml b/usr/lib/quantum-store/quantum_store/qml/Btn.qml
+--- a/usr/lib/quantum-store/quantum_store/qml/Btn.qml	2026-12-13 08:43:20.000000000 -0800
++++ b/usr/lib/quantum-store/quantum_store/qml/Btn.qml	2026-12-26 14:23:57.013394900 -0800
+@@ -13,6 +13,12 @@
+     implicitWidth: row.implicitWidth + (small ? 28 : 40)
+     implicitHeight: small ? 36 : 46
+     radius: height / 2
++    activeFocusOnTab: true
++    Accessible.role: Accessible.Button
++    Accessible.name: b.text !== "" ? b.text : (b.icon !== "" ? b.icon : "Botón")
++    Accessible.onPressAction: b.clicked()
++    Keys.onReturnPressed: b.clicked()
++    Keys.onSpacePressed: b.clicked()
+     color: style === "filled" ? theme.primary
+          : style === "danger" ? theme.alpha(theme.error, area.containsMouse ? 0.28 : 0.18)
+          : style === "tonal" ? (area.containsMouse ? theme.highest : theme.high)
+@@ -49,4 +55,9 @@
+         cursorShape: Qt.PointingHandCursor
+         onClicked: b.clicked()
+     }
++    Rectangle {
++        anchors.fill: parent; radius: parent.radius
++        color: "transparent"; border.width: b.activeFocus ? 2 : 0; border.color: theme.primary
++        z: 6; visible: b.activeFocus
++    }
+ }
+diff -ruN a/usr/lib/quantum-store/quantum_store/qml/HomePage.qml b/usr/lib/quantum-store/quantum_store/qml/HomePage.qml
+--- a/usr/lib/quantum-store/quantum_store/qml/HomePage.qml	2026-12-13 08:43:20.000000000 -0800
++++ b/usr/lib/quantum-store/quantum_store/qml/HomePage.qml	2026-12-26 14:24:32.048486300 -0800
+@@ -2,7 +2,8 @@
+ import QtQuick.Controls
+ import QtQuick.Layouts
+ 
+-// Portada: destacados grandes + filas de apps de Flathub.
++// Portada: destacados grandes + filas de apps de Flathub. Mientras carga muestra
++// esqueletos y, si no hay conexión, una tarjeta clara con botón de reintentar.
+ Flickable {
+     id: pg
+     objectName: "flick-inicio"
+@@ -12,6 +13,9 @@
+     ScrollBar.vertical: ScrollBar {}
+ 
+     readonly property var h: store?.home ?? ({})
++    readonly property bool loading: (store?.busy ?? []).indexOf("home") >= 0
++    readonly property bool hasContent: ["hero", "popular", "games", "create", "office", "trending"].some(k => (pg.h[k] || []).length > 0)
++    readonly property bool failed: !loading && !hasContent && !!(store?.homeError ?? false)
+     property int heroIdx: 0
+ 
+     Timer {
+@@ -112,13 +116,54 @@
+             }
+         }
+ 
+-        // carga inicial
++        // carga inicial: esqueletos con la forma del contenido real
+         ColumnLayout {
+-            visible: (store?.busy ?? []).indexOf("home") >= 0 && !(pg.h.popular || []).length
+-            Layout.alignment: Qt.AlignHCenter
+-            Layout.topMargin: 120
+-            BusyIndicator { Layout.alignment: Qt.AlignHCenter; running: true }
+-            T { text: tr.t("Cargando la tienda…"); color: theme.muted }
++            visible: pg.loading && !pg.hasContent
++            Layout.fillWidth: true
++            spacing: 24
++            Skeleton { Layout.fillWidth: true; Layout.preferredHeight: 280; radius: 30 }
++            Repeater {
++                model: 2
++                ColumnLayout {
++                    Layout.fillWidth: true
++                    spacing: 12
++                    Skeleton { Layout.preferredWidth: 210; Layout.preferredHeight: 26; radius: 8 }
++                    RowLayout {
++                        Layout.fillWidth: true
++                        spacing: 14
++                        Repeater {
++                            model: 4
++                            Skeleton { Layout.fillWidth: true; Layout.preferredHeight: 128; radius: theme.radiusLarge }
++                        }
++                    }
++                }
++            }
++        }
++
++        // sin conexión: estado vacío útil y botón de reintentar
++        Rectangle {
++            visible: pg.failed
++            Layout.fillWidth: true
++            Layout.preferredHeight: 320
++            radius: theme.radiusLarge
++            color: theme.card
++            border.width: 1
++            border.color: theme.alpha(theme.fg, 0.08)
++            ColumnLayout {
++                anchors.centerIn: parent
++                width: Math.min(parent.width - 60, 520)
++                spacing: 12
++                Sym { Layout.alignment: Qt.AlignHCenter; text: "cloud_off"; size: 56; fill: 1; color: theme.primary }
++                T { Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; text: tr.t("No pudimos cargar la tienda"); font.pixelSize: 22; font.weight: Font.ExtraBold }
++                T { Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap; color: theme.muted; font.pixelSize: 14
++                    text: tr.t("Revisa tu conexión a internet y vuelve a intentarlo. Mientras tanto puedes usar la búsqueda.") }
++                Btn {
++                    Layout.alignment: Qt.AlignHCenter
++                    Layout.topMargin: 6
++                    icon: "refresh"; text: tr.t("Reintentar")
++                    onClicked: store.loadHome()
++                }
++            }
+         }
+ 
+         Shelf { title: tr.t("Lo más popular"); icon: "local_fire_department"; apps: pg.h.popular || [] }
+diff -ruN a/usr/lib/quantum-store/quantum_store/qml/Main.qml b/usr/lib/quantum-store/quantum_store/qml/Main.qml
+--- a/usr/lib/quantum-store/quantum_store/qml/Main.qml	2026-12-13 08:43:20.000000000 -0800
++++ b/usr/lib/quantum-store/quantum_store/qml/Main.qml	2026-12-26 14:26:51.500972300 -0800
+@@ -55,7 +55,7 @@
+                     ColumnLayout {
+                         spacing: -2
+                         T { text: tr.t("Quantum"); font.pixelSize: 20; font.weight: Font.ExtraBold }
+-                        T { text: "STORE"; font.pixelSize: 11; font.weight: Font.DemiBold; font.letterSpacing: 4; color: theme.muted }
++                        T { text: "STORE"; font.pixelSize: 12; font.weight: Font.DemiBold; font.letterSpacing: 4; color: theme.muted }
+                     }
+                 }
+ 
+@@ -70,8 +70,19 @@
+                         Layout.fillWidth: true
+                         implicitHeight: 48
+                         radius: 24
++                        activeFocusOnTab: true
++                        Accessible.role: Accessible.Button
++                        Accessible.name: navItem.modelData.text + (navItem.on ? tr.t(", sección activa") : "")
++                        Accessible.onPressAction: window.go(navItem.modelData.id)
++                        Keys.onReturnPressed: window.go(navItem.modelData.id)
++                        Keys.onSpacePressed: window.go(navItem.modelData.id)
+                         color: on ? theme.primaryContainer : navArea.containsMouse ? theme.high : "transparent"
+                         Behavior on color { ColorAnimation { duration: 180 } }
++                        Rectangle {
++                            anchors.fill: parent; radius: parent.radius; color: "transparent"
++                            border.width: navItem.activeFocus ? 2 : 0; border.color: theme.primary
++                            z: 5; visible: navItem.activeFocus
++                        }
+                         RowLayout {
+                             anchors.fill: parent
+                             anchors.leftMargin: 18
+@@ -143,7 +154,7 @@
+                             T {
+                                 Layout.fillWidth: true
+                                 text: jobCard.modelData.line
+-                                font.pixelSize: 11
++                                font.pixelSize: 12
+                                 color: theme.muted
+                                 wrapMode: Text.Wrap
+                                 maximumLineCount: 5
+@@ -167,7 +178,7 @@
+                     visible: (store?.dryrun ?? false) && !demoMode
+                     Layout.fillWidth: true
+                     text: tr.t("Modo simulación")
+-                    font.pixelSize: 11
++                    font.pixelSize: 12
+                     color: theme.tertiary
+                     horizontalAlignment: Text.AlignHCenter
+                 }
+@@ -192,6 +203,8 @@
+                     color: backArea.containsMouse ? theme.high : theme.card
+                     Sym { anchors.centerIn: parent; text: "arrow_back" }
+                     MouseArea { id: backArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
++                        Accessible.role: Accessible.Button
++                        Accessible.name: tr.t("Volver")
+                         onClicked: { window.page = window.prevPage === "detalle" ? "inicio" : window.prevPage; search.text = ""; } }
+                 }
+                 Rectangle {
+@@ -212,6 +225,7 @@
+                             id: search
+                             objectName: "search"
+                             Layout.fillWidth: true
++                            Accessible.name: tr.t("Buscar apps, juegos o paquetes")
+                             font.family: theme.font
+                             font.pixelSize: 16
+                             color: theme.fg
+diff -ruN a/usr/lib/quantum-store/quantum_store/qml/SearchPage.qml b/usr/lib/quantum-store/quantum_store/qml/SearchPage.qml
+--- a/usr/lib/quantum-store/quantum_store/qml/SearchPage.qml	2026-12-13 08:43:20.000000000 -0800
++++ b/usr/lib/quantum-store/quantum_store/qml/SearchPage.qml	2026-12-26 14:31:27.434482300 -0800
+@@ -11,6 +11,8 @@
+     boundsBehavior: Flickable.StopAtBounds
+     ScrollBar.vertical: ScrollBar {}
+     readonly property var r: store?.results ?? ({})
++    readonly property bool anyResults: ["flathub", "arch", "aur"].some(s => (pg.r[s] || []).length > 0)
++    readonly property bool searching: (store?.busy ?? []).some(b => b.startsWith("search"))
+     readonly property var groups: [
+         { src: "flathub", title: tr.t("Apps (Flathub)"), note: "" },
+         { src: "arch", title: tr.t("Paquetes de Arch"), note: "" },
+@@ -38,15 +40,56 @@
+                     T { text: grp.modelData.title; font.pixelSize: 18; font.weight: Font.Bold }
+                     T { text: grp.loading ? tr.t("buscando…") : grp.apps.length + " resultados"; color: theme.muted; font.pixelSize: 13 }
+                 }
+-                T { visible: grp.modelData.note !== ""; text: grp.modelData.note; color: theme.muted; font.pixelSize: 12 }
+-                AppGrid { apps: grp.apps.slice(0, 12) }
++                T { visible: grp.modelData.note !== ""; text: grp.modelData.note; color: theme.muted; font.pixelSize: 13 }
++                AppGrid { visible: grp.apps.length > 0; apps: grp.apps.slice(0, 12) }
++                RowLayout {
++                    visible: grp.loading && grp.apps.length === 0
++                    Layout.fillWidth: true
++                    spacing: 14
++                    Repeater {
++                        model: 3
++                        Skeleton { Layout.fillWidth: true; Layout.preferredHeight: 128; radius: theme.radiusLarge }
++                    }
++                }
+             }
+         }
+-        T {
+-            visible: (store?.busy ?? []).length === 0 && ["flathub", "arch", "aur"].every(s => !(pg.r[s] || []).length)
+-            text: tr.t("No encontré nada. Prueba con otra palabra.")
+-            color: theme.muted
+-            font.pixelSize: 16
++        // vacío / sin conexión
++        Rectangle {
++            visible: !pg.searching && !pg.anyResults
++            Layout.fillWidth: true
++            Layout.preferredHeight: 250
++            radius: theme.radiusLarge
++            color: theme.card
++            border.width: 1
++            border.color: theme.alpha(theme.fg, 0.08)
++            ColumnLayout {
++                anchors.centerIn: parent
++                width: Math.min(parent.width - 60, 500)
++                spacing: 10
++                Sym {
++                    Layout.alignment: Qt.AlignHCenter
++                    text: pg.r.error ? "wifi_off" : "search_off"
++                    size: 48; fill: 1; color: theme.primary
++                }
++                T {
++                    Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter
++                    text: pg.r.error ? tr.t("No pudimos completar la búsqueda") : tr.t("No encontramos nada")
++                    font.pixelSize: 20; font.weight: Font.ExtraBold
++                }
++                T {
++                    Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap
++                    color: theme.muted; font.pixelSize: 14
++                    text: pg.r.error ? tr.t("Revisa tu conexión a internet y vuelve a intentarlo.")
++                                     : tr.t("Prueba con otra palabra o con menos filtros.")
++                }
++                Btn {
++                    visible: !!pg.r.error
++                    Layout.alignment: Qt.AlignHCenter
++                    Layout.topMargin: 6
++                    icon: "refresh"; text: tr.t("Reintentar")
++                    onClicked: store.search(pg.r.query || "")
++                }
++            }
+         }
+     }
+ }
+diff -ruN a/usr/lib/quantum-store/quantum_store/qml/Skeleton.qml b/usr/lib/quantum-store/quantum_store/qml/Skeleton.qml
+--- a/usr/lib/quantum-store/quantum_store/qml/Skeleton.qml	1969-12-31 16:00:00.000000000 -0800
++++ b/usr/lib/quantum-store/quantum_store/qml/Skeleton.qml	2026-12-26 14:24:32.028120500 -0800
+@@ -0,0 +1,34 @@
++import QtQuick
++
++// Bloque de esqueleto para estados de carga: una tarjeta con un brillo que recorre
++// su superficie. Se usa mientras llegan los datos de la tienda.
++Rectangle {
++    id: sk
++    property real sheen: 0
++    radius: theme.radius
++    color: theme.high
++    clip: true
++    opacity: 0.85
++
++    Rectangle {
++        width: parent.width * 0.45
++        height: parent.height * 1.8
++        y: -parent.height * 0.4
++        x: -width + (parent.width + width) * sk.sheen
++        rotation: 18
++        gradient: Gradient {
++            orientation: Gradient.Horizontal
++            GradientStop { position: 0.0; color: theme.alpha(theme.fg, 0.0) }
++            GradientStop { position: 0.5; color: theme.alpha(theme.fg, 0.07) }
++            GradientStop { position: 1.0; color: theme.alpha(theme.fg, 0.0) }
++        }
++    }
++
++    NumberAnimation on sheen {
++        from: 0
++        to: 1
++        duration: 1400
++        loops: Animation.Infinite
++        running: sk.visible
++    }
++}
+diff -ruN a/usr/lib/quantum-store/quantum_store/qml/SourceChip.qml b/usr/lib/quantum-store/quantum_store/qml/SourceChip.qml
+--- a/usr/lib/quantum-store/quantum_store/qml/SourceChip.qml	2026-12-13 08:43:20.000000000 -0800
++++ b/usr/lib/quantum-store/quantum_store/qml/SourceChip.qml	2026-12-26 14:26:51.464555300 -0800
+@@ -11,7 +11,7 @@
+         id: lbl
+         anchors.centerIn: parent
+         text: theme.sourceName(parent.source)
+-        font.pixelSize: 11
++        font.pixelSize: 12
+         font.weight: Font.Bold
+         color: theme.sourceColor(parent.source)
+     }
+diff -ruN a/usr/lib/quantum-store/quantum_store/qml/Theme.qml b/usr/lib/quantum-store/quantum_store/qml/Theme.qml
+--- a/usr/lib/quantum-store/quantum_store/qml/Theme.qml	2026-12-13 08:43:20.000000000 -0800
++++ b/usr/lib/quantum-store/quantum_store/qml/Theme.qml	2026-12-26 14:24:32.028120500 -0800
+@@ -29,6 +29,16 @@
+     readonly property string icons: "Material Symbols Rounded"
+     readonly property int anim: 260
+ 
++    // Medidas comunes (las mismas que el shell y el resto de apps)
++    readonly property int radiusSmall: 10
++    readonly property int radius: 16
++    readonly property int radiusLarge: 24
++    readonly property int textSmall: 12
++    readonly property int textNormal: 14
++    readonly property int textTitle: 22
++    readonly property int controlHeight: 44
++    readonly property int minTarget: 36
++
+     function alpha(k, a) { const q = Qt.color(k); return Qt.rgba(q.r, q.g, q.b, a); }
+     function iconSource(icon) {
+         if (!icon) return "image://icon/package-x-generic";
+diff -ruN a/usr/lib/quantum-store/quantum_store/quarki.py b/usr/lib/quantum-store/quantum_store/quarki.py
+--- a/usr/lib/quantum-store/quantum_store/quarki.py	2026-12-13 08:43:20.000000000 -0800
++++ b/usr/lib/quantum-store/quantum_store/quarki.py	2026-12-26 13:50:58.190249500 -0800
+@@ -159,10 +159,12 @@
+ 
+ 
+ def launch(src, id_):
++    if not id_ or str(id_).startswith("-"):
++        return 1
+     if src == "flathub":
+         cmd = ["flatpak", "run", id_]
+     else:
+-        desk = [l for l in run(["pacman", "-Qlq", id_]).splitlines() if re.match(r"/usr/share/applications/.*\.desktop$", l)]
++        desk = [l for l in run(["pacman", "-Qlq", "--", id_]).splitlines() if re.match(r"/usr/share/applications/.*\.desktop$", l)]
+         if not desk:
+             return 1
+         cmd = ["gtk-launch", os.path.basename(desk[0])]

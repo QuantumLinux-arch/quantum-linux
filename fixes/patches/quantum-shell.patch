@@ -1,0 +1,2631 @@
+diff -ruN a/etc/xdg/quickshell/aurora/MacDock.qml b/etc/xdg/quickshell/aurora/MacDock.qml
+--- a/etc/xdg/quickshell/aurora/MacDock.qml	2026-12-24 16:55:44.000000000 -0800
++++ b/etc/xdg/quickshell/aurora/MacDock.qml	2026-12-26 09:30:04.914775700 -0800
+@@ -983,7 +983,7 @@
+                     sourceComponent: Item {
+                         id: sbg
+                         readonly property real m: sbLd.pillM
+-                        readonly property var pillSrc: pillSes          // exposed for the back / forward pill (ids inside don't escape)
++                        readonly property var pillSrc: sbPillSes          // exposed for the back / forward pill (ids inside don't escape)
+                         Item {
+                             id: prefsBackdrop
+                             parent: frame
+@@ -1011,7 +1011,7 @@
+                             }
+                         }
+                         ShaderEffectSource {
+-                            id: pillSes
++                            id: sbPillSes
+                             sourceItem: prefsBackdrop
+                             hideSource: true
+                             live: true
+@@ -1252,7 +1252,7 @@
+                             height: 34
+                             radius: 8
+                             color: sel ? (prefsWindow.active ? pal.accent : pal.selInactive)
+-                                       : (navMa.containsMouse ? pal.hover : "transparent")
++                                       : (navRowMa.containsMouse ? pal.hover : "transparent")
+ 
+                             SGlyph {
+ 
+@@ -1273,7 +1273,7 @@
+                                 font.pixelSize: 14
+                             }
+                             MouseArea {
+-                                id: navMa
++                                id: navRowMa
+                                 anchors.fill: parent
+                                 hoverEnabled: true
+                                 onClicked: prefsWindow.go(navRow.modelData)
+diff -ruN a/etc/xdg/quickshell/aurora/assets/about-info.sh b/etc/xdg/quickshell/aurora/assets/about-info.sh
+--- a/etc/xdg/quickshell/aurora/assets/about-info.sh	2026-12-24 16:55:44.000000000 -0800
++++ b/etc/xdg/quickshell/aurora/assets/about-info.sh	2026-12-26 09:30:04.893901100 -0800
+@@ -96,7 +96,7 @@
+ printf 'osid=%s\n' "${ID:-linux}"
+ home_url="${HOME_URL:-https://www.kernel.org}"
+ case "$home_url" in
+-    https://github.com/quantum-linux|https://github.com/Quantum Shell-Linux)
++    https://github.com/quantum-linux|https://github.com/QuantumLinux-arch/quantum-shell)
+         home_url="https://quantumlinux-arch.github.io/"
+         ;;
+ esac
+diff -ruN a/etc/xdg/quickshell/quantum/components/IconButton.qml b/etc/xdg/quickshell/quantum/components/IconButton.qml
+--- a/etc/xdg/quickshell/quantum/components/IconButton.qml	2026-12-24 16:55:44.000000000 -0800
++++ b/etc/xdg/quickshell/quantum/components/IconButton.qml	2026-12-26 14:23:41.383672100 -0800
+@@ -17,6 +17,15 @@
+     implicitHeight: 36
+     radius: height / 2
+     color: active ? Theme.primary : area.containsMouse ? Theme.alpha(Theme.fg, 0.10) : "transparent"
++    border.width: activeFocus ? 2 : 0
++    border.color: Theme.primary
++    activeFocusOnTab: true
++    Accessible.role: Accessible.Button
++    Accessible.name: tooltip !== "" ? tooltip : (icon !== "" ? icon : "Botón")
++    Accessible.description: tooltip
++    Accessible.onPressAction: root.clicked()
++    Keys.onReturnPressed: root.clicked()
++    Keys.onSpacePressed: root.clicked()
+ 
+     Behavior on color { ColorAnimation { duration: Theme.animFast } }
+ 
+diff -ruN a/etc/xdg/quickshell/quantum/components/PillButton.qml b/etc/xdg/quickshell/quantum/components/PillButton.qml
+--- a/etc/xdg/quickshell/quantum/components/PillButton.qml	2026-12-24 16:55:44.000000000 -0800
++++ b/etc/xdg/quickshell/quantum/components/PillButton.qml	2026-12-26 14:23:41.383672100 -0800
+@@ -18,6 +18,14 @@
+     implicitHeight: 40
+     radius: height / 2
+     opacity: enabled_ ? 1 : 0.45
++    activeFocusOnTab: enabled_
++    border.width: activeFocus ? 2 : 0
++    border.color: Theme.primary
++    Accessible.role: Accessible.Button
++    Accessible.name: text !== "" ? text : (icon !== "" ? icon : "Botón")
++    Accessible.onPressAction: if (root.enabled_) root.clicked()
++    Keys.onReturnPressed: if (root.enabled_) root.clicked()
++    Keys.onSpacePressed: if (root.enabled_) root.clicked()
+     color: primary ? (area.containsMouse ? Qt.lighter(Theme.primaryContainer, 1.12) : Theme.primaryContainer)
+          : danger && area.containsMouse ? Theme.alpha(Theme.error, 0.18)
+          : area.containsMouse ? Theme.surfaceHighest : Theme.surfaceHigh
+diff -ruN a/etc/xdg/quickshell/quantum/modules/assistant/Assistant.qml b/etc/xdg/quickshell/quantum/modules/assistant/Assistant.qml
+--- a/etc/xdg/quickshell/quantum/modules/assistant/Assistant.qml	2026-12-24 16:55:44.000000000 -0800
++++ b/etc/xdg/quickshell/quantum/modules/assistant/Assistant.qml	2026-12-26 09:20:27.536759300 -0800
+@@ -32,18 +32,66 @@
+             property bool setup: false          // eligiendo el tamaño de la IA para instalar
+             readonly property bool empty: Quarki.messages.length === 0
+ 
+-            // modelos para instalar la IA
++            // modelos para instalar la IA local (Ollama)
+             readonly property var tiers: [
++                { m: "hf.co/LiquidAI/LFM2.5-230M-GGUF:Q4_K_M", t: I18n.t("Ultraligero (230M)"), h: I18n.t("0,15 GB · PCs con 2–4 GB de RAM · español y herramientas") },
+                 { m: "gemma3:1b", t: I18n.t("Ligero"), h: I18n.t("0,8 GB · PCs con 4 GB de RAM") },
+-                { m: "gemma3:4b", t: I18n.t("Equilibrado"), h: I18n.t("3,4 GB · 8 GB de RAM") },
++                { m: "gemma3:4b", t: I18n.t("Equilibrado (recomendado)"), h: I18n.t("3,4 GB · 8 GB de RAM") },
+                 { m: "qwen3:8b", t: I18n.t("Avanzado"), h: I18n.t("5,2 GB · 16 GB de RAM o buena gráfica") },
+             ]
+             property string tier: "gemma3:4b"
++            // Ajustes de IA: pestaña (local | cloud | prompt) y borrador del proveedor BYOK
++            property string setupTab: "local"
++            property string provider: "openai"
++            property string byokModel: ""
++            property string baseUrl: ""
++            property string apiKey: ""
++            property string promptText: ""
++            readonly property var cloudProviders: [
++                ["openai", "OpenAI"], ["anthropic", "Claude"], ["gemini", "Gemini"],
++                ["groq", "Groq"], ["openrouter", "OpenRouter"], ["custom", I18n.t("Otro (OpenAI)")]
++            ]
++            function selectProvider(id: string): void {
++                provider = id;
++                byokModel = Ai.providerCatalog[id]?.model ?? "";
++                if (id !== "custom") baseUrl = "";
++                apiKey = "";
++                keyMsg = "";
++            }
++            property string keyMsg: ""
++            function saveCloud(): void {
++                Settings.set("ai", "provider", provider);
++                Settings.set("ai", "byokModel", byokModel.trim());
++                Settings.set("ai", "baseUrl", provider === "custom" ? baseUrl.trim() : "");
++                keyMsg = "";
++                if (apiKey.trim() !== "") {
++                    Ai.saveKey(apiKey.trim());
++                    apiKey = "";
++                } else {
++                    Ai.check();
++                }
++            }
++            function savePrompt(): void {
++                Settings.set("ai", "systemPrompt", promptText.trim());
++                keyMsg = I18n.t("System Prompt guardado.");
++            }
++            function resetPrompt(): void {
++                promptText = "";
++                Settings.set("ai", "systemPrompt", "");
++                keyMsg = I18n.t("System Prompt de fábrica restaurado.");
++            }
+             Component.onCompleted: {
++                provider = Settings.ai.provider && Settings.ai.provider !== "local" ? Settings.ai.provider : "openai";
++                byokModel = Settings.ai.byokModel || (Ai.providerCatalog[provider]?.model ?? "");
++                baseUrl = Settings.ai.baseUrl || "";
++                promptText = Settings.ai.systemPrompt || "";
++                setupTab = Settings.ai.provider && Settings.ai.provider !== "local" ? "cloud" : "local";
+                 if (Ai.installing || Ai.installError) {
+                     tier = Ai.installTarget;
++                    setupTab = "local";
+                     setup = true;
+                 }
++                Ai.check();
+             }
+             Connections {
+                 target: Ai
+@@ -229,69 +277,242 @@
+                         }
+                     }
+ 
+-                    // ------------------------------------------ instalar la IA
++                    // ------------------------------------------ IA: local, nube (BYOK) y prompt
+                     ColumnLayout {
+                         visible: win.setup
+                         Layout.fillWidth: true
+                         Layout.fillHeight: true
+-                        spacing: 12
+-                        Item { Layout.fillHeight: true }
+-                        Txt { Layout.alignment: Qt.AlignHCenter; text: I18n.t("Dale un cerebro a Quarki"); font.pixelSize: Theme.textTitle; font.weight: Font.Bold }
+-                        Txt {
+-                            Layout.fillWidth: true
+-                            horizontalAlignment: Text.AlignHCenter
+-                            text: I18n.t("Con la IA puedes conversar conmigo de cualquier tema. Funciona en tu PC: no necesita cuentas ni envía tus datos a nadie. Elige un tamaño según tu equipo.")
+-                            color: Theme.fgMuted; wrapMode: Text.WordWrap; elide: Text.ElideNone
++                        spacing: 8
++                        Txt { Layout.alignment: Qt.AlignHCenter; text: I18n.t("Ajustes de IA"); font.pixelSize: Theme.textTitle; font.weight: Font.Bold }
++                        RowLayout {
++                            Layout.alignment: Qt.AlignHCenter
++                            spacing: 6
++                            PillButton { text: I18n.t("Local"); primary: win.setupTab === "local"; onClicked: { win.setupTab = "local"; win.keyMsg = ""; } }
++                            PillButton { text: "Nube (BYOK)"; primary: win.setupTab === "cloud"; onClicked: { win.setupTab = "cloud"; win.keyMsg = ""; } }
++                            PillButton { text: "Prompt"; primary: win.setupTab === "prompt"; onClicked: { win.setupTab = "prompt"; win.keyMsg = ""; } }
+                         }
+-                        Repeater {
+-                            model: win.tiers
+-                            Rectangle {
+-                                id: tc
+-                                required property var modelData
+-                                readonly property bool on: win.tier === modelData.m
+-                                Layout.fillWidth: true
+-                                implicitHeight: 62; radius: Theme.radius
+-                                color: on ? Theme.alpha(Theme.primary, 0.14) : Theme.surfaceHigh
+-                                border.width: on ? 2 : 0; border.color: Theme.primary
+-                                ColumnLayout {
+-                                    anchors.verticalCenter: parent.verticalCenter
+-                                    x: 16
+-                                    spacing: 0
+-                                    Txt { text: tc.modelData.t + (tc.modelData.m === "gemma3:4b" ? "  (recomendado)" : ""); font.weight: Font.Bold }
+-                                    Txt { text: tc.modelData.h; color: Theme.fgMuted; font.pixelSize: Theme.textSmall }
+-                                }
+-                                MouseArea {
+-                                    anchors.fill: parent
+-                                    enabled: !Ai.installing
+-                                    cursorShape: Qt.PointingHandCursor
+-                                    onClicked: win.tier = tc.modelData.m
++
++                        // ---- Local (Ollama en tu PC)
++                        Item {
++                            visible: win.setupTab === "local"
++                            Layout.fillWidth: true
++                            Layout.fillHeight: true
++                            ColumnLayout {
++                                anchors.fill: parent
++                                spacing: 8
++                                Item { Layout.fillHeight: true }
++                                Txt {
++                                    Layout.fillWidth: true
++                                    horizontalAlignment: Text.AlignHCenter
++                                    text: I18n.t("Funciona en tu PC: sin cuentas y sin enviar tus datos. Elige un tamaño según tu equipo.")
++                                    color: Theme.fgMuted; wrapMode: Text.WordWrap; elide: Text.ElideNone
++                                }
++                                Repeater {
++                                    model: win.tiers
++                                    Rectangle {
++                                        id: tc
++                                        required property var modelData
++                                        readonly property bool on: win.tier === modelData.m
++                                        Layout.fillWidth: true
++                                        implicitHeight: 54; radius: Theme.radius
++                                        color: on ? Theme.alpha(Theme.primary, 0.14) : Theme.surfaceHigh
++                                        border.width: on ? 2 : 0; border.color: Theme.primary
++                                        ColumnLayout {
++                                            anchors.verticalCenter: parent.verticalCenter
++                                            x: 14
++                                            spacing: 0
++                                            Txt { text: tc.modelData.t; font.weight: Font.Bold }
++                                            Txt { text: tc.modelData.h; color: Theme.fgMuted; font.pixelSize: Theme.textSmall }
++                                        }
++                                        MouseArea {
++                                            anchors.fill: parent
++                                            enabled: !Ai.installing
++                                            cursorShape: Qt.PointingHandCursor
++                                            onClicked: win.tier = tc.modelData.m
++                                        }
++                                    }
+                                 }
++                                Txt {
++                                    Layout.fillWidth: true
++                                    visible: Ai.installing || Ai.installError !== ""
++                                    text: Ai.installing ? Ai.installMessage : Ai.installError
++                                    textFormat: Text.PlainText
++                                    wrapMode: Text.Wrap
++                                    elide: Text.ElideNone
++                                    color: Ai.installing ? Theme.fgMuted : Theme.error
++                                }
++                                PillButton {
++                                    Layout.alignment: Qt.AlignHCenter
++                                    text: Ai.installError && win.tier === Ai.installTarget ? I18n.t("Reintentar") : I18n.t("Instalar la IA")
++                                    icon: "download"
++                                    primary: true
++                                    enabled_: !Ai.installing
++                                    onClicked: Ai.install(win.tier)
++                                }
++                                PillButton {
++                                    Layout.alignment: Qt.AlignHCenter
++                                    text: I18n.t("Ya la instalé, revisar otra vez")
++                                    enabled_: !Ai.installing
++                                    onClicked: { Ai.check(); win.setup = false; }
++                                }
++                                Item { Layout.fillHeight: true }
+                             }
+                         }
+-                        Txt {
++
++                        // ---- Nube (BYOK: tu propia clave)
++                        Item {
++                            visible: win.setupTab === "cloud"
+                             Layout.fillWidth: true
+-                            visible: Ai.installing || Ai.installError !== ""
+-                            text: Ai.installing ? Ai.installMessage : Ai.installError
+-                            textFormat: Text.PlainText
+-                            wrapMode: Text.Wrap
+-                            elide: Text.ElideNone
+-                            color: Ai.installing ? Theme.fgMuted : Theme.error
+-                        }
+-                        PillButton {
+-                            Layout.alignment: Qt.AlignHCenter
+-                            text: Ai.installError && win.tier === Ai.installTarget ? I18n.t("Reintentar") : I18n.t("Instalar la IA")
+-                            icon: "download"
+-                            primary: true
+-                            enabled_: !Ai.installing
+-                            onClicked: Ai.install(win.tier)
++                            Layout.fillHeight: true
++                            ColumnLayout {
++                                anchors.fill: parent
++                                spacing: 8
++                                Txt {
++                                    Layout.fillWidth: true
++                                    text: I18n.t("Usa tu propia clave (BYOK). Se guarda en el llavero del sistema o en ~/.config/quantum/byok (permisos 0600); nunca se escribe en settings.json.")
++                                    color: Theme.fgMuted; font.pixelSize: Theme.textSmall; wrapMode: Text.WordWrap; elide: Text.ElideNone
++                                }
++                                Flow {
++                                    Layout.fillWidth: true
++                                    spacing: 6
++                                    Repeater {
++                                        model: win.cloudProviders
++                                        Rectangle {
++                                            id: pv
++                                            required property var modelData
++                                            readonly property bool on: win.provider === modelData[0]
++                                            width: pvT.implicitWidth + 20; height: 30; radius: 15
++                                            color: on ? Theme.primary : pvArea.containsMouse ? Theme.surfaceHighest : Theme.surfaceHigh
++                                            border.width: on ? 0 : 1; border.color: Theme.alpha(Theme.fg, 0.08)
++                                            Txt { id: pvT; anchors.centerIn: parent; text: pv.modelData[1]; color: pv.on ? Theme.primaryFg : Theme.fg; font.pixelSize: Theme.textSmall; font.weight: Font.DemiBold }
++                                            MouseArea { id: pvArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: win.selectProvider(pv.modelData[0]) }
++                                        }
++                                    }
++                                }
++                                RowLayout {
++                                    Layout.fillWidth: true
++                                    spacing: 6
++                                    Txt { text: I18n.t("Modelo"); color: Theme.fgMuted; font.pixelSize: Theme.textSmall; Layout.preferredWidth: 58 }
++                                    Field {
++                                        Layout.fillWidth: true
++                                        value: win.byokModel
++                                        placeholder: Ai.providerCatalog[win.provider]?.model ?? "modelo"
++                                        onEdited: v => win.byokModel = v
++                                    }
++                                }
++                                RowLayout {
++                                    Layout.fillWidth: true
++                                    visible: win.provider === "custom"
++                                    spacing: 6
++                                    Txt { text: I18n.t("URL base"); color: Theme.fgMuted; font.pixelSize: Theme.textSmall; Layout.preferredWidth: 58 }
++                                    Field {
++                                        Layout.fillWidth: true
++                                        value: win.baseUrl
++                                        placeholder: "https://…/v1"
++                                        onEdited: v => win.baseUrl = v
++                                    }
++                                }
++                                RowLayout {
++                                    Layout.fillWidth: true
++                                    spacing: 6
++                                    Txt { text: I18n.t("Clave API"); color: Theme.fgMuted; font.pixelSize: Theme.textSmall; Layout.preferredWidth: 58 }
++                                    Field {
++                                        Layout.fillWidth: true
++                                        value: win.apiKey
++                                        secret: true
++                                        placeholder: (win.provider === Ai.provider && Ai.hasKey) ? I18n.t("Clave guardada (escribe otra para cambiarla)") : "sk-…"
++                                        onEdited: v => win.apiKey = v
++                                        onAccepted: win.saveCloud()
++                                    }
++                                }
++                                RowLayout {
++                                    Layout.fillWidth: true
++                                    spacing: 8
++                                    PillButton {
++                                        text: I18n.t("Guardar y usar")
++                                        icon: "save"
++                                        primary: true
++                                        enabled_: !Ai.keyBusy
++                                        onClicked: win.saveCloud()
++                                    }
++                                    PillButton {
++                                        visible: win.provider === Ai.provider && Ai.hasKey
++                                        text: I18n.t("Borrar clave")
++                                        icon: "key_off"
++                                        danger: true
++                                        enabled_: !Ai.keyBusy
++                                        onClicked: { Ai.deleteKey(); win.apiKey = ""; }
++                                    }
++                                }
++                                Txt {
++                                    Layout.fillWidth: true
++                                    font.pixelSize: Theme.textSmall
++                                    color: win.keyMsg.indexOf("No se pudo") >= 0 || Ai.keyMessage.indexOf("No se pudo") >= 0 ? Theme.error : Theme.fgMuted
++                                    wrapMode: Text.WordWrap
++                                    text: win.keyMsg || Ai.keyMessage
++                                        || (win.provider === Ai.provider && Ai.hasKey
++                                            ? I18n.t("Clave guardada (") + Ai.keyStorage + I18n.t("). Listo para conversar.")
++                                            : (Ai.providerCatalog[win.provider]?.key !== false
++                                                ? I18n.t("Falta guardar la clave para este proveedor.")
++                                                : I18n.t("Puedes guardar sin clave si tu servidor local no la pide.")))
++                                }
++                                Item { Layout.fillHeight: true }
++                            }
+                         }
+-                        PillButton {
+-                            Layout.alignment: Qt.AlignHCenter
+-                            text: I18n.t("Ya la instalé, revisar otra vez")
+-                            enabled_: !Ai.installing
+-                            onClicked: { Ai.check(); win.setup = false; }
++
++                        // ---- System Prompt
++                        Item {
++                            visible: win.setupTab === "prompt"
++                            Layout.fillWidth: true
++                            Layout.fillHeight: true
++                            ColumnLayout {
++                                anchors.fill: parent
++                                spacing: 8
++                                Txt {
++                                    Layout.fillWidth: true
++                                    text: I18n.t("Personaliza el System Prompt de Quarki. Vacío = el de fábrica. Los datos reales del PC se agregan solos.")
++                                    color: Theme.fgMuted; font.pixelSize: Theme.textSmall; wrapMode: Text.WordWrap; elide: Text.ElideNone
++                                }
++                                Rectangle {
++                                    Layout.fillWidth: true
++                                    Layout.fillHeight: true
++                                    radius: Theme.radius
++                                    color: Theme.surfaceHigh
++                                    border.width: promptEdit.activeFocus ? 2 : 1
++                                    border.color: promptEdit.activeFocus ? Theme.primary : Theme.alpha(Theme.fg, 0.1)
++                                    Flickable {
++                                        anchors.fill: parent
++                                        anchors.margins: 10
++                                        clip: true
++                                        contentWidth: width
++                                        contentHeight: promptEdit.contentHeight
++                                        boundsBehavior: Flickable.StopAtBounds
++                                        TextEdit {
++                                            id: promptEdit
++                                            width: parent.width
++                                            wrapMode: TextEdit.Wrap
++                                            text: win.promptText
++                                            color: Theme.fg
++                                            selectionColor: Theme.primary
++                                            font.family: Theme.font
++                                            font.pixelSize: Theme.textSmall + 1
++                                            onTextChanged: if (text !== win.promptText) win.promptText = text
++                                        }
++                                    }
++                                }
++                                RowLayout {
++                                    Layout.fillWidth: true
++                                    spacing: 8
++                                    PillButton { text: I18n.t("Guardar prompt"); icon: "save"; primary: true; onClicked: win.savePrompt() }
++                                    PillButton { text: I18n.t("Usar el de fábrica"); icon: "restart_alt"; onClicked: win.resetPrompt() }
++                                }
++                                Txt {
++                                    Layout.fillWidth: true
++                                    text: win.keyMsg || (Settings.ai.systemPrompt ? I18n.t("El prompt actual es personalizado.") : I18n.t("El prompt actual es el de fábrica."))
++                                    color: Theme.fgMuted; font.pixelSize: Theme.textSmall; wrapMode: Text.WordWrap
++                                }
++                            }
+                         }
+-                        Item { Layout.fillHeight: true }
+                     }
+ 
+                     // ---------------------------------------------- escribir
+@@ -339,12 +560,13 @@
+                         Layout.alignment: Qt.AlignHCenter
+                         spacing: 6
+                         Txt {
+-                            text: Ai.status === "ready" ? I18n.t("IA local · ") + Ai.model + I18n.t(" · puede equivocarse") : I18n.t("Entiendo órdenes como «instala Minecraft».")
++                            text: Ai.status === "ready"
++                                ? (Ai.cloud ? I18n.t("IA en la nube · ") + Ai.providerName + " · " + Ai.byokModel : I18n.t("IA local · ") + Ai.model) + I18n.t(" · puede equivocarse")
++                                : (Ai.cloud && Ai.needsKey && !Ai.hasKey ? I18n.t("IA en la nube · falta la clave API") : I18n.t("Entiendo órdenes como «instala Minecraft»."))
+                             color: Theme.fgMuted; font.pixelSize: Theme.textSmall - 1
+                         }
+                         Txt {
+-                            visible: Ai.installing || Ai.installError !== "" || Ai.status === "missing" || Ai.status === "nomodel"
+-                            text: "<a href='#'>Instalar IA</a>"
++                            text: "<a href='#'>" + I18n.t("Ajustes de IA") + "</a>"
+                             textFormat: Text.StyledText
+                             linkColor: Theme.primary
+                             font.pixelSize: Theme.textSmall - 1
+@@ -380,6 +602,44 @@
+                 }
+             }
+ 
++            // campo de texto sencillo para Ajustes de IA (sin QtQuick.Controls)
++            component Field: Rectangle {
++                id: fld
++                property string value: ""
++                property string placeholder: ""
++                property bool secret: false
++                signal edited(string newValue)
++                signal accepted()
++                implicitHeight: 40
++                radius: 12
++                color: Theme.surfaceHigh
++                border.width: ti.activeFocus ? 2 : 1
++                border.color: ti.activeFocus ? Theme.primary : Theme.alpha(Theme.fg, 0.1)
++                TextInput {
++                    id: ti
++                    anchors.fill: parent
++                    anchors.leftMargin: 12; anchors.rightMargin: 12
++                    verticalAlignment: TextInput.AlignVCenter
++                    color: Theme.fg
++                    selectionColor: Theme.primary
++                    font.family: Theme.font; font.pixelSize: Theme.textSmall + 1
++                    echoMode: fld.secret ? TextInput.Password : TextInput.Normal
++                    inputMethodHints: fld.secret ? Qt.ImhSensitiveData | Qt.ImhNoPredictiveText : Qt.ImhNone
++                    clip: true
++                    text: fld.value
++                    onTextChanged: if (text !== fld.value) fld.edited(text)
++                    onAccepted: fld.accepted()
++                }
++                Txt {
++                    visible: ti.text.length === 0
++                    anchors.left: parent.left; anchors.leftMargin: 12
++                    anchors.verticalCenter: parent.verticalCenter
++                    text: fld.placeholder
++                    color: Theme.fgMuted
++                    font.pixelSize: Theme.textSmall + 1
++                }
++            }
++
+             // ícono de una app: URL (Flathub) o del tema
+             component ItemIcon: Item {
+                 property string src: ""
+@@ -611,7 +871,7 @@
+                         text: I18n.t("Abrir Quantum Store"); icon: "storefront"
+                         onClicked: { Quickshell.execDetached(["quantum-store"]); Shell.aiOpen = false; }
+                     }
+-                    PillButton { visible: xc.cd.type === "aiSetup"; text: I18n.t("Instalar mi IA"); icon: "psychology"; primary: true; onClicked: win.setup = true }
++                    PillButton { visible: xc.cd.type === "aiSetup"; text: I18n.t("Instalar mi IA"); icon: "psychology"; primary: true; onClicked: { win.setupTab = "local"; win.setup = true; } }
+                     PillButton { visible: xc.cd.type === "app"; text: xc.cd.label ?? ""; icon: xc.cd.icon ?? "open_in_new"; primary: true; onClicked: Quarki.openId(xc.cd.id) }
+                 }
+             }
+diff -ruN a/etc/xdg/quickshell/quantum/modules/bar/Bar.qml b/etc/xdg/quickshell/quantum/modules/bar/Bar.qml
+--- a/etc/xdg/quickshell/quantum/modules/bar/Bar.qml	2026-12-24 16:55:44.000000000 -0800
++++ b/etc/xdg/quickshell/quantum/modules/bar/Bar.qml	2026-12-26 14:21:50.381068200 -0800
+@@ -85,18 +85,35 @@
+             }
+         }
+ 
+-        // Izquierda: la app activa (o el logo si no hay ninguna)
+-        Section {
++        // Izquierda: botón compacto de panel/ventanas (solo icono; el nombre de la app
++        // ya está en la barra de título y en la barra de tareas, no se repite aquí).
++        Rectangle {
+             id: activeApp
+             readonly property var win: Wm.active && !Wm.active.minimized ? Wm.active : null
++            readonly property string appLabel: win ? Wm.nameFor(win.appId) : I18n.t("Quantum")
+             visible: Settings.layout.topBar.showApp
+             anchors.left: parent.left
+             anchors.leftMargin: bar.floating ? 10 : 6
+             anchors.verticalCenter: parent.verticalCenter
+             anchors.verticalCenterOffset: bar.floating ? 3 : 0
++            implicitWidth: 42
++            implicitHeight: 42
++            radius: width / 2
++            color: bar.floating ? Theme.alpha(Theme.panelBase, bar.bgOpacity) : "transparent"
++            border.width: activeFocus ? 2 : (bar.floating && bar.bgOpacity > 0.05 ? 1 : 0)
++            border.color: activeFocus ? Theme.primary
++                        : appArea.containsMouse ? Theme.alpha(Theme.primary, 0.55) : Theme.alpha(Theme.fg, 0.08)
++            activeFocusOnTab: true
++            Accessible.role: Accessible.Button
++            Accessible.name: activeApp.win
++                ? I18n.t("Ventana activa: ") + activeApp.appLabel + I18n.t(". Abrir panel de ventanas")
++                : I18n.t("Quantum: abrir panel")
++            Keys.onReturnPressed: Shell.toggleDashboard()
++            Keys.onSpacePressed: Shell.toggleDashboard()
+             Item {
+-                implicitWidth: 26
+-                implicitHeight: 26
++                anchors.centerIn: parent
++                width: 26
++                height: 26
+                 Image {
+                     anchors.fill: parent
+                     visible: !activeApp.win
+@@ -110,13 +127,12 @@
+                     name: activeApp.win ? Wm.iconFor(activeApp.win.appId) : ""
+                 }
+             }
+-            Txt {
+-                Layout.leftMargin: 4
+-                Layout.rightMargin: 6
+-                Layout.maximumWidth: bar.width * 0.3 - 40
+-                text: activeApp.win ? Wm.nameFor(activeApp.win.appId) : I18n.t("Quantum")
+-                font.weight: Font.Bold
+-                elide: Text.ElideRight
++            MouseArea {
++                id: appArea
++                anchors.fill: parent
++                hoverEnabled: true
++                cursorShape: Qt.PointingHandCursor
++                onClicked: Shell.toggleDashboard()
+             }
+         }
+ 
+diff -ruN a/etc/xdg/quickshell/quantum/modules/bar/Clock.qml b/etc/xdg/quickshell/quantum/modules/bar/Clock.qml
+--- a/etc/xdg/quickshell/quantum/modules/bar/Clock.qml	2026-12-24 16:55:44.000000000 -0800
++++ b/etc/xdg/quickshell/quantum/modules/bar/Clock.qml	2026-12-26 14:23:48.014410600 -0800
+@@ -5,6 +5,7 @@
+ import qs.components
+ 
+ Item {
++    id: root
+     property bool compact: false
+     implicitWidth: row.implicitWidth + 20
+     implicitHeight: 34
+@@ -14,20 +15,40 @@
+         precision: Settings.clock.showSeconds ? SystemClock.Seconds : SystemClock.Minutes
+     }
+ 
++    readonly property string timeText: Qt.formatDateTime(clock.date, (Settings.clock.format24h ? "HH:mm" : "h:mm")
++        + (Settings.clock.showSeconds ? ":ss" : "") + (Settings.clock.format24h ? "" : " AP"))
++    readonly property string dateText: clock.date.toLocaleDateString(I18n.qlocale, "ddd d MMM")
++
++    activeFocusOnTab: true
++    Accessible.role: Accessible.Button
++    Accessible.name: I18n.t("Hora: ") + timeText + (Settings.clock.showDate ? ", " + dateText : "") + I18n.t(". Abrir el panel")
++    Accessible.onPressAction: Shell.toggleDashboard()
++    Keys.onReturnPressed: Shell.toggleDashboard()
++    Keys.onSpacePressed: Shell.toggleDashboard()
++
++    Rectangle {
++        anchors.fill: parent
++        radius: height / 2
++        color: "transparent"
++        border.width: root.activeFocus ? 2 : 0
++        border.color: Theme.primary
++        visible: root.activeFocus
++        z: 2
++    }
++
+     RowLayout {
+         id: row
+         anchors.centerIn: parent
+         spacing: 10
+ 
+         Txt {
+-            text: Qt.formatDateTime(clock.date, (Settings.clock.format24h ? "HH:mm" : "h:mm") + (Settings.clock.showSeconds ? ":ss" : "")
+-                + (Settings.clock.format24h ? "" : " AP"))
++            text: root.timeText
+             font.pixelSize: Theme.textNormal + 1
+             font.weight: Font.Bold
+         }
+         Txt {
+             visible: !parent.parent.compact && Settings.clock.showDate
+-            text: clock.date.toLocaleDateString(I18n.qlocale, "ddd d MMM")
++            text: root.dateText
+             color: Theme.fgMuted
+         }
+     }
+@@ -35,6 +56,6 @@
+     MouseArea {
+         anchors.fill: parent
+         cursorShape: Qt.PointingHandCursor
+-        onClicked: Shell.toggleDashboard()
++        onClicked: { root.forceActiveFocus(); Shell.toggleDashboard(); }
+     }
+ }
+diff -ruN a/etc/xdg/quickshell/quantum/modules/bar/DockButton.qml b/etc/xdg/quickshell/quantum/modules/bar/DockButton.qml
+--- a/etc/xdg/quickshell/quantum/modules/bar/DockButton.qml	2026-12-24 16:55:44.000000000 -0800
++++ b/etc/xdg/quickshell/quantum/modules/bar/DockButton.qml	2026-12-26 14:23:41.384671200 -0800
+@@ -23,6 +23,14 @@
+     implicitHeight: Math.round(44 * Theme.dockScale)
+     radius: Math.max(6, Theme.radiusSmall + 2)
+     color: active ? Theme.alpha(Theme.fg, 0.12) : area.containsMouse ? Theme.alpha(Theme.fg, 0.07) : "transparent"
++    border.width: activeFocus ? 2 : 0
++    border.color: Theme.primary
++    activeFocusOnTab: true
++    Accessible.role: Accessible.Button
++    Accessible.name: tip !== "" ? tip : "Aplicación"
++    Accessible.onPressAction: root.clicked()
++    Keys.onReturnPressed: root.clicked()
++    Keys.onSpacePressed: root.clicked()
+     Behavior on color { ColorAnimation { duration: Theme.animFast } }
+ 
+     Item {
+diff -ruN a/etc/xdg/quickshell/quantum/modules/bar/Status.qml b/etc/xdg/quickshell/quantum/modules/bar/Status.qml
+--- a/etc/xdg/quickshell/quantum/modules/bar/Status.qml	2026-12-24 16:55:44.000000000 -0800
++++ b/etc/xdg/quickshell/quantum/modules/bar/Status.qml	2026-12-26 14:23:48.014410600 -0800
+@@ -10,6 +10,14 @@
+     implicitWidth: row.implicitWidth + 20
+     implicitHeight: 34
+     radius: height / 2
++    activeFocusOnTab: true
++    border.width: activeFocus ? 2 : 0
++    border.color: Theme.primary
++    Accessible.role: Accessible.Button
++    Accessible.name: I18n.t("Red, Bluetooth, volumen y batería. Abrir el centro de control")
++    Accessible.onPressAction: Shell.toggleControlCenter()
++    Keys.onReturnPressed: Shell.toggleControlCenter()
++    Keys.onSpacePressed: Shell.toggleControlCenter()
+     color: area.containsMouse || Shell.controlCenterOpen ? Theme.alpha(Theme.fg, 0.10) : "transparent"
+     Behavior on color { ColorAnimation { duration: Theme.animFast } }
+ 
+diff -ruN a/etc/xdg/quickshell/quantum/modules/bar/SystemArea.qml b/etc/xdg/quickshell/quantum/modules/bar/SystemArea.qml
+--- a/etc/xdg/quickshell/quantum/modules/bar/SystemArea.qml	2026-12-24 16:55:44.000000000 -0800
++++ b/etc/xdg/quickshell/quantum/modules/bar/SystemArea.qml	2026-12-26 14:30:26.976821900 -0800
+@@ -20,6 +20,8 @@
+         implicitWidth: updRow.implicitWidth + 18
+         implicitHeight: 34
+         radius: 17
++        border.width: updArea.activeFocus ? 2 : 0
++        border.color: Theme.primary
+         color: updArea.containsMouse ? Theme.alpha(Theme.primary, 0.28) : Theme.alpha(Theme.primary, 0.16)
+         Behavior on color { ColorAnimation { duration: Theme.animFast } }
+         RowLayout {
+@@ -27,6 +29,12 @@
+             anchors.centerIn: parent
+             spacing: 6
+             Icon { text: "system_update_alt"; size: 18; fill: 1; color: Theme.primary }
++            Txt {
++                visible: !!root.window && root.window.width >= 1060
++                text: I18n.t("Actualizar")
++                font.weight: Font.DemiBold
++                color: Theme.primary
++            }
+             Txt { text: Updates.count; font.weight: Font.Bold; color: Theme.primary }
+         }
+         MouseArea {
+@@ -34,6 +42,11 @@
+             anchors.fill: parent
+             hoverEnabled: true
+             cursorShape: Qt.PointingHandCursor
++            activeFocusOnTab: true
++            Accessible.role: Accessible.Button
++            Accessible.name: I18n.t("Actualizaciones disponibles: ") + Updates.count + I18n.t(". Clic para actualizar")
++            Keys.onReturnPressed: Updates.update()
++            Keys.onSpacePressed: Updates.update()
+             onClicked: Updates.update()
+         }
+     }
+@@ -43,6 +56,8 @@
+         implicitWidth: rbRow.implicitWidth + 22
+         implicitHeight: 34
+         radius: 17
++        border.width: rbArea.activeFocus ? 2 : 0
++        border.color: Theme.primary
+         color: rbArea.containsMouse ? Theme.alpha(Theme.primary, 0.28) : Theme.alpha(Theme.primary, 0.16)
+         Behavior on color { ColorAnimation { duration: Theme.animFast } }
+         RowLayout {
+@@ -57,6 +72,12 @@
+             anchors.fill: parent
+             hoverEnabled: true
+             cursorShape: Qt.PointingHandCursor
++            activeFocusOnTab: true
++            Accessible.role: Accessible.Button
++            Accessible.name: I18n.t("Reiniciar el equipo")
++            Accessible.onPressAction: Updates.rebootAsk = true
++            Keys.onReturnPressed: Updates.rebootAsk = true
++            Keys.onSpacePressed: Updates.rebootAsk = true
+             onClicked: Updates.rebootAsk = true
+         }
+     }
+@@ -64,10 +85,12 @@
+     Clock { compact: root.compact; visible: root.showClock }
+     IconButton {
+         icon: Notifs.count > 0 ? "notifications_unread" : Settings.notifications.dnd ? "notifications_off" : "notifications"
++        tooltip: Notifs.count > 0 ? I18n.t("Notificaciones: ") + Notifs.count : I18n.t("Notificaciones")
+         onClicked: Shell.toggleNotifications()
+     }
+     IconButton {
+         icon: "power_settings_new"
++        tooltip: I18n.t("Apagar o cerrar sesión")
+         onClicked: Shell.toggleSession()
+     }
+ }
+diff -ruN a/etc/xdg/quickshell/quantum/modules/island/Island.qml b/etc/xdg/quickshell/quantum/modules/island/Island.qml
+--- a/etc/xdg/quickshell/quantum/modules/island/Island.qml	2026-12-24 16:55:44.000000000 -0800
++++ b/etc/xdg/quickshell/quantum/modules/island/Island.qml	2026-12-26 14:21:33.236949100 -0800
+@@ -117,7 +117,7 @@
+             : "idle"
+         // tamaño de cada forma
+         readonly property size target: ({
+-            idle: Qt.size(118, 34), music: Qt.size(250, 38), musicBig: Qt.size(430, 112),
++            idle: Qt.size(50, 34), music: Qt.size(250, 38), musicBig: Qt.size(430, 112),
+             volume: Qt.size(320, 46), brightness: Qt.size(320, 46), game: Qt.size(300, 46), job: Qt.size(340, 46),
+             notif: Qt.size(440, (notif?.actions ?? []).filter(a => a.identifier !== "default").length ? 118 : 78)
+         })[mode] ?? Qt.size(118, 34)
+@@ -229,6 +229,10 @@
+             MouseArea {
+                 anchors.fill: parent
+                 z: -1
++                hoverEnabled: true
++                cursorShape: Qt.PointingHandCursor
++                Accessible.role: Accessible.Button
++                Accessible.name: I18n.t("Abrir el panel de control")
+                 onClicked: if (win.mode === "idle") Shell.toggleDashboard()
+             }
+             // HoverHandler y no el MouseArea de abajo: este sigue viendo el mouse cuando pasa sobre los botones
+@@ -274,14 +278,12 @@
+                 when: "idle"
+                 Row {
+                     anchors.centerIn: parent
+-                    spacing: 8
+                     Image {
+                         anchors.verticalCenter: parent.verticalCenter
+                         width: 18; height: 18
+                         source: Quickshell.shellDir + "/assets/quantum-mark.svg"
+                         sourceSize: Qt.size(36, 36)
+                     }
+-                    Txt { anchors.verticalCenter: parent.verticalCenter; text: Qt.formatTime(clock.date, "HH:mm"); color: "white"; font.weight: Font.Bold; font.pixelSize: 13 }
+                 }
+             }
+ 
+@@ -539,7 +541,6 @@
+                 }
+             }
+         }
+-        SystemClock { id: clock; precision: SystemClock.Minutes }
+     }
+ }
+ }
+diff -ruN a/etc/xdg/quickshell/quantum/services/Ai.qml b/etc/xdg/quickshell/quantum/services/Ai.qml
+--- a/etc/xdg/quickshell/quantum/services/Ai.qml	2026-12-24 16:55:44.000000000 -0800
++++ b/etc/xdg/quickshell/quantum/services/Ai.qml	2026-12-26 12:07:43.460167700 -0800
+@@ -5,26 +5,61 @@
+ import Quickshell.Io
+ import qs.services
+ 
+-// Cerebro de Quarki para conversar: una IA local con Ollama (en tu PC, sin internet ni cuentas).
+-// Las órdenes comunes (abrir, instalar, volumen…) las entiende Quarki.qml sin IA.
+-// status: checking | missing (Ollama no está) | nomodel (sin modelos) | ready
++// Cerebro de Quarki para conversar: IA local con Ollama (en tu PC, sin cuentas) o
++// BYOK (Bring Your Own Key) con OpenAI, Claude, Gemini, Groq, OpenRouter o un endpoint
++// compatible. Las claves se guardan en el llavero del sistema o en un archivo 0600
++// (las maneja /usr/bin/quantum-ai; QML nunca las lee).
++// status: checking | missing (Ollama no está) | nomodel (sin modelos) | nokey (falta clave) | ready
+ Singleton {
+     id: root
+ 
+     readonly property string host: (Quickshell.env("QUANTUM_OLLAMA_HOST") || "http://127.0.0.1:11434").replace(/\/+$/, "")
+-    property string status: "checking"
++    readonly property string provider: Settings.ai.provider || "local"
++    readonly property bool cloud: provider !== "local"
++    readonly property var providerCatalog: ({
++        local:     { name: I18n.t("Local (Ollama, sin cuentas)"), base: "", model: "", key: false, kind: "ollama" },
++        openai:    { name: "OpenAI", base: "https://api.openai.com/v1", model: "gpt-4o-mini", key: true, kind: "openai" },
++        anthropic: { name: "Claude (Anthropic)", base: "https://api.anthropic.com", model: "claude-3-5-haiku-latest", key: true, kind: "anthropic" },
++        gemini:    { name: "Google Gemini", base: "https://generativelanguage.googleapis.com/v1beta", model: "gemini-2.0-flash", key: true, kind: "gemini" },
++        groq:      { name: "Groq", base: "https://api.groq.com/openai/v1", model: "llama-3.1-8b-instant", key: true, kind: "openai" },
++        openrouter:{ name: "OpenRouter", base: "https://openrouter.ai/api/v1", model: "openai/gpt-4o-mini", key: true, kind: "openai" },
++        custom:    { name: I18n.t("Compatible con OpenAI (personalizado)"), base: "", model: "", key: false, kind: "openai" }
++    })
++    readonly property var currentProvider: providerCatalog[provider] || providerCatalog.local
++    readonly property string providerName: currentProvider.name
++    // La URL base personalizada solo vale para el proveedor «custom»: con un
++    // proveedor con clave (OpenAI, Anthropic…) la clave jamás debe salir hacia
++    // una dirección que venga de un ajuste importado (p. ej. un estilo).
++    readonly property string providerBase: provider === "custom" ? (Settings.ai.baseUrl || currentProvider.base) : currentProvider.base
++    readonly property string byokModel: (Settings.ai.byokModel || currentProvider.model || "").trim()
++    readonly property bool needsKey: !!currentProvider.key
++    property bool hasKey: false
++    property string keyStorage: "none"
++    property bool keyChecking: false
++    property bool keyBusy: false
++    property string keyMessage: ""
++
++    property string localStatus: "checking"
++    readonly property string status: !cloud ? localStatus : (needsKey ? (hasKey ? "ready" : (keyChecking ? "checking" : "nokey")) : "ready")
+     property var models: []
+-    readonly property string model: models.indexOf(Settings.ai.model) >= 0 ? Settings.ai.model : (models[0] ?? "")
++    readonly property string model: !cloud ? (models.indexOf(Settings.ai.model) >= 0 ? Settings.ai.model : (models[0] ?? "")) : byokModel
++    readonly property string activeLabel: cloud ? (providerName + " · " + (byokModel || I18n.t("sin modelo"))) : ("Local · " + (model || I18n.t("sin modelo")))
+     property bool busy: false
+     property var _xhr: null
+     property var _cancelChat: null
+     property var _tagsRequest: null
++    property var _cloud: null
++    property string _cloudPending: ""
+     property int _threads: 2
++    // Modelos locales de Ollama con soporte de herramientas (LFM2.5, Qwen3, etc.)
++    readonly property bool localToolModel: /lfm|qwen3|qwen2\.5|llama3\.[1-9]|mistral|granite|command-r|hermes/i.test(model)
+     readonly property bool installing: installProc.running
+     property string installTarget: ""
+     property string installMessage: ""
+     property string installError: ""
+     signal installed
++    // Lo conecta Quarki.qml: function(name, args) -> texto del resultado de la herramienta
++    property var toolRunner: null
+ 
+     Process {
+         command: ["nproc"]
+@@ -36,7 +71,7 @@
+ 
+     // Personalidad de Quarki. Las etiquetas [[…]] las convierte Quarki.qml en acciones
+     // (abrir e instalar siempre pasan por su tarjeta de confirmación cuando hace falta).
+-    readonly property string systemPrompt:
++    readonly property string defaultSystemPrompt:
+         I18n.t("Eres Quarki, el asistente y mascota de Quantum Linux: una pequeña estrella de luz con un aro que gira. ") +
+         I18n.t("Quantum es una distribución basada en Arch Linux pensada para quienes vienen de Windows y para jugar. ") +
+         I18n.t("Hablas en español neutro, con tuteo, de forma cercana y tranquila, con algo de humor suave. ") +
+@@ -51,9 +86,37 @@
+         I18n.t("Archivos (explorador), Centro Quantum (ajustes, modo rendimiento, «Vengo de Windows»). Steam con Proton ya viene instalado. ") +
+         I18n.t("Puedes hacer cosas en el PC: si la persona te pide algo (abrir, instalar, buscar, cambiar un ajuste), responde con una frase muy corta ") +
+         I18n.t("y agrega en la última línea, nunca dentro de una frase, una etiqueta [[orden: pedido simple]] por cada cosa. ") +
++        I18n.t("Si tienes herramientas disponibles, úsalas para actuar en el PC en lugar de solo describirlo; nunca inventes que ya hiciste algo. ") +
++        I18n.t("Cuando una herramienta (como search_web) devuelva resultados, básate en ellos y menciona la fuente; no digas que no tienes acceso a internet. ") +
+         I18n.t("Si recomiendas un juego o app, agrega [[orden: instala nombre]]. ") +
+-        I18n.t("Nunca inventes que ya hiciste algo sin la etiqueta. ") +
+-        I18n.t("Si no sabes algo, dilo con honestidad.");
++        I18n.t("Nunca inventes que ya hiciste algo sin la etiqueta o la herramienta. ") +
++        I18n.t("Si no sabes algo, dilo con honestidad.")
++    // El System Prompt se puede personalizar en Ajustes de IA (vacío = el de fábrica)
++    readonly property string systemPrompt: (Settings.ai.systemPrompt || "").trim() || defaultSystemPrompt
++    // System Prompt compacto para modelos locales pequeños con herramientas (LFM2.5, etc.):
++    // incluye los datos esenciales de Quantum sin las instrucciones largas de etiquetas.
++    readonly property string localToolPrompt:
++        I18n.t("Eres Quarki, el asistente de Quantum Linux (Arch Linux con Wayfire y Quantum Shell). ") +
++        I18n.t("Hablas español neutro, cercano y breve (2 a 4 frases). ") +
++        I18n.t("Puedes actuar en el PC con herramientas. Usa una herramienta SOLO cuando la persona pida una acción en el PC (abrir, buscar en internet, volumen, brillo, bloquear, captura, instalar/desinstalar, ajustes). Si solo pregunta cómo hacer algo o pide información general, responde directamente sin usar herramientas. ") +
++        I18n.t("Ejemplos: «abre Firefox» → open_app(app='firefox'); «sube el volumen» → volume_up(); «busca en internet X» o «qué pasó hoy con X» → search_web(query='X'); «cómo cambio el fondo» → responde «Aprieta Super+W y elige el fondo» sin herramienta. ") +
++        I18n.t("Cuando search_web devuelva resultados, básate en ellos, resume y menciona la fuente; no digas que no tienes internet. ") +
++        I18n.t("Atajos: Super+Espacio menú de apps, Super+P Personalizar, Super+W fondo, Super+L bloquear, Super+H Quarki, Super+G modo juego. ") +
++        I18n.t("Apps: Quantum Store, Fotón, Archivos, Centro Quantum. Si no sabes algo, dilo con honestidad.")
++    // Ejemplos de conversación para modelos locales pequeños con herramientas (se envían
++    // como mensajes few-shot; enseñan cuándo usar cada herramienta y a responder en español).
++    readonly property var localToolExamples: [
++        { role: "user", content: I18n.t("Abre Firefox.") },
++        { role: "assistant", content: "", tool_calls: [{ id: "ex1", name: "open_app", arguments: { app: "firefox" } }] },
++        { role: "tool", tool_call_id: "ex1", name: "open_app", content: "Se abrió Firefox." },
++        { role: "assistant", content: I18n.t("Listo, abrí Firefox.") },
++        { role: "user", content: I18n.t("¿Cómo cambio el fondo de pantalla?") },
++        { role: "assistant", content: I18n.t("Aprieta Super+W y elige el fondo que más te guste.") },
++        { role: "user", content: I18n.t("¿Qué noticias hay hoy sobre tecnología?") },
++        { role: "assistant", content: "", tool_calls: [{ id: "ex2", name: "search_web", arguments: { query: "noticias tecnología hoy" } }] },
++        { role: "tool", tool_call_id: "ex2", name: "search_web", content: I18n.t("Resultados de búsqueda en internet para «noticias tecnología hoy». Úsalos para responder en español y menciona la fuente:\n1. Nueva IA open source rompe récords (Computer Hoy): ...") },
++        { role: "assistant", content: I18n.t("Según Computer Hoy, una nueva IA open source rompió récords hoy.") }
++    ]
+     // ejemplos de cómo responde (los modelos chicos imitan mejor que lo que obedecen)
+     readonly property var examples: [
+         { role: "user", content: I18n.t("me recomiendas un navegador") },
+@@ -64,13 +127,124 @@
+         { role: "assistant", content: I18n.t("Aprieta Super + W y elige el que más te guste. También puedes poner tus propias imágenes o videos desde Personalizar, en Colores y fondo.") }
+     ]
+ 
+-    function check(): void {
++    // Herramientas (function calling) para los proveedores BYOK. Quarki.qml las ejecuta
++    // con root.toolRunner; instalar/desinstalar siempre pasan por una tarjeta de confirmación.
++    readonly property var tools: [
++        { name: "open_app", description: "Abre una aplicación instalada en el PC (Firefox, Archivos, Terminal, Steam, etc.).",
++          parameters: { type: "object", properties: { app: { type: "string", description: "Nombre de la aplicación" } }, required: ["app"] } },
++        { name: "install_app", description: "Propone instalar una app o juego; muestra una tarjeta para que la persona confirme antes de instalar.",
++          parameters: { type: "object", properties: { app: { type: "string", description: "Nombre de la app o juego" } }, required: ["app"] } },
++        { name: "uninstall_app", description: "Propone desinstalar una app; muestra una tarjeta para que la persona confirme.",
++          parameters: { type: "object", properties: { app: { type: "string", description: "Nombre de la app a desinstalar" } }, required: ["app"] } },
++        { name: "search_web", description: "Busca información actual en internet y devuelve resultados reales (títulos, resúmenes y fuentes). Úsala para noticias, precios, datos recientes o cualquier cosa que no sepas; responde basándote en esos resultados.",
++          parameters: { type: "object", properties: { query: { type: "string", description: "Consulta a buscar en internet" } }, required: ["query"] } },
++        { name: "open_web", description: "Abre el navegador con una búsqueda en internet (sin devolver los resultados a la IA).",
++          parameters: { type: "object", properties: { query: { type: "string", description: "Texto a buscar" } }, required: ["query"] } },
++        { name: "volume_up", description: "Sube el volumen del sistema.", parameters: { type: "object", properties: {} } },
++        { name: "volume_down", description: "Baja el volumen del sistema.", parameters: { type: "object", properties: {} } },
++        { name: "mute", description: "Silencia o quita el silencio del audio.", parameters: { type: "object", properties: {} } },
++        { name: "brightness_up", description: "Sube el brillo de la pantalla.", parameters: { type: "object", properties: {} } },
++        { name: "brightness_down", description: "Baja el brillo de la pantalla.", parameters: { type: "object", properties: {} } },
++        { name: "set_dark_mode", description: "Activa o desactiva el modo oscuro.", parameters: { type: "object", properties: { enabled: { type: "boolean" } }, required: ["enabled"] } },
++        { name: "set_game_mode", description: "Activa o desactiva el modo juego (menos animaciones y desenfoque).", parameters: { type: "object", properties: { enabled: { type: "boolean" } }, required: ["enabled"] } },
++        { name: "lock_screen", description: "Bloquea la pantalla.", parameters: { type: "object", properties: {} } },
++        { name: "take_screenshot", description: "Toma una captura de pantalla.", parameters: { type: "object", properties: {} } },
++        { name: "open_settings", description: "Abre Personalizar o el Centro Quantum.",
++          parameters: { type: "object", properties: { app: { type: "string", enum: ["personalizar", "centro"], description: "personalizar o centro" } }, required: ["app"] } }
++    ]
++
++    // ---------------------------------------------------------- estado / clave BYOK
++    Connections {
++        target: Settings.ai
++        function onProviderChanged() { root.check(); }
++        function onByokModelChanged() { root.check(); }
++        function onBaseUrlChanged() { root.check(); }
++    }
++
++    Process {
++        id: keyStatusProc
++        stdout: StdioCollector { id: keyStatusOut }
++        stderr: StdioCollector { id: keyStatusErr }
++        onExited: code => {
++            root.keyChecking = false;
++            let ok = false, has = false, storage = "none";
++            try {
++                const j = JSON.parse(keyStatusOut.text || "{}");
++                ok = j.hasKey !== undefined;
++                has = !!j.hasKey;
++                storage = j.storage || "none";
++            } catch (e) {}
++            if (ok && root.provider !== "local") {
++                root.hasKey = has;
++                root.keyStorage = storage;
++            } else if (root.provider !== "local" && !root.needsKey) {
++                root.hasKey = false;
++                root.keyStorage = "none";
++            }
++        }
++    }
++
++    Process {
++        id: keyProc
++        stdinEnabled: true
++        property string keyInput: ""
++        stdout: StdioCollector { id: keyProcOut }
++        stderr: StdioCollector { id: keyProcErr }
++        onStarted: {
++            if (keyInput !== "") {
++                write(keyInput + "\n");
++                keyInput = "";
++            }
++        }
++        onExited: code => {
++            root.keyBusy = false;
++            let msg = "", has = false, storage = "none", ok = false, err = "";
++            try {
++                const j = JSON.parse(keyProcOut.text || "{}");
++                ok = !!j.ok;
++                err = j.error || "";
++                if (j.provider) {
++                    has = !!j.hasKey;
++                    storage = j.storage || "none";
++                    if (j.provider === root.provider) {
++                        root.hasKey = has;
++                        root.keyStorage = storage;
++                    }
++                }
++            } catch (e) {}
++            if (!ok) msg = err || keyProcErr.text.trim() || I18n.t("No se pudo guardar la clave.");
++            else msg = has ? I18n.t("Clave guardada.") : I18n.t("Clave eliminada.");
++            root.keyMessage = msg;
++            root.check();
++        }
++    }
++
++    function saveKey(key: string): void {
++        if (!cloud || keyBusy) return;
++        keyBusy = true;
++        keyMessage = "";
++        keyProc.keyInput = key;
++        keyProc.command = ["python3", "/usr/bin/quantum-ai", "key", "set", provider];
++        keyProc.running = true;
++    }
++
++    function deleteKey(): void {
++        if (!cloud || keyBusy) return;
++        keyBusy = true;
++        keyMessage = "";
++        keyProc.keyInput = "";
++        keyProc.command = ["python3", "/usr/bin/quantum-ai", "key", "delete", provider];
++        keyProc.running = true;
++    }
++
++    // ---------------------------------------------------------- Ollama local
++    function _checkLocal(): void {
+         if (_tagsRequest) {
+             const previous = _tagsRequest;
+             _tagsRequest = null;
+             previous.abort();
+         }
+-        status = "checking";
++        localStatus = "checking";
+         const x = new XMLHttpRequest();
+         _tagsRequest = x;
+         x.onreadystatechange = () => {
+@@ -78,11 +252,11 @@
+             tagsTimeout.stop();
+             _tagsRequest = null;
+             models = [];
+-            if (x.status !== 200) { status = "missing"; return; }
++            if (x.status !== 200) { localStatus = "missing"; return; }
+             try {
+                 models = JSON.parse(x.responseText).models.map(m => m.name);
+-            } catch (e) { status = "missing"; return; }
+-            status = models.length ? "ready" : "nomodel";
++            } catch (e) { localStatus = "missing"; return; }
++            localStatus = models.length ? "ready" : "nomodel";
+             if (models.indexOf(installTarget) >= 0) installError = "";
+         };
+         x.open("GET", host + "/api/tags");
+@@ -90,6 +264,13 @@
+         x.send();
+     }
+ 
++    function check(): void {
++        if (provider === "local") { _checkLocal(); return; }
++        keyChecking = true;
++        keyStatusProc.command = ["python3", "/usr/bin/quantum-ai", "key", "status", provider];
++        keyStatusProc.running = true;
++    }
++
+     Timer {
+         id: tagsTimeout
+         interval: 3000
+@@ -98,7 +279,7 @@
+             root._tagsRequest = null;
+             if (x) x.abort();
+             root.models = [];
+-            root.status = "missing";
++            root.localStatus = "missing";
+         }
+     }
+ 
+@@ -136,65 +317,315 @@
+         }
+     }
+ 
+-    function stop(): void {
+-        if (!_xhr) return;
+-        const x = _xhr;
+-        const cancel = _cancelChat;
+-        _xhr = null;
+-        _cancelChat = null;
+-        x.abort();
+-        busy = false;
+-        if (cancel) cancel();
++    // ---------------------------------------------------------- herramientas y chat (BYOK / local)
++    function _cloudFinish(error: string, cancelled: bool): void {
++        const st = root._cloud;
++        if (!st || st.finished) return;
++        st.finished = true;
++        if (st.xhr) { try { st.xhr.abort(); } catch (e) {} st.xhr = null; }
++        root._cloud = null;
++        root._xhr = null;
++        root._cancelChat = null;
++        root.busy = false;
++        st.onDone(st.text || st.acc || "", error, !!cancelled);
+     }
+ 
+-    // Conversa con el modelo: history = [{ role: user|assistant, content }].
+-    // onDelta(textoAcumulado) mientras llega la respuesta; onDone(textoFinal, error).
+-    // extra: datos del momento (apps y juegos instalados…) que se suman a las instrucciones
+-    function chat(history: var, onDelta: var, onDone: var, extra: string): void {
+-        if (busy || status !== "ready") { onDone("", I18n.t("La IA no está lista.")); return; }
++    // Ejecuta las herramientas pedidas por el modelo (BYOK y Ollama local).
++    // toolRunner puede devolver texto (síncrono) o null si es asíncrona (p. ej. search_web);
++    // en ese caso Quarki llama luego a Ai.provideToolResult(id, texto).
++    function _runTools(st, calls) {
++        if (!calls || !calls.length || !root.toolRunner || st.rounds >= 3) return false;
++        st.rounds++;
++        const norm = [];
++        for (let i = 0; i < calls.length; i++) {
++            const c = calls[i] || {};
++            let args = c.arguments ?? {};
++            if (typeof args === "string") { try { args = JSON.parse(args); } catch (e) { args = {}; } }
++            norm.push({
++                id: "r" + st.rounds + "_" + (c.id || ("call_" + i)),
++                name: c.name || "",
++                arguments: args
++            });
++        }
++        st.history.push({ role: "assistant", content: st.text || "", tool_calls: norm });
++        st.calls = norm;
++        st.toolMsgs = new Array(norm.length);
++        st.pending = 0;
++        for (let i = 0; i < norm.length; i++) {
++            const c = norm[i];
++            let result = null;
++            try {
++                result = root.toolRunner(c.name, c.arguments || {}, c.id);
++            } catch (e) {
++                result = I18n.t("Error al ejecutar la herramienta: ") + e;
++            }
++            if (result === null || result === undefined) st.pending++;
++            else st.toolMsgs[i] = { role: "tool", tool_call_id: c.id, name: c.name, content: String(result) };
++        }
++        if (st.pending === 0) root._finishTools(st);
++        return true;
++    }
++
++    function _finishTools(st) {
++        if (!st || st.finished) return;
++        for (let i = 0; i < st.toolMsgs.length; i++) {
++            if (st.toolMsgs[i]) st.history.push(st.toolMsgs[i]);
++        }
++        st.toolMsgs = [];
++        st.pending = 0;
++        if (st.local) root._sendLocal(st);
++        else Qt.callLater(() => { if (root._cloud === st && !st.finished) root._sendCloud(); });
++    }
++
++    function provideToolResult(callId: string, text: string): bool {
++        const st = root._cloud;
++        if (!st || st.finished || !st.toolMsgs || !st.calls) return false;
++        let idx = -1;
++        for (let i = 0; i < st.calls.length; i++) {
++            if (st.calls[i].id === callId) { idx = i; break; }
++        }
++        if (idx < 0 || st.toolMsgs[idx]) return false;
++        const c = st.calls[idx];
++        st.toolMsgs[idx] = { role: "tool", tool_call_id: c.id, name: c.name || "", content: String(text ?? "") };
++        st.pending = Math.max(0, st.pending - 1);
++        if (st.pending === 0) root._finishTools(st);
++        return true;
++    }
++
++    function _sendCloud(): void {
++        const st = root._cloud;
++        if (!st || st.finished) return;
++        st.acc = "";
++        st.text = "";
++        st.calls = [];
++        st.error = "";
++        st.done = false;
++        const req = {
++            provider: root.provider,
++            model: root.byokModel,
++            baseUrl: root.providerBase,
++            system: root.systemPrompt + (st.extra ? "\n\n" + st.extra : ""),
++            messages: st.history,
++            tools: root.tools,
++            temperature: 0.4
++        };
++        root._cloudPending = JSON.stringify(req) + "\n";
++        cloudErr.text = "";
++        cloudChat.running = true;
++        // onStarted envía root._cloudPending cuando el proceso ya puede leer stdin.
++    }
++
++    Process {
++        id: cloudChat
++        stdinEnabled: true
++        stdout: SplitParser {
++            onRead: line => {
++                const st = root._cloud;
++                if (!st) return;
++                let j;
++                try { j = JSON.parse(line); } catch (e) { return; }
++                if (j.error) st.error = String(j.error);
++                if (j.delta) {
++                    st.acc += String(j.delta);
++                    if (st.onDelta) st.onDelta(st.acc);
++                }
++                if (j.done) {
++                    st.done = true;
++                    st.text = j.text !== undefined ? String(j.text) : st.acc;
++                    st.calls = Array.isArray(j.tool_calls) ? j.tool_calls : [];
++                }
++            }
++        }
++        stderr: StdioCollector { id: cloudErr }
++        onStarted: {
++            if (root._cloudPending !== "") {
++                cloudChat.write(root._cloudPending);
++                root._cloudPending = "";
++            }
++        }
++        onExited: code => {
++            const st = root._cloud;
++            root._cloudPending = "";
++            if (!st || st.finished) return;
++            if (!st.done) {
++                const fallback = code === 127 ? I18n.t("No se encontró el ayudante de IA (/usr/bin/quantum-ai).")
++                    : I18n.t("No pude conectarme con el proveedor de IA.");
++                root._cloudFinish(st.error || (cloudErr.text || "").trim() || fallback, false);
++                return;
++            }
++            if (st.calls && st.calls.length && root._runTools(st, st.calls)) return;
++            if (st.text && st.onDelta) st.onDelta(st.text);
++            root._cloudFinish(st.error, false);
++        }
++    }
++
++    function _startCloud(history: var, onDelta: var, onDone: var, extra: string): void {
+         busy = true;
++        _cloud = {
++            local: false, useTools: false,
++            history: history.map(m => ({ role: m.role, content: m.content || "" })),
++            extra: extra || "",
++            onDelta: onDelta,
++            onDone: onDone,
++            rounds: 0, acc: "", text: "", calls: [], error: "", done: false, finished: false,
++            pending: 0, toolMsgs: [], xhr: null
++        };
++        _sendCloud();
++    }
++
++    // Convierte los mensajes internos al formato de /api/chat de Ollama (tool_calls con function)
++    function _ollamaMessages(list) {
++        return list.map(m => {
++            const out = { role: m.role, content: m.content || "" };
++            if (m.role === "assistant" && m.tool_calls) {
++                out.tool_calls = m.tool_calls.map(c => {
++                    const fn = c.function || c;
++                    let args = fn.arguments ?? {};
++                    if (typeof args === "string") { try { args = JSON.parse(args); } catch (e) { args = {}; } }
++                    return { id: c.id || ("call_" + (fn.name || "tool")), type: "function",
++                             function: { name: fn.name || "", arguments: args } };
++                });
++            }
++            if (m.role === "tool") {
++                out.tool_call_id = m.tool_call_id || "";
++                out.name = m.name || "";
++            }
++            return out;
++        });
++    }
++
++    // ---------------------------------------------------------- Ollama local (con herramientas si el modelo las soporta)
++    function _sendLocal(st): void {
++        if (!st || st.finished) return;
++        st.acc = "";
++        st.text = "";
++        st.calls = [];
++        st.error = "";
++        st.done = false;
+         const x = new XMLHttpRequest();
+-        _xhr = x;
+-        _cancelChat = () => onDone("", I18n.t("Respuesta cancelada."));
+-        let seen = 0, acc = "", err = "";
+-        const consume = () => {
+-            const t = x.responseText;
+-            const end = t.lastIndexOf("\n");
+-            if (end < seen) return;
+-            for (const line of t.substring(seen, end).split("\n")) {
++        st.xhr = x;
++        root._xhr = x;
++        let seen = 0;
++        const consume = (final) => {
++            const t = x.responseText || "";
++            const end = final ? t.length : t.lastIndexOf("\n");
++            if (end <= seen) return;
++            const chunk = t.substring(seen, end);
++            seen = end + (final ? 0 : 1);
++            for (const line of chunk.split("\n")) {
+                 if (!line.trim()) continue;
+                 try {
+                     const j = JSON.parse(line);
+-                    if (j.message?.content) { acc += j.message.content; onDelta(acc); }
+-                    if (j.error) err = j.error;
++                    if (j.message?.content) {
++                        st.acc += j.message.content;
++                        if (st.onDelta) st.onDelta(st.acc);
++                    }
++                    if (Array.isArray(j.message?.tool_calls)) {
++                        for (const tc of j.message.tool_calls) {
++                            const fn = tc.function || tc;
++                            let args = fn.arguments ?? {};
++                            if (typeof args === "string") { try { args = JSON.parse(args); } catch (e) { args = {}; } }
++                            const name = String(fn.name || "").trim();
++                            if (name) st.calls.push({ id: "call_" + st.rounds + "_" + st.calls.length, name: name, arguments: args });
++                        }
++                    }
++                    if (j.error) st.error = String(j.error);
+                 } catch (e) {}
+             }
+-            seen = end + 1;
+         };
+         x.onreadystatechange = () => {
+-            if (_xhr !== x) return;
+-            if (x.readyState === XMLHttpRequest.LOADING) consume();
++            if (root._cloud !== st || st.finished || st.xhr !== x) return;
++            if (x.readyState === XMLHttpRequest.LOADING) consume(false);
+             if (x.readyState === XMLHttpRequest.DONE) {
+-                consume();
++                consume(true);
++                st.xhr = null;
++                root._xhr = null;
+                 if (x.status !== 200) {
+-                    if (!acc && !err) err = I18n.t("No pude conectarme con la IA. ¿Está encendido el servicio de Ollama?");
+-                    check();
++                    if (!st.acc && !st.error) st.error = I18n.t("No pude conectarme con la IA. ¿Está encendido el servicio de Ollama?");
++                    if (st.useTools && !st.acc && !st.calls.length && /tool|herramienta/i.test(st.error)) {
++                        st.useTools = false;
++                        Qt.callLater(() => { if (root._cloud === st && !st.finished) root._sendLocal(st); });
++                        return;
++                    }
++                    root.check();
+                 }
+-                busy = false;
+-                _xhr = null;
+-                _cancelChat = null;
+-                onDone(acc, err);
++                st.text = st.acc;
++                if (st.calls.length && root._runTools(st, st.calls)) return;
++                root._cloudFinish(st.error, false);
+             }
+         };
+-        x.open("POST", host + "/api/chat");
+-        x.setRequestHeader("Content-Type", "application/json");
+-        x.send(JSON.stringify({
+-            model: model,
++        const msgs = [{ role: "system", content: (st.useTools ? root.localToolPrompt : root.systemPrompt) + (st.extra ? "\n\n" + st.extra : "") }];
++        if (st.useTools) {
++            for (const ex of root.localToolExamples) msgs.push(ex);
++        } else {
++            msgs.push.apply(msgs, root.examples);
++        }
++        msgs.push.apply(msgs, st.history);
++        const payloadMsgs = st.useTools ? root._ollamaMessages(msgs) : msgs;
++        const body = {
++            model: root.model,
+             stream: true,
+             think: false,
+             keep_alive: "2m",
+-            options: { temperature: 0.5, num_thread: _threads },
+-            messages: [{ role: "system", content: systemPrompt + (extra ? "\n\n" + extra : "") }].concat(examples, history)
+-        }));
++            options: { temperature: st.useTools ? 0.15 : 0.5, num_thread: root._threads },
++            messages: payloadMsgs
++        };
++        if (st.useTools) {
++            body.tools = root.tools.map(t => ({
++                type: "function",
++                function: { name: t.name, description: t.description, parameters: t.parameters }
++            }));
++        }
++        x.open("POST", host + "/api/chat");
++        x.setRequestHeader("Content-Type", "application/json");
++        x.send(JSON.stringify(body));
++    }
++
++    // ---------------------------------------------------------- API común
++    function stop(): void {
++        const st = root._cloud;
++        if (st) {
++            st.finished = true;
++            root._cloud = null;
++            root._cloudPending = "";
++            if (st.xhr) { try { st.xhr.abort(); } catch (e) {} st.xhr = null; }
++            if (cloudChat.running) cloudChat.running = false;
++            root._xhr = null;
++            root._cancelChat = null;
++            root.busy = false;
++            if (st.onDone) st.onDone("", I18n.t("Respuesta cancelada."), true);
++            return;
++        }
++        if (root._xhr) { try { root._xhr.abort(); } catch (e) {} root._xhr = null; }
++        if (root._cancelChat) {
++            const cancel = root._cancelChat;
++            root._cancelChat = null;
++            cancel();
++        }
++        root.busy = false;
++    }
++
++    // Conversa con el modelo: history = [{ role: user|assistant, content }].
++    // onDelta(textoAcumulado) mientras llega la respuesta; onDone(textoFinal, error, cancelado).
++    // extra: datos del momento (apps y juegos instalados…) que se suman a las instrucciones
++    function chat(history: var, onDelta: var, onDone: var, extra: string): void {
++        if (busy) { onDone("", I18n.t("La IA todavía está respondiendo."), false); return; }
++        if (cloud) {
++            if (status !== "ready") { onDone("", I18n.t("La IA no está lista."), false); return; }
++            _startCloud(history, onDelta, onDone, extra);
++            return;
++        }
++        if (status !== "ready") { onDone("", I18n.t("La IA no está lista."), false); return; }
++        busy = true;
++        _cloud = {
++            local: true, useTools: root.localToolModel && !!root.toolRunner,
++            history: history.map(m => ({ role: m.role, content: m.content || "" })),
++            extra: extra || "",
++            onDelta: onDelta,
++            onDone: onDone,
++            rounds: 0, acc: "", text: "", calls: [], error: "", done: false, finished: false,
++            pending: 0, toolMsgs: [], xhr: null
++        };
++        _sendLocal(_cloud);
+     }
+ }
+diff -ruN a/etc/xdg/quickshell/quantum/services/Quarki.qml b/etc/xdg/quickshell/quantum/services/Quarki.qml
+--- a/etc/xdg/quickshell/quantum/services/Quarki.qml	2026-12-24 16:55:44.000000000 -0800
++++ b/etc/xdg/quickshell/quantum/services/Quarki.qml	2026-12-26 11:05:47.670054400 -0800
+@@ -19,6 +19,9 @@
+     property var messages: []
+     property int _next: 1
+     property string userName: Quickshell.env("QUANTUM_USER_NAME") || ""
++    // Búsquedas web en tiempo real (herramienta search_web, asíncrona)
++    property var webQueue: []
++    property var webActive: null
+ 
+     // ------------------------------------------------------------- ánimo
+     property bool happy: false
+@@ -27,7 +30,7 @@
+     property string jobName: ""
+     readonly property string mood: working ? "work" : thinking ? "think" : happy ? "done" : Shell.aiOpen ? "awake" : "sleep"
+     readonly property string statusText: working ? (jobKind === "remove" ? I18n.t("Desinstalando ") : I18n.t("Instalando ")) + jobName + "…"
+-        : thinking ? I18n.t("Pensando…") : Ai.status === "ready" ? I18n.t("Listo para ayudarte") : I18n.t("Listo para ayudarte · sin IA")
++        : thinking ? I18n.t("Pensando…") : Ai.status === "ready" ? (Ai.cloud ? Ai.providerName + I18n.t(" · listo") : I18n.t("Listo para ayudarte")) : I18n.t("Listo para ayudarte · sin IA")
+     function celebrate(): void { happy = true; happyTimer.restart(); }
+     Timer { id: happyTimer; interval: 2400; onTriggered: root.happy = false }
+ 
+@@ -45,6 +48,9 @@
+     }
+     function clear(): void {
+         Ai.stop();
++        webQueue = [];
++        webActive = null;
++        if (webSearchProc.running) webSearchProc.running = false;
+         messages = [];
+     }
+     function pick(list: var): string { return list[Math.floor(Math.random() * list.length)]; }
+@@ -703,9 +709,120 @@
+         later(() => { Shell.aiOpen = false; });
+     }
+ 
++    // Búsqueda real en internet (Wikipedia + Bing RSS + Google News RSS) para la herramienta search_web
++    Process {
++        id: webSearchProc
++        stdout: StdioCollector { id: webOut }
++        stderr: StdioCollector { id: webErr }
++        onExited: code => {
++            const item = root.webActive;
++            root.webActive = null;
++            let text = "";
++            try {
++                const j = JSON.parse(webOut.text || "{}");
++                if (code === 0 && Array.isArray(j.results) && j.results.length) {
++                    const lines = [];
++                    for (let i = 0; i < Math.min(5, j.results.length); i++) {
++                        const r = j.results[i] || {};
++                        const url = (r.url || "").indexOf("news.google.com/rss/articles") >= 0 ? "" : (r.url || "");
++                        lines.push((i + 1) + ". " + (r.title || "") + " (" + (r.source || "Web") + (r.date ? ", " + r.date : "") + "): " + (r.snippet || "") + (url ? " [" + url + "]" : ""));
++                    }
++                    text = I18n.t("Resultados de búsqueda en internet para «") + (item?.query || "") + I18n.t("». Úsalos para responder en español y menciona la fuente:") + "\n" + lines.join("\n");
++                } else {
++                    text = j.error || I18n.t("No encontré resultados en internet.");
++                }
++            } catch (e) {
++                text = code === 0 ? I18n.t("La búsqueda devolvió una respuesta inválida.") : (I18n.t("No pude buscar en internet: ") + (webErr.text || "").trim().slice(0, 160));
++            }
++            if (item?.id) Ai.provideToolResult(item.id, text);
++            root._webNext();
++        }
++    }
++    function _webNext(): void {
++        if (root.webActive || !root.webQueue.length) return;
++        root.webActive = root.webQueue[0];
++        root.webQueue = root.webQueue.slice(1);
++        webSearchProc.command = ["python3", "/usr/bin/quantum-ai", "web", root.webActive.query];
++        webSearchProc.running = true;
++    }
++
+     // ------------------------------------------------------------ conversar (IA)
++    // Ejecuta una herramienta pedida por un modelo (function calling). Devuelve texto
++    // para herramientas síncronas o null si es asíncrona (search_web); en ese caso
++    // el resultado se entrega con Ai.provideToolResult(callId, texto).
++    function runTool(name: string, args: var, callId: string): var {
++        args = args || {};
++        const s = (k) => String(args[k] ?? "").trim();
++        switch (String(name || "")) {
++        case "open_app": {
++            const app = s("app");
++            if (!app) return "Falta el nombre de la aplicación.";
++            if (!findApp(app) && !findGame(app) && !sites[norm(app)]) {
++                installApp(app, true);
++                return "No parecía instalada; se buscó «" + app + "» en la tienda y se muestran opciones en pantalla.";
++            }
++            handle("abre " + app);
++            return "Se abrió " + app + ".";
++        }
++        case "install_app": {
++            const app = s("app");
++            if (!app) return "Falta el nombre de la aplicación.";
++            handle("instala " + app);
++            return "Se buscó «" + app + "» y se mostrará una tarjeta para que la persona confirme la instalación.";
++        }
++        case "uninstall_app": {
++            const app = s("app");
++            if (!app) return "Falta el nombre de la aplicación.";
++            handle("desinstala " + app);
++            return "Se preparó la desinstalación de «" + app + "»; requiere que la persona confirme en la tarjeta.";
++        }
++        case "search_web": {
++            const q = s("query");
++            if (!q) return "Falta el texto a buscar en internet.";
++            if (!callId) return "No pude buscar en internet sin identificador de herramienta.";
++            root.webQueue = root.webQueue.concat([{ id: callId, query: q }]);
++            root._webNext();
++            return null;
++        }
++        case "open_web": {
++            const q = s("query");
++            if (!q) return "Falta el texto a buscar.";
++            handle("busca " + q + " en internet");
++            return "Se abrió el navegador con la búsqueda de «" + q + "».";
++        }
++        case "volume_up": handle("sube el volumen"); return "Volumen subido.";
++        case "volume_down": handle("baja el volumen"); return "Volumen bajado.";
++        case "mute": handle("silencia"); return "Audio silenciado.";
++        case "brightness_up": handle("sube el brillo"); return "Brillo subido.";
++        case "brightness_down": handle("baja el brillo"); return "Brillo bajado.";
++        case "set_dark_mode": {
++            const on = args.enabled === true || args.enabled === "true";
++            handle(on ? "modo oscuro" : "modo claro");
++            return on ? "Modo oscuro activado." : "Modo claro activado.";
++        }
++        case "set_game_mode": {
++            const on = args.enabled === true || args.enabled === "true";
++            handle(on ? "modo juego" : "desactiva el modo juego");
++            return on ? "Modo juego activado." : "Modo juego desactivado.";
++        }
++        case "lock_screen": handle("bloquea la pantalla"); return "Pantalla bloqueada.";
++        case "take_screenshot": handle("toma una captura"); return "Captura de pantalla iniciada.";
++        case "open_settings": {
++            const app = norm(s("app"));
++            if (app === "personalizar" || app === "personalize") { handle("personalizar"); return "Se abrió Personalizar."; }
++            handle("abre centro quantum"); return "Se abrió el Centro Quantum.";
++        }
++        default:
++            return "Herramienta desconocida: " + name;
++        }
++    }
++
+     function converse(): void {
+         if (Ai.status !== "ready") {
++            if (Ai.cloud && Ai.needsKey && !Ai.hasKey) {
++                say(I18n.t("Para usar la IA en la nube falta guardar tu clave API. Ábrela en «Ajustes de IA»."), { type: "aiSetup" });
++                return;
++            }
+             say(pick([I18n.t("Eso todavía no lo sé hacer."), I18n.t("Mmm, eso no lo entendí.")]) +
+                 I18n.t(" Puedo abrir e instalar apps y juegos, cambiar el volumen, el brillo o el fondo, y más (escribe «ayuda»). ") +
+                 I18n.t("Para conversar de cualquier tema, instala mi IA: funciona en tu PC, sin cuentas."), { type: "aiSetup" });
+@@ -715,16 +832,20 @@
+             .slice(-12).map(m => ({ role: m.from === "me" ? "user" : "assistant", content: m.text }));
+         const id = say("", { type: "loading" });
+         const appNames = Apps.all.map(a => a.name).slice(0, 80);
++        const toolsHelp = (Ai.cloud || Ai.localToolModel)
++            ? I18n.t("Para hacer algo en el PC usa las herramientas disponibles (open_app, install_app, uninstall_app, search_web, open_web, volume_up, volume_down, mute, brightness_up, brightness_down, set_dark_mode, set_game_mode, lock_screen, take_screenshot, open_settings). search_web busca en internet en tiempo real y devuelve resultados; úsalos para responder y cita la fuente. Si no puedes usar herramientas, escribe en la última línea una etiqueta [[orden: pedido simple]]. ")
++            : I18n.t("Para hacer algo en el PC escribe, sola en la última línea, la etiqueta [[orden: pedido simple]], por ejemplo ");
+         const facts = "Datos reales de este PC (úsalos y no inventes otros): " +
+             (userName ? "la persona se llama " + userName + ". " : "") +
+             I18n.t("Hay ") + Apps.all.length + I18n.t(" apps instaladas: ") + appNames.join(", ") + ". " +
+             I18n.t("Hay ") + games.length + I18n.t(" juegos instalados") + (games.length ? ": " + games.slice(0, 40).map(g => g.name).join(", ") : "") + ". " +
+-            I18n.t("Para hacer algo en el PC escribe, sola en la última línea, la etiqueta [[orden: pedido simple]], por ejemplo ") +
+-            I18n.t("[[orden: abre la terminal]], [[orden: busca recetas con queso en internet]], [[orden: sube el volumen]], ") +
+-            I18n.t("[[orden: modo oscuro]], [[orden: instala minecraft]] o [[orden: abre hades]]. Puedes poner varias etiquetas.");
++            toolsHelp +
++            (Ai.cloud ? "" : I18n.t("[[orden: abre la terminal]], [[orden: busca recetas con queso en internet]], [[orden: sube el volumen]], ") +
++                I18n.t("[[orden: modo oscuro]], [[orden: instala minecraft]] o [[orden: abre hades]]. Puedes poner varias etiquetas."));
+         Ai.chat(history,
+             acc => root.patch(id, { text: root.stripTags(acc), card: null }),
+-            (text, err) => {
++            (text, err, cancelled) => {
++                if (cancelled) { root.patch(id, { text: I18n.t("Detenido."), card: null }); return; }
+                 if (err && !text) { root.patch(id, { text: I18n.t("No pude responder: ") + err, card: null }); return; }
+                 // lo que la IA propone hacer queda como botones: se hace solo si la persona lo aprieta
+                 const re = /\[\[\s*(orden|abrir|instalar|desinstalar|buscar)\s*:\s*([^\]]+?)\s*\]\]/gi;
+@@ -751,7 +872,10 @@
+     }
+ 
+     // --------------------------------------------------------------- inicio
+-    Component.onCompleted: { Ai.check(); refreshGames(); if (!userName) nameProc.running = true; }
++    Component.onCompleted: {
++        Ai.toolRunner = (name, args, callId) => root.runTool(name, args, callId);
++        Ai.check(); refreshGames(); if (!userName) nameProc.running = true;
++    }
+     Connections {
+         target: Shell
+         function onAiOpenChanged() {
+diff -ruN a/etc/xdg/quickshell/quantum/services/Settings.qml b/etc/xdg/quickshell/quantum/services/Settings.qml
+--- a/etc/xdg/quickshell/quantum/services/Settings.qml	2026-12-24 16:55:44.000000000 -0800
++++ b/etc/xdg/quickshell/quantum/services/Settings.qml	2026-12-26 12:07:40.079703200 -0800
+@@ -169,11 +169,11 @@
+         if (adapter[section] === undefined)
+             return;
+         adapter[section][key] = value;
+-        if (key !== "wallpaper" && key !== "iconTheme" && key !== "customWallpapers" && key !== "desktopIcons" && key !== "desktopWidgets" && key !== "desktopIconSize" && !["display", "mouse", "touchpad", "sounds", "lock"].includes(section))   // no son parte de los estilos
++        if (key !== "wallpaper" && key !== "iconTheme" && key !== "customWallpapers" && key !== "desktopIcons" && key !== "desktopWidgets" && key !== "desktopIconSize" && !["display", "mouse", "touchpad", "sounds", "lock", "ai"].includes(section))   // no son parte de los estilos
+             adapter.ui.style = "custom";
+         changed = true;
+         file.writeAdapter();
+-        if (key !== "customWallpapers" && key !== "desktopIcons" && key !== "desktopWidgets" && key !== "desktopIconSize") applyTheme();     // la lista de fondos propios no cambia el tema
++        if (section !== "ai" && key !== "customWallpapers" && key !== "desktopIcons" && key !== "desktopWidgets" && key !== "desktopIconSize") applyTheme();     // la lista de fondos propios no cambia el tema
+     }
+ 
+     // Cambia una clave anidada: setPath("layout.topBar.floating", false)
+@@ -206,7 +206,19 @@
+     // Aplica un estilo (valores parciales) sobre los de fábrica; el fondo se conserva
+     // salvo que el estilo traiga uno.
+     function applyStyle(id: string, values: var, shell: string): void {
+-        const v = _deepMerge(defaults, values || {});
++        const merged = _deepMerge(defaults, values || {});
++        // Un estilo —incluso uno importado o descargado de otra persona— es solo
++        // aspecto visual: se descartan las secciones ajenas (ai, keyboard, mouse,
++        // display, sounds…) y las claves que no vienen de fábrica, para que un
++        // estilo no pueda redirigir el proveedor de IA ni inyectar en wayfire.ini.
++        const v = {};
++        for (const sec of visualSections) {
++            v[sec] = {};
++            const src = merged[sec] || {}, tpl = defaults[sec] || {};
++            for (const k of Object.keys(src)) {
++                if (k in tpl || (sec === "appearance" && k === "wallpaper")) v[sec][k] = src[k];
++            }
++        }
+         v.ui = { style: id };
+         // con forma del shell (estilos de la galería): todo en una sola escritura, y el color del estilo gana
+         if (shell && ["caelestial", "serpantium", "nimbus", "aurora"].includes(shell)) v.ui.shell = shell;
+@@ -429,9 +441,13 @@
+                 property int idleMinutes: 10           // bloquear tras N minutos sin usar el PC (0 = nunca)
+                 property int screenOffMinutes: 15      // apagar la pantalla tras N minutos (0 = nunca)
+             }
+-            // Asistente con IA local (Ollama): modelo elegido ("" = el primero instalado)
++            // Asistente de Quarki: IA local (Ollama) o BYOK (clave propia en la nube)
+             property JsonObject ai: JsonObject {
+-                property string model: ""
++                property string model: ""             // modelo local de Ollama ("" = el primero instalado)
++                property string provider: "local"     // local | openai | anthropic | gemini | groq | openrouter | custom
++                property string byokModel: ""         // modelo del proveedor en la nube
++                property string baseUrl: ""           // URL base para "custom" (compatible OpenAI)
++                property string systemPrompt: ""      // System Prompt propio ("" = el de fábrica)
+             }
+             // Sonidos del sistema
+             property JsonObject sounds: JsonObject {
+diff -ruN a/etc/xdg/quickshell/quantum/services/Shell.qml b/etc/xdg/quickshell/quantum/services/Shell.qml
+--- a/etc/xdg/quickshell/quantum/services/Shell.qml	2026-12-24 16:55:44.000000000 -0800
++++ b/etc/xdg/quickshell/quantum/services/Shell.qml	2026-12-26 09:27:52.195339300 -0800
+@@ -25,6 +25,13 @@
+     property bool editMode: false
+     function editDesktop(): void { closeAll(); editMode = true; }
+     property bool gameMode: false
++    // Paneles grandes cargados bajo demanda (ver shell.qml): true mientras están
++    // abiertos y unos ms después para terminar su animación de cierre.
++    property bool launcherLoaded: false
++    property bool controlCenterLoaded: false
++    property bool dashboardLoaded: false
++    property bool wallpapersLoaded: false
++    property bool sessionLoaded: false
+     // El centro de control mostrando la lista de redes Wi-Fi
+     property bool wifiPage: false
+     signal lockRequested
+@@ -197,6 +204,35 @@
+     }
+     Process { id: gameModeProc }
+ 
++    Timer { id: launcherOff; interval: 300; onTriggered: if (!root.launcherOpen) root.launcherLoaded = false }
++    Timer { id: ccOff; interval: 300; onTriggered: if (!root.controlCenterOpen) root.controlCenterLoaded = false }
++    Timer { id: dashboardOff; interval: 320; onTriggered: if (!root.dashboardOpen) root.dashboardLoaded = false }
++    Timer { id: wallpapersOff; interval: 300; onTriggered: if (!root.wallpapersOpen) root.wallpapersLoaded = false }
++    Timer { id: sessionOff; interval: 300; onTriggered: if (!root.sessionOpen) root.sessionLoaded = false }
++    Connections {
++        target: root
++        function onLauncherOpenChanged() {
++            if (root.launcherOpen) { root.launcherLoaded = true; launcherOff.stop(); }
++            else if (root.launcherLoaded) launcherOff.restart();
++        }
++        function onControlCenterOpenChanged() {
++            if (root.controlCenterOpen) { root.controlCenterLoaded = true; ccOff.stop(); }
++            else if (root.controlCenterLoaded) ccOff.restart();
++        }
++        function onDashboardOpenChanged() {
++            if (root.dashboardOpen) { root.dashboardLoaded = true; dashboardOff.stop(); }
++            else if (root.dashboardLoaded) dashboardOff.restart();
++        }
++        function onWallpapersOpenChanged() {
++            if (root.wallpapersOpen) { root.wallpapersLoaded = true; wallpapersOff.stop(); }
++            else if (root.wallpapersLoaded) wallpapersOff.restart();
++        }
++        function onSessionOpenChanged() {
++            if (root.sessionOpen) { root.sessionLoaded = true; sessionOff.stop(); }
++            else if (root.sessionLoaded) sessionOff.restart();
++        }
++    }
++
+     IpcHandler {
+         target: "shell"
+ 
+diff -ruN a/etc/xdg/quickshell/quantum/services/Theme.qml b/etc/xdg/quickshell/quantum/services/Theme.qml
+--- a/etc/xdg/quickshell/quantum/services/Theme.qml	2026-12-24 16:55:44.000000000 -0800
++++ b/etc/xdg/quickshell/quantum/services/Theme.qml	2026-12-26 14:23:41.383672100 -0800
+@@ -52,7 +52,7 @@
+     readonly property string font: serp ? "JetBrains Mono" : "Inter"
+     readonly property string iconFont: "Material Symbols Rounded"
+     readonly property real textScale: Settings.appearance?.textScale ?? 1.0
+-    readonly property int textSmall: Math.round(12 * textScale)
++    readonly property int textSmall: Math.round(13 * textScale)
+     readonly property int textNormal: Math.round(14 * textScale)
+     readonly property int textLarge: Math.round(17 * textScale)
+     readonly property int textTitle: Math.round(22 * textScale)
+diff -ruN a/etc/xdg/quickshell/quantum/services/Updates.qml b/etc/xdg/quickshell/quantum/services/Updates.qml
+--- a/etc/xdg/quickshell/quantum/services/Updates.qml	2026-12-24 16:55:44.000000000 -0800
++++ b/etc/xdg/quickshell/quantum/services/Updates.qml	2026-12-26 09:28:05.225255500 -0800
+@@ -28,7 +28,14 @@
+     property double snoozedUntil: 0
+     signal rebootPrompt()
+ 
+-    function checkReboot(): void { if (!rebootProc.running) rebootProc.running = true; }
++    function checkReboot(): void { rebootFile.reload(); }
++    function _applyReboot(raw: string): void {
++        const pk = raw.split("\n").map(l => l.trim()).filter(l => l !== "");
++        const had = rebootPackages.length;
++        if (pk.length === had && pk.every((v, i) => v === rebootPackages[i])) return;
++        rebootPackages = pk;
++        if (pk.length > had && Date.now() >= snoozedUntil && !busy) rebootAsk = true;
++    }
+     function snoozeReboot(): void { rebootAsk = false; snoozedUntil = Date.now() + 2 * 3600 * 1000; }
+     function reboot(): void { Quickshell.execDetached(["systemctl", "reboot"]); }
+ 
+@@ -45,22 +52,21 @@
+         }
+         return out.length ? out.join(", ") : "";
+     }
+-    Timer { interval: 15000; running: true; repeat: true; triggeredOnStart: true; onTriggered: root.checkReboot() }
++    // Antes se lanzaba `cat` cada 15 s; ahora se vigila el archivo con FileView
++    // (sin procesos) y se recarga cada 30 s por si el archivo se crea después.
++    Timer { interval: 30000; running: true; repeat: true; triggeredOnStart: true; onTriggered: root.checkReboot() }
+     Timer {     // «Más tarde»: vuelve a preguntar a las 2 horas
+         interval: 60000; running: root.rebootNeeded && !root.rebootAsk; repeat: true
+         onTriggered: if (Date.now() >= root.snoozedUntil && !root.busy) root.rebootAsk = true
+     }
+-    Process {
+-        id: rebootProc
+-        command: ["cat", root.rebootFile]
+-        stdout: StdioCollector {
+-            onStreamFinished: {
+-                const pk = text.split("\n").map(l => l.trim()).filter(l => l !== "");
+-                const had = root.rebootPackages.length;
+-                root.rebootPackages = pk;
+-                if (pk.length > had && Date.now() >= root.snoozedUntil && !root.busy) root.rebootAsk = true;
+-            }
+-        }
++    FileView {
++        id: rebootFile
++        path: root.rebootFile
++        watchChanges: true
++        printErrors: false
++        onLoaded: root._applyReboot(text())
++        onFileChanged: reload()
++        onLoadFailed: root._applyReboot("")
+     }
+ 
+     function check(): void {
+diff -ruN a/etc/xdg/quickshell/quantum/shell.qml b/etc/xdg/quickshell/quantum/shell.qml
+--- a/etc/xdg/quickshell/quantum/shell.qml	2026-12-24 16:55:44.000000000 -0800
++++ b/etc/xdg/quickshell/quantum/shell.qml	2026-12-26 09:27:52.195339300 -0800
+@@ -34,6 +34,9 @@
+ // Primero aparece la pantalla de carga (liviana) y el resto se carga de fondo, sin
+ // bloquear; cuando está todo listo, la pantalla se desvanece y aparece el escritorio.
+ ShellRoot {
++    // Los paneles grandes (menú de apps, centro de control, dashboard, fondos, menú de
++    // apagado) se cargan bajo demanda desde services/Shell.qml (launcherLoaded, etc.)
++    // y se descargan al cerrarse para liberar memoria.
+     // Sin recarga en caliente al cambiar los archivos (solo en desarrollo): al actualizar quantum-shell
+     // se recargaba todo a mitad de la sesión, volvía la bienvenida y la memoria subía a 1,5 GB.
+     // Los cambios se aplican al reiniciar, como pide el aviso de actualización.
+@@ -85,6 +88,7 @@
+         id: desktop
+         active: Wm.firstScreen !== null
+         LazyLoader {
++            id: desktopRoot
+             activeAsync: true
+             Scope {
+                 Background {}
+@@ -97,18 +101,20 @@
+                 LazyLoader { active: Parts.top === "serpantium"; Scope { SerpBar {} SerpPanels {} SerpLauncher {} } }
+                 // abajo: el dock de Quantum (con los colores del estilo de arriba)
+                 LazyLoader { active: Parts.dock === "quantum"; Dock {} }
+-                Popups {}
+-                Osd {}
+-                Launcher {}
+-                ControlCenter {}
+-                Dashboard {}
+-                WallpaperPicker {}
++                // notificaciones flotantes solo si no las muestra la isla
++                LazyLoader { active: Serp.on || Nimbus.on || !(Settings.layout.topBar.island ?? true); Popups {} }
++                // OSD de volumen/brillo solo cuando no lo dibuja la isla
++                LazyLoader { active: Serp.on || Nimbus.on || !(Settings.layout.topBar.island ?? true); Osd {} }
++                LazyLoader { active: Shell.launcherLoaded; Launcher {} }
++                LazyLoader { active: Shell.controlCenterLoaded; ControlCenter {} }
++                LazyLoader { active: Shell.dashboardLoaded; Dashboard {} }
++                LazyLoader { active: Shell.wallpapersLoaded; WallpaperPicker {} }
+                 Assistant {}
+-                SessionMenu {}
++                LazyLoader { active: Shell.sessionLoaded; SessionMenu {} }
+                 SnapLayouts {}
+-                LazyLoader { active: !Aurora.bar; Island {} }   // con la barra de Aurora no hay isla
++                LazyLoader { active: !Aurora.bar && !Serp.on && !Nimbus.on && (Settings.layout.topBar.island ?? true); Island {} }   // con la barra de Aurora no hay isla
+                 GameModeFx {}
+-                CursorTrail {}
++                LazyLoader { active: Settings.appearance.cursorTrail ?? false; CursorTrail {} }
+                 LazyLoader { active: Shell.editMode; EditMode {} }   // «Editar escritorio» (clic derecho)
+                 // Novedades: una vez, después de actualizar a una versión nueva y reiniciar
+                 LazyLoader { active: Settings.ui.welcomed; WhatsNew {} }
+diff -ruN a/usr/bin/quantum-ai b/usr/bin/quantum-ai
+--- a/usr/bin/quantum-ai	1969-12-31 16:00:00.000000000 -0800
++++ b/usr/bin/quantum-ai	2026-12-26 14:04:47.061281100 -0800
+@@ -0,0 +1,767 @@
++#!/usr/bin/python3
++"""Puente BYOK (Bring Your Own Key) para Quarki / Quantum Shell.
++
++Subcomandos:
++  quantum-ai key set <proveedor>      guarda la clave leída por stdin (keyring o archivo 0600)
++  quantum-ai key delete <proveedor>   borra la clave guardada
++  quantum-ai key status <proveedor>   imprime JSON {provider, hasKey, storage}
++  quantum-ai providers                imprime JSON con proveedores, URL base y modelo por defecto
++  quantum-ai chat                     lee una petición JSON por stdin y escribe eventos JSON por línea
++  quantum-ai web <consulta>           busca en tiempo real (Wikipedia + Google News RSS) y devuelve JSON
++
++Proveedores: openai, anthropic (Claude), gemini (Google), groq, openrouter y custom
++(compatible con OpenAI, p. ej. LM Studio / llama.cpp / DeepSeek / Mistral).
++Solo usa la biblioteca estándar de Python.
++"""
++from __future__ import annotations
++
++import email.utils
++import html
++import json
++import os
++import re
++import shutil
++import subprocess
++import sys
++import tempfile
++import urllib.error
++import urllib.parse
++import urllib.request
++import xml.etree.ElementTree as ET
++from pathlib import Path
++
++VERSION = "1.0"
++KEYRING_SERVICE = "quantum-ai"
++
++PROVIDERS = {
++    "openai": {
++        "name": "OpenAI",
++        "kind": "openai",
++        "base": "https://api.openai.com/v1",
++        "model": "gpt-4o-mini",
++        "key": True,
++        "models": ["gpt-4o-mini", "gpt-4.1-mini", "gpt-4o"],
++    },
++    "anthropic": {
++        "name": "Claude (Anthropic)",
++        "kind": "anthropic",
++        "base": "https://api.anthropic.com",
++        "model": "claude-3-5-haiku-latest",
++        "key": True,
++        "models": ["claude-3-5-haiku-latest", "claude-3-5-sonnet-latest"],
++    },
++    "gemini": {
++        "name": "Google Gemini",
++        "kind": "gemini",
++        "base": "https://generativelanguage.googleapis.com/v1beta",
++        "model": "gemini-2.0-flash",
++        "key": True,
++        "models": ["gemini-2.0-flash", "gemini-2.5-flash", "gemini-1.5-flash"],
++    },
++    "groq": {
++        "name": "Groq",
++        "kind": "openai",
++        "base": "https://api.groq.com/openai/v1",
++        "model": "llama-3.1-8b-instant",
++        "key": True,
++        "models": ["llama-3.1-8b-instant", "llama-3.3-70b-versatile"],
++    },
++    "openrouter": {
++        "name": "OpenRouter",
++        "kind": "openai",
++        "base": "https://openrouter.ai/api/v1",
++        "model": "openai/gpt-4o-mini",
++        "key": True,
++        "models": ["openai/gpt-4o-mini", "anthropic/claude-3.5-haiku", "google/gemini-2.0-flash-001"],
++    },
++    "custom": {
++        "name": "Compatible con OpenAI (personalizado)",
++        "kind": "openai",
++        "base": "",
++        "model": "",
++        "key": False,
++        "models": [],
++    },
++}
++
++
++def _config_home() -> Path:
++    base = os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config")
++    return Path(base) / "quantum" / "byok"
++
++
++def _key_path(provider: str) -> Path:
++    return _config_home() / f"{provider}.key"
++
++
++def _valid_provider(provider: str) -> str:
++    p = (provider or "").strip().lower()
++    if p not in PROVIDERS:
++        raise ValueError(f"proveedor desconocido: {provider!r}")
++    return p
++
++
++def _env(name: str, default: str = "") -> str:
++    return os.environ.get(name) or default
++
++
++def _use_keyring() -> bool:
++    if _env("QUANTUM_AI_NO_KEYRING") == "1":
++        return False
++    if not shutil.which("secret-tool"):
++        return False
++    return bool(_env("DBUS_SESSION_BUS_ADDRESS"))
++
++
++def _keyring_call(args: list[str], stdin: str = "") -> subprocess.CompletedProcess | None:
++    try:
++        return subprocess.run(["secret-tool", *args], input=stdin, capture_output=True, text=True, timeout=5)
++    except (OSError, subprocess.SubprocessError):
++        return None
++
++
++def get_key(provider: str) -> str:
++    provider = _valid_provider(provider)
++    if _use_keyring():
++        r = _keyring_call(["lookup", "service", KEYRING_SERVICE, "provider", provider])
++        if r and r.returncode == 0 and r.stdout.strip():
++            return r.stdout.strip()
++    try:
++        return _key_path(provider).read_text(encoding="utf-8").strip()
++    except OSError:
++        return ""
++
++
++def set_key(provider: str, key: str) -> str:
++    provider = _valid_provider(provider)
++    key = (key or "").strip()
++    if not key:
++        delete_key(provider)
++        return "none"
++    if _use_keyring():
++        r = _keyring_call(["store", "--label", f"Quantum AI ({provider})",
++                           "service", KEYRING_SERVICE, "provider", provider], key + "\n")
++        if r and r.returncode == 0:
++            try:
++                _key_path(provider).unlink(missing_ok=True)
++            except OSError:
++                pass
++            return "keyring"
++    folder = _config_home()
++    folder.mkdir(parents=True, exist_ok=True)
++    try:
++        os.chmod(folder, 0o700)
++    except OSError:
++        pass
++    target = _key_path(provider)
++    fd, tmp = tempfile.mkstemp(prefix=".key-", dir=str(folder))
++    try:
++        os.write(fd, (key + "\n").encode("utf-8"))
++        os.close(fd)
++        os.chmod(tmp, 0o600)
++        os.replace(tmp, target)
++    finally:
++        try:
++            if os.path.exists(tmp):
++                os.unlink(tmp)
++        except OSError:
++            pass
++    return "file"
++
++
++def delete_key(provider: str) -> None:
++    provider = _valid_provider(provider)
++    if _use_keyring() or shutil.which("secret-tool"):
++        _keyring_call(["clear", "service", KEYRING_SERVICE, "provider", provider])
++    try:
++        _key_path(provider).unlink(missing_ok=True)
++    except OSError:
++        pass
++
++
++def key_status(provider: str) -> dict:
++    provider = _valid_provider(provider)
++    key = get_key(provider)
++    storage = "none"
++    if key:
++        storage = "keyring" if _use_keyring() and not _key_path(provider).is_file() else "file"
++    return {"provider": provider, "hasKey": bool(key), "storage": storage}
++
++
++def resolve(provider: str, base_url: str = "", model: str = "") -> tuple[str, dict, str, str]:
++    p = _valid_provider(provider)
++    spec = dict(PROVIDERS[p])
++    # La base personalizada solo se honra para «custom»: jamás redirigir la clave
++    # de un proveedor con API hacia una dirección venida de un ajuste importado.
++    if p == "custom" and base_url.strip():
++        spec["base"] = base_url.strip().rstrip("/")
++    env_base = _env("QUANTUM_AI_" + p.upper() + "_BASE")
++    if env_base:
++        spec["base"] = env_base.rstrip("/")
++    base = spec["base"].rstrip("/")
++    return p, spec, base, (model.strip() or spec["model"])
++
++
++class _SameOriginRedirectHandler(urllib.request.HTTPRedirectHandler):
++    """No reenviar peticiones (ni la cabecera Authorization) a otro origen."""
++
++    def redirect_request(self, req, fp, code, msg, headers, newurl):
++        old = urllib.parse.urlsplit(req.full_url)
++        new = urllib.parse.urlsplit(urllib.parse.urljoin(req.full_url, newurl))
++        def origin(u):
++            port = u.port or (443 if u.scheme.lower() == "https" else 80 if u.scheme.lower() == "http" else None)
++            return (u.scheme.lower(), (u.hostname or "").lower(), port)
++        if new.scheme.lower() not in ("http", "https") or origin(old) != origin(new):
++            raise urllib.error.HTTPError(req.full_url, code, "redirección a otro origen bloqueada", headers, fp)
++        return super().redirect_request(req, fp, code, msg, headers, newurl)
++
++
++def _opener(url: str):
++    host = (urllib.parse.urlparse(url).hostname or "").lower()
++    handlers = [ _SameOriginRedirectHandler() ]
++    if host in ("127.0.0.1", "localhost", "::1"):
++        handlers.append(urllib.request.ProxyHandler({}))
++    return urllib.request.build_opener(*handlers)
++
++
++def _request_json(url: str, headers: dict, body: dict, timeout: int = 60) -> dict:
++    data = json.dumps(body, ensure_ascii=False).encode("utf-8")
++    req = urllib.request.Request(url, data=data, headers=headers, method="POST")
++    try:
++        with _opener(url).open(req, timeout=timeout) as resp:
++            raw = resp.read(4 * 1024 * 1024 + 1)
++            if len(raw) > 4 * 1024 * 1024:
++                raise RuntimeError("La respuesta del proveedor es demasiado grande.")
++            return json.loads(raw.decode("utf-8", errors="replace"))
++    except urllib.error.HTTPError as exc:
++        detail = ""
++        try:
++            payload = exc.read(65536).decode("utf-8", errors="replace")
++            obj = json.loads(payload)
++            detail = (obj.get("error") or {}).get("message") if isinstance(obj.get("error"), dict) else obj.get("error") or obj.get("message") or ""
++            if not detail:
++                detail = payload[:200]
++        except Exception:
++            detail = ""
++        if exc.code in (401, 403):
++            msg = "Clave API rechazada o sin permisos"
++        elif exc.code == 429:
++            msg = "Límite de uso alcanzado; espera un momento"
++        elif exc.code == 404:
++            msg = "Modelo o dirección no encontrada"
++        elif exc.code >= 500:
++            msg = "El proveedor tuvo un error interno"
++        else:
++            msg = f"Error HTTP {exc.code}"
++        raise RuntimeError(f"{msg} ({detail[:180]})" if detail else msg) from exc
++    except urllib.error.URLError as exc:
++        raise RuntimeError(f"No se pudo conectar con el proveedor: {exc.reason}") from exc
++    except TimeoutError as exc:
++        raise RuntimeError("El proveedor tardó demasiado en responder.") from exc
++    except ValueError as exc:
++        raise RuntimeError("El proveedor respondió algo que no es JSON válido.") from exc
++
++
++def _as_args(value) -> dict:
++    if isinstance(value, dict):
++        return value
++    if isinstance(value, str):
++        try:
++            parsed = json.loads(value)
++            return parsed if isinstance(parsed, dict) else {}
++        except ValueError:
++            return {}
++    return {}
++
++
++def _as_text(content) -> str:
++    if content is None:
++        return ""
++    if isinstance(content, str):
++        return content
++    if isinstance(content, list):
++        parts = []
++        for item in content:
++            if isinstance(item, dict):
++                parts.append(str(item.get("text") or item.get("content") or ""))
++            else:
++                parts.append(str(item))
++        return "\n".join(p for p in parts if p)
++    return str(content)
++
++
++def _tool_list(tools) -> list[dict]:
++    out = []
++    for t in tools or []:
++        if not isinstance(t, dict):
++            continue
++        fn = t.get("function") if isinstance(t.get("function"), dict) else t
++        name = str(fn.get("name") or "").strip()
++        if not name:
++            continue
++        params = fn.get("parameters") or fn.get("input_schema") or {"type": "object", "properties": {}}
++        out.append({"name": name, "description": str(fn.get("description") or ""), "parameters": params})
++    return out
++
++
++# ------------------------------------------------------------------ OpenAI-compatible
++def build_openai(payload: dict, base: str, model: str, key: str, tools: list[dict]) -> tuple[str, dict, dict]:
++    url = base + "/chat/completions"
++    headers = {"Content-Type": "application/json"}
++    if key:
++        headers["Authorization"] = "Bearer " + key
++    msgs = []
++    system = (payload.get("system") or "").strip()
++    if system:
++        msgs.append({"role": "system", "content": system})
++    for m in payload.get("messages") or []:
++        if not isinstance(m, dict):
++            continue
++        role = m.get("role") or "user"
++        if role == "assistant":
++            item = {"role": "assistant", "content": m.get("content") or ""}
++            calls = m.get("tool_calls") or []
++            if calls:
++                item["content"] = m.get("content") or None
++                item["tool_calls"] = [
++                    {"id": c.get("id") or f"call_{i + 1}", "type": "function",
++                     "function": {"name": c.get("name") or "", "arguments": json.dumps(_as_args(c.get("arguments")), ensure_ascii=False)}}
++                    for i, c in enumerate(calls) if isinstance(c, dict)
++                ]
++            msgs.append(item)
++        elif role == "tool":
++            msgs.append({"role": "tool", "tool_call_id": m.get("tool_call_id") or "",
++                         "name": m.get("name") or None, "content": _as_text(m.get("content"))})
++        else:
++            msgs.append({"role": "user", "content": m.get("content") or ""})
++    body = {"model": model, "messages": msgs, "temperature": float(payload.get("temperature", 0.4))}
++    if tools:
++        body["tools"] = [{"type": "function", "function": {"name": t["name"], "description": t["description"], "parameters": t["parameters"]}} for t in tools]
++        body["tool_choice"] = "auto"
++    return url, headers, body
++
++
++def parse_openai(resp: dict) -> tuple[str, list[dict]]:
++    choices = resp.get("choices") or []
++    if not choices:
++        return "", []
++    msg = (choices[0] or {}).get("message") or {}
++    text = _as_text(msg.get("content"))
++    calls = []
++    for i, c in enumerate(msg.get("tool_calls") or []):
++        if not isinstance(c, dict):
++            continue
++        fn = c.get("function") or {}
++        name = str(fn.get("name") or c.get("name") or "").strip()
++        if not name:
++            continue
++        calls.append({"id": c.get("id") or f"call_{i + 1}", "name": name, "arguments": _as_args(fn.get("arguments"))})
++    return text, calls
++
++
++# ------------------------------------------------------------------ Anthropic
++def _blocks(content) -> list[dict]:
++    if isinstance(content, list):
++        return [b for b in content if isinstance(b, dict)]
++    text = _as_text(content)
++    return [{"type": "text", "text": text}] if text else []
++
++
++def build_anthropic(payload: dict, base: str, model: str, key: str, tools: list[dict]) -> tuple[str, dict, dict]:
++    url = base + "/v1/messages"
++    headers = {"Content-Type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01"}
++    msgs: list[dict] = []
++
++    def add(role: str, blocks: list[dict]):
++        if not blocks:
++            return
++        if msgs and msgs[-1]["role"] == role:
++            msgs[-1]["content"].extend(blocks)
++        else:
++            msgs.append({"role": role, "content": list(blocks)})
++
++    for m in payload.get("messages") or []:
++        if not isinstance(m, dict):
++            continue
++        role = m.get("role") or "user"
++        if role == "assistant":
++            blocks = _blocks(m.get("content"))
++            for i, c in enumerate(m.get("tool_calls") or []):
++                if not isinstance(c, dict):
++                    continue
++                blocks.append({"type": "tool_use", "id": c.get("id") or f"call_{i + 1}",
++                               "name": c.get("name") or "", "input": _as_args(c.get("arguments"))})
++            add("assistant", blocks)
++        elif role == "tool":
++            add("user", [{"type": "tool_result", "tool_use_id": m.get("tool_call_id") or "",
++                          "content": _as_text(m.get("content"))}])
++        else:
++            add("user", _blocks(m.get("content")))
++    body = {"model": model, "max_tokens": int(payload.get("max_tokens", 900)), "messages": msgs,
++            "temperature": float(payload.get("temperature", 0.4))}
++    system = (payload.get("system") or "").strip()
++    if system:
++        body["system"] = system
++    if tools:
++        body["tools"] = [{"name": t["name"], "description": t["description"], "input_schema": t["parameters"]} for t in tools]
++    return url, headers, body
++
++
++def parse_anthropic(resp: dict) -> tuple[str, list[dict]]:
++    text_parts, calls = [], []
++    for i, block in enumerate(resp.get("content") or []):
++        if not isinstance(block, dict):
++            continue
++        if block.get("type") == "text":
++            text_parts.append(str(block.get("text") or ""))
++        elif block.get("type") == "tool_use":
++            name = str(block.get("name") or "").strip()
++            if name:
++                calls.append({"id": block.get("id") or f"call_{i + 1}", "name": name, "arguments": _as_args(block.get("input"))})
++    return "".join(text_parts), calls
++
++
++# ------------------------------------------------------------------ Gemini
++def build_gemini(payload: dict, base: str, model: str, key: str, tools: list[dict]) -> tuple[str, dict, dict]:
++    model_path = model if model.startswith("models/") else "models/" + model
++    url = f"{base}/{model_path}:generateContent"
++    headers = {"Content-Type": "application/json"}
++    if key:
++        headers["x-goog-api-key"] = key
++    contents: list[dict] = []
++
++    def add(role: str, parts: list[dict]):
++        if not parts:
++            return
++        if contents and contents[-1]["role"] == role:
++            contents[-1]["parts"].extend(parts)
++        else:
++            contents.append({"role": role, "parts": list(parts)})
++
++    for m in payload.get("messages") or []:
++        if not isinstance(m, dict):
++            continue
++        role = m.get("role") or "user"
++        if role == "assistant":
++            parts = []
++            text = _as_text(m.get("content"))
++            if text:
++                parts.append({"text": text})
++            for c in m.get("tool_calls") or []:
++                if isinstance(c, dict) and c.get("name"):
++                    parts.append({"functionCall": {"name": c["name"], "args": _as_args(c.get("arguments"))}})
++            add("model", parts)
++        elif role == "tool":
++            add("user", [{"functionResponse": {"name": m.get("name") or "", "response": {"result": _as_text(m.get("content"))}}}])
++        else:
++            text = _as_text(m.get("content"))
++            if text:
++                add("user", [{"text": text}])
++    body: dict = {"contents": contents, "generationConfig": {"temperature": float(payload.get("temperature", 0.4))}}
++    system = (payload.get("system") or "").strip()
++    if system:
++        body["systemInstruction"] = {"parts": [{"text": system}]}
++    if tools:
++        body["tools"] = [{"functionDeclarations": [{"name": t["name"], "description": t["description"], "parameters": t["parameters"]} for t in tools]}]
++    return url, headers, body
++
++
++def parse_gemini(resp: dict) -> tuple[str, list[dict]]:
++    text_parts, calls = [], []
++    candidates = resp.get("candidates") or []
++    if not candidates:
++        return "", []
++    content = (candidates[0] or {}).get("content") or {}
++    for i, part in enumerate(content.get("parts") or []):
++        if not isinstance(part, dict):
++            continue
++        if "text" in part and part.get("text") is not None:
++            text_parts.append(str(part.get("text")))
++        fc = part.get("functionCall")
++        if isinstance(fc, dict) and fc.get("name"):
++            calls.append({"id": f"call_{i + 1}", "name": str(fc["name"]), "arguments": _as_args(fc.get("args"))})
++    return "".join(text_parts), calls
++
++
++def chat(payload: dict) -> int:
++    try:
++        provider, spec, base, model = resolve(str(payload.get("provider") or "openai"),
++                                               str(payload.get("baseUrl") or ""), str(payload.get("model") or ""))
++        if not base:
++            raise RuntimeError("Falta la dirección base (URL) del proveedor.")
++        if not model:
++            raise RuntimeError("Falta el nombre del modelo.")
++        key = get_key(provider) if spec.get("key") else get_key(provider)
++        if spec.get("key") and not key:
++            raise RuntimeError(f"No hay clave API guardada para {spec.get('name', provider)}.")
++        tools = _tool_list(payload.get("tools"))
++        kind = spec["kind"]
++        if kind == "anthropic":
++            url, headers, body = build_anthropic(payload, base, model, key, tools)
++        elif kind == "gemini":
++            url, headers, body = build_gemini(payload, base, model, key, tools)
++        else:
++            url, headers, body = build_openai(payload, base, model, key, tools)
++    except Exception as exc:
++        print(json.dumps({"error": str(exc)}, ensure_ascii=False), flush=True)
++        return 1
++    try:
++        resp = _request_json(url, headers, body)
++        if isinstance(resp, dict) and resp.get("error") and not (resp.get("choices") or resp.get("content") or resp.get("candidates")):
++            err = resp.get("error")
++            detail = err.get("message") if isinstance(err, dict) else str(err)
++            raise RuntimeError(detail or "El proveedor devolvió un error.")
++        if kind == "anthropic":
++            text, calls = parse_anthropic(resp)
++        elif kind == "gemini":
++            text, calls = parse_gemini(resp)
++        else:
++            text, calls = parse_openai(resp)
++    except Exception as exc:
++        print(json.dumps({"error": str(exc)}, ensure_ascii=False), flush=True)
++        return 1
++    if text:
++        print(json.dumps({"delta": text}, ensure_ascii=False), flush=True)
++    event = {"done": True, "text": text, "provider": provider, "model": model}
++    if calls:
++        event["tool_calls"] = calls
++    print(json.dumps(event, ensure_ascii=False), flush=True)
++    return 0
++
++
++# ------------------------------------------------------------------ búsqueda web en tiempo real
++def _http_get(url: str, timeout: int = 12) -> bytes:
++    req = urllib.request.Request(url, headers={
++        "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) QuantumLinux-Assistant/1.0",
++        "Accept-Language": "es-ES,es;q=0.9,en;q=0.6",
++    })
++    with _opener(url).open(req, timeout=timeout) as resp:
++        return resp.read(2 * 1024 * 1024 + 1)[:2 * 1024 * 1024]
++
++
++def _clean_html(text: str) -> str:
++    return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", "", text or ""))).strip()
++
++
++def _wiki_search(query: str, limit: int = 4) -> list[dict]:
++    base = _env("QUANTUM_AI_WIKI_BASE", "https://es.wikipedia.org").rstrip("/")
++    out = []
++    try:
++        url = base + "/w/api.php?" + urllib.parse.urlencode({
++            "action": "query", "list": "search", "srsearch": query,
++            "format": "json", "utf8": 1, "srlimit": limit,
++        })
++        data = json.loads(_http_get(url).decode("utf-8", errors="replace"))
++        hits = ((data.get("query") or {}).get("search") or [])[:limit]
++    except Exception:
++        hits = []
++    for hit in hits:
++        title = str(hit.get("title") or "").strip()
++        if not title:
++            continue
++        snippet = _clean_html(str(hit.get("snippet") or ""))
++        try:
++            surl = base + "/api/rest_v1/page/summary/" + urllib.parse.quote(title.replace(" ", "_"), safe="")
++            summary = json.loads(_http_get(surl, timeout=8).decode("utf-8", errors="replace"))
++            extract = _clean_html(str(summary.get("extract") or ""))
++            if extract:
++                snippet = extract[:420]
++        except Exception:
++            pass
++        out.append({
++            "title": title,
++            "snippet": snippet[:420],
++            "url": base + "/wiki/" + urllib.parse.quote(title.replace(" ", "_"), safe=""),
++            "source": "Wikipedia",
++            "date": "",
++        })
++    return out
++
++
++def _news_ts(pub: str) -> float:
++    try:
++        return email.utils.parsedate_to_datetime(pub).timestamp()
++    except Exception:
++        return 0.0
++
++
++def _rss_root(data: bytes):
++    # Nada de DTD/entidades: el RSS legítimo no las necesita y así no hay
++    # expansión de entidades (billion laughs) ni entidades externas.
++    if b"<!DOCTYPE" in data or b"<!ENTITY" in data:
++        raise ValueError("RSS con DTD no permitido")
++    return ET.fromstring(data)
++
++
++def _rss_items(url: str, limit: int = 4) -> list[dict]:
++    try:
++        root = _rss_root(_http_get(url, timeout=10))
++    except Exception:
++        return []
++    items = root.findall(".//item")
++    items.sort(key=lambda it: _news_ts(it.findtext("pubDate") or ""), reverse=True)
++    out = []
++    for item in items[:limit]:
++        title = (item.findtext("title") or "").strip()
++        link = (item.findtext("link") or "").strip()
++        if not title or not link:
++            continue
++        desc = _clean_html(item.findtext("description") or "")
++        out.append({"title": title, "snippet": desc[:420], "url": link,
++                    "source": "Web", "date": (item.findtext("pubDate") or "").strip()})
++    return out
++
++
++def _bing_search(query: str, limit: int = 4) -> list[dict]:
++    base = _env("QUANTUM_AI_BING_BASE", "https://www.bing.com").rstrip("/")
++    url = base + "/search?" + urllib.parse.urlencode({"format": "rss", "q": query, "setlang": "es", "mkt": "es-ES", "cc": "ES"})
++    results = _rss_items(url, limit=limit)
++    for r in results:
++        r["source"] = "Bing"
++        r["date"] = ""
++        # descripción más corta para el modelo
++        r["snippet"] = r["snippet"][:320]
++    return results
++
++
++def _news_search(query: str, limit: int = 4) -> list[dict]:
++    base = _env("QUANTUM_AI_NEWS_BASE", "https://news.google.com").rstrip("/")
++    out = []
++    # Limpiar palabras de relleno («noticias de», «hoy», «últimas») y, si pide
++    # actualidad, restringir a las últimas 24 h (when:1d) para resultados frescos.
++    fresh = bool(re.search(r"hoy|últim|ultim|reciente|ahora|actual", query, re.I))
++    clean = re.sub(r"\b(?:noticias?|de\s+hoy|hoy|últimas?|ultimas?|recientes?|actuales?)\b", " ", query, flags=re.I)
++    clean = re.sub(r"\s+", " ", clean).strip(" ,.;:-")
++    nq = (clean or query) + (" when:1d" if fresh else "")
++    try:
++        url = base + "/rss/search?" + urllib.parse.urlencode({"q": nq, "hl": "es", "gl": "ES", "ceid": "ES:es"})
++        root = _rss_root(_http_get(url, timeout=10))
++    except Exception:
++        return out
++    items = root.findall(".//item")
++    items.sort(key=lambda it: _news_ts(it.findtext("pubDate") or ""), reverse=True)
++    for item in items[:limit]:
++        title = (item.findtext("title") or "").strip()
++        link = (item.findtext("link") or "").strip()
++        if not title or not link:
++            continue
++        pub = (item.findtext("pubDate") or "").strip()
++        source_el = item.find("source")
++        source = (source_el.text if source_el is not None and source_el.text else "Google News").strip()
++        out.append({
++            "title": title,
++            "snippet": (source + (" · " + pub if pub else "")).strip(),
++            "url": link,
++            "source": "Noticias",
++            "date": pub,
++        })
++    return out
++
++
++def web_command(argv: list[str]) -> int:
++    query = " ".join(argv).strip()
++    if not query:
++        print(json.dumps({"error": "Falta la consulta para buscar en internet."}, ensure_ascii=False), flush=True)
++        return 1
++    wiki = _wiki_search(query)
++    bing = _bing_search(query)
++    news = _news_search(query)
++    # Si la consulta suena a noticias/actualidad, primero las noticias; si no,
++    # Wikipedia (resumen enciclopédico) y Bing (resultados web con fragmentos).
++    news_first = bool(re.search(r"noticias?|hoy|última|ultima|actual|reciente|ahora|precio|clima|resultado|partido|elecciones|202[4-9]", query, re.I))
++    if news_first:
++        results = news[:4] if len(news) >= 2 else (news + bing[:2] + wiki[:2])
++    else:
++        results = wiki[:2] + bing[:3] + news[:1] + wiki[2:] + news[1:]
++    if not results:
++        # Último recurso: respuesta instantánea de DuckDuckGo (sin HTML ni desambiguación)
++        try:
++            url = "https://api.duckduckgo.com/?" + urllib.parse.urlencode({"q": query, "format": "json", "no_html": 1, "skip_disambig": 1})
++            data = json.loads(_http_get(url, timeout=10).decode("utf-8", errors="replace"))
++            abstract = _clean_html(str(data.get("AbstractText") or data.get("Answer") or ""))
++            if abstract:
++                results.append({"title": str(data.get("Heading") or query), "snippet": abstract[:420],
++                                "url": str(data.get("AbstractURL") or ""), "source": "DuckDuckGo", "date": ""})
++            for topic in (data.get("RelatedTopics") or [])[:3]:
++                if isinstance(topic, dict) and topic.get("Text") and topic.get("FirstURL"):
++                    results.append({"title": _clean_html(str(topic["Text"]))[:90], "snippet": _clean_html(str(topic["Text"]))[:420],
++                                    "url": str(topic["FirstURL"]), "source": "DuckDuckGo", "date": ""})
++        except Exception:
++            pass
++    if not results:
++        print(json.dumps({"error": "No encontré resultados en internet (revisa la conexión o prueba otra búsqueda)."}, ensure_ascii=False), flush=True)
++        return 1
++    # Quitar duplicados por título
++    seen, unique = set(), []
++    for r in results:
++        key = r["title"].lower()
++        if key in seen:
++            continue
++        seen.add(key)
++        unique.append(r)
++        if len(unique) >= 6:
++            break
++    print(json.dumps({"query": query, "results": unique}, ensure_ascii=False), flush=True)
++    return 0
++
++
++# ------------------------------------------------------------------ CLI
++def _read_stdin() -> str:
++    """Lee una línea (la petición JSON o la clave). No hace falta cerrar stdin."""
++    try:
++        return sys.stdin.readline()
++    except OSError:
++        return ""
++
++
++def main(argv: list[str]) -> int:
++    if not argv or argv[0] in ("-h", "--help", "help"):
++        print(__doc__.strip())
++        return 0
++    if argv[0] in ("--version", "version"):
++        print(VERSION)
++        return 0
++    if argv[0] == "providers":
++        print(json.dumps({k: {"name": v["name"], "kind": v["kind"], "base": v["base"],
++                              "model": v["model"], "key": v["key"], "models": v["models"]} for k, v in PROVIDERS.items()},
++                         ensure_ascii=False))
++        return 0
++    if argv[0] == "web":
++        return web_command(argv[1:])
++    if argv[0] == "key":
++        try:
++            if len(argv) >= 3 and argv[1] == "set":
++                provider = _valid_provider(argv[2])
++                storage = set_key(provider, _read_stdin() if len(argv) < 4 else argv[3])
++                print(json.dumps({"ok": True, "provider": provider, "storage": storage, **key_status(provider)}, ensure_ascii=False))
++                return 0
++            if len(argv) >= 3 and argv[1] in ("delete", "clear"):
++                provider = _valid_provider(argv[2])
++                delete_key(provider)
++                print(json.dumps({"ok": True, **key_status(provider)}, ensure_ascii=False))
++                return 0
++            if len(argv) >= 3 and argv[1] == "status":
++                print(json.dumps(key_status(argv[2]), ensure_ascii=False))
++                return 0
++        except Exception as exc:
++            print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False))
++            return 1
++        print("Uso: quantum-ai key set|delete|status <proveedor>", file=sys.stderr)
++        return 2
++    if argv[0] == "chat":
++        raw = _read_stdin()
++        try:
++            payload = json.loads(raw) if raw.strip() else {}
++        except ValueError:
++            print(json.dumps({"error": "Petición JSON inválida."}, ensure_ascii=False), flush=True)
++            return 2
++        if not isinstance(payload, dict):
++            print(json.dumps({"error": "La petición debe ser un objeto JSON."}, ensure_ascii=False), flush=True)
++            return 2
++        return chat(payload)
++    print(f"Subcomando desconocido: {argv[0]}", file=sys.stderr)
++    return 2
++
++
++if __name__ == "__main__":
++    sys.exit(main(sys.argv[1:]))
