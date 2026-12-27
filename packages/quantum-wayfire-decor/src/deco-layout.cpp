@@ -2,7 +2,10 @@
 #include "deco-theme.hpp"
 #include <wayfire/core.hpp>
 #include <wayfire/nonstd/reverse.hpp>
-#include <wayfire/nonstd/wlroots-full.hpp>
+extern "C" {
+#include <wlr/util/edges.h>
+#include <wlr/xcursor.h>
+}
 #include <wayfire/util.hpp>
 #include <sstream>
 #include <algorithm>

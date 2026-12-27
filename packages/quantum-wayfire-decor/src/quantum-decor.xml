@@ -35,6 +35,13 @@
 			<max>100</max>
 			<min>0</min>
 		</option>
+		<option name="resize_edge" type="int">
+			<_short>Grosor del agarre para redimensionar</_short>
+			<_long>Zona invisible (en píxeles) en bordes y esquinas para arrastrar y cambiar el tamaño de la ventana.</_long>
+			<default>8</default>
+			<max>24</max>
+			<min>1</min>
+		</option>
 		<option name="button_order" type="string">
 			<_short>Order of window buttons</_short>
 			<_long>Sets the order of the window buttons.</_long>

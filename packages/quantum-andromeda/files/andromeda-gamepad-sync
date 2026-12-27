@@ -1,0 +1,297 @@
+#!/usr/bin/python3
+"""Sincroniza los mandos de juego del host con el contenedor Waydroid.
+
+Waydroid monta su propio /dev (tmpfs) dentro del contenedor y solo expone
+/dev/input/wl_* (teclado/ratón/táctil virtuales). Este ayudante:
+  1. Detecta los mandos por sus capacidades evdev (BTN_GAMEPAD/BTN_SOUTH,
+     BTN_JOYSTICK/BTN_TRIGGER, botones de cara, cruceta o joysticks analógicos).
+  2. Añade al config LXC de Waydroid una entrada lxc.mount.entry por cada
+     /dev/input/eventN para que Android los vea como mandos reales.
+  3. Instala mapas de teclas (.kl) de Android en el overlay de Waydroid para
+     DualSense, DualShock, Xbox, Switch, 8BitDo, Logitech, Steam y mandos
+     genéricos; si aparece un mando desconocido le genera su Vendor_XXXX_Product_YYYY.kl.
+
+Se ejecuta como root desde la regla udev, desde ExecStartPre/ExecStartPost de
+waydroid-container.service y desde andromeda-setup. No requiere dependencias externas.
+"""
+from __future__ import annotations
+
+import os
+import re
+import sys
+import time
+from pathlib import Path
+
+LXC_CONFIG = Path("/var/lib/waydroid/lxc/waydroid/config")
+INPUT_DIR = Path("/dev/input")
+SYSFS_INPUT = Path("/sys/class/input")
+WAYDROID_DIR = Path("/var/lib/waydroid")
+KEYLAYOUT_SRC = Path("/usr/lib/quantum-andromeda/keylayout")
+KEYLAYOUT_OVERLAY = WAYDROID_DIR / "overlay/system/usr/keylayout"
+MARK = "# quantum-andromeda: mandos del host"
+MOUNT_RE = re.compile(
+    r"^lxc\.mount\.entry = /dev/input/event\d+ dev/input/event\d+ none bind,create=file,optional 0 0$"
+)
+
+# Bits de capacidad (Linux input-event-codes.h)
+BTN_GAMEPAD = 0x130      # BTN_SOUTH / BTN_A / BTN_GAMEPAD
+BTN_JOYSTICK = 0x120     # BTN_TRIGGER / BTN_JOYSTICK
+FACE_KEYS = (0x130, 0x131, 0x132, 0x133, 0x134, 0x135, 0x136, 0x137, 0x138, 0x139)
+MENU_KEYS = (0x13A, 0x13B, 0x13C, 0x13D, 0x13E)
+DPAD_KEYS = (0x220, 0x221, 0x222, 0x223)
+ABS_X, ABS_Y = 0x00, 0x01
+
+# Fabricante: tipo (para registro y elegir mapa si hiciera falta)
+KNOWN_VENDORS = {
+    0x054C: "sony",
+    0x045E: "xbox",
+    0x057E: "nintendo",
+    0x2DC8: "8bitdo",
+    0x046D: "logitech",
+    0x28DE: "steam",
+    0x044F: "thrustmaster",
+    0x24C6: "powera",
+    0x1BAD: "rockcandy",
+    0x2F24: "hyperkin",
+    0x0079: "dragonrise",
+    0x20D6: "powera",
+    0x0F0D: "hori",
+    0x0E6F: "pdp",
+    0x1532: "razer",
+    0x0B05: "asus",
+    0x17EF: "lenovo",
+    0x2563: "gulikit",
+}
+
+
+def _read_words(event_name: str, kind: str) -> list[int]:
+    """Lee /sys/class/input/eventN/device/capabilities/<kind> (palabras hex)."""
+    try:
+        raw = (SYSFS_INPUT / event_name / "device" / "capabilities" / kind).read_text().split()
+        return [int(w, 16) for w in raw]
+    except (OSError, ValueError):
+        return []
+
+
+def _has_bit(words: list[int], bit: int) -> bool:
+    # El kernel imprime las palabras de mayor a menor: la última es la de bits 0..63.
+    idx, off = divmod(bit, 64)
+    if idx >= len(words):
+        return False
+    return bool((words[-1 - idx] >> off) & 1)
+
+
+def _sysfs_text(event_name: str, rel: str) -> str:
+    try:
+        return (SYSFS_INPUT / event_name / "device" / rel).read_text().strip()
+    except OSError:
+        return ""
+
+
+def _sysfs_int(event_name: str, rel: str) -> int:
+    try:
+        return int(_sysfs_text(event_name, rel), 16 if rel.startswith("id/") else 10)
+    except ValueError:
+        return 0
+
+
+def is_gamepad(event_name: str) -> bool:
+    keys = _read_words(event_name, "capabilities/key")
+    if not keys:
+        # Algunos sistemas exponen los ceros como "0": probar con sysfs device
+        keys = _read_words(event_name, "key")
+    if not keys:
+        return False
+    if _has_bit(keys, BTN_GAMEPAD) or _has_bit(keys, BTN_JOYSTICK):
+        return True
+    # Mandos que solo exponen algunos botones de cara o la cruceta
+    if any(_has_bit(keys, b) for b in FACE_KEYS[1:]) and any(_has_bit(keys, b) for b in MENU_KEYS):
+        return True
+    abs_words = _read_words(event_name, "capabilities/abs")
+    abs_stick = _has_bit(abs_words, ABS_X) and _has_bit(abs_words, ABS_Y)
+    if abs_stick and (_has_bit(keys, DPAD_KEYS[0]) or any(_has_bit(keys, b) for b in MENU_KEYS)):
+        return True
+    return False
+
+
+def pad_record(event_name: str) -> dict:
+    vendor = _sysfs_int(event_name, "id/vendor")
+    product = _sysfs_int(event_name, "id/product")
+    bustype = _sysfs_int(event_name, "id/bustype")
+    name = _sysfs_text(event_name, "name") or event_name
+    uniq = _sysfs_text(event_name, "uniq")
+    phys = _sysfs_text(event_name, "phys")
+    kind = KNOWN_VENDORS.get(vendor, "generic")
+    if vendor == 0x054C and product in (0x0CE6, 0x0DF2):
+        kind = "dualsense"
+    elif vendor == 0x054C and product in (0x05C4, 0x09CC, 0x0BA0, 0x05C5):
+        kind = "dualshock4"
+    elif vendor == 0x054C and product == 0x0268:
+        kind = "dualshock3"
+    elif vendor == 0x057E:
+        kind = "switch"
+    return {
+        "event": event_name,
+        "name": name,
+        "vendor": vendor,
+        "product": product,
+        "bustype": bustype,
+        "kind": kind,
+        "uniq": uniq,
+        "phys": phys,
+    }
+
+
+def gamepads() -> list[dict]:
+    pads = []
+    for ev in INPUT_DIR.glob("event*"):
+        if not ev.name[5:].isdigit():
+            continue
+        if not (SYSFS_INPUT / ev.name / "device").exists():
+            continue
+        if is_gamepad(ev.name):
+            pads.append(pad_record(ev.name))
+    pads.sort(key=lambda p: int(p["event"][5:]))
+    return pads
+
+
+def _write_if_changed(target: Path, data: bytes, mode: int = 0o644) -> bool:
+    tmp = target.with_name("." + target.name + ".quantum.tmp")
+    try:
+        if target.is_file() and target.read_bytes() == data:
+            return False
+        target.parent.mkdir(parents=True, exist_ok=True)
+        tmp.write_bytes(data)
+        os.chmod(tmp, mode)
+        try:
+            os.chown(tmp, 0, 0)
+        except OSError:
+            pass
+        tmp.replace(target)
+        return True
+    except OSError:
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError:
+            pass
+        return False
+
+
+def install_keylayouts(pads: list[dict], quiet: bool = False) -> int:
+    """Copia los .kl al overlay de /system de Waydroid y genera los que falten."""
+    if not WAYDROID_DIR.is_dir():
+        return 0
+    try:
+        KEYLAYOUT_OVERLAY.mkdir(parents=True, exist_ok=True)
+        os.chmod(KEYLAYOUT_OVERLAY, 0o755)
+    except OSError:
+        return 0
+    generic = b""
+    installed = 0
+    # 1) mapas conocidos que trae el paquete
+    if KEYLAYOUT_SRC.is_dir():
+        for src in sorted(KEYLAYOUT_SRC.glob("*.kl")):
+            try:
+                data = src.read_bytes()
+            except OSError:
+                continue
+            if src.name == "generic.kl":
+                generic = data
+                continue
+            if _write_if_changed(KEYLAYOUT_OVERLAY / src.name, data):
+                installed += 1
+    if not generic:
+        try:
+            generic = (KEYLAYOUT_SRC / "generic.kl").read_bytes()
+        except OSError:
+            generic = b""
+    # 2) cualquier mando detectado sin archivo propio recibe el mapa genérico
+    if generic:
+        for pad in pads:
+            vendor, product = pad.get("vendor", 0), pad.get("product", 0)
+            if vendor <= 0:
+                continue
+            names = [f"Vendor_{vendor:04x}.kl"]
+            if product > 0:
+                names.insert(0, f"Vendor_{vendor:04x}_Product_{product:04x}.kl")
+            for name in names:
+                target = KEYLAYOUT_OVERLAY / name
+                if not target.exists():
+                    if _write_if_changed(target, generic):
+                        installed += 1
+    if not quiet:
+        print(f"andromeda-gamepad-sync: keylayouts instalados/actualizados: {installed}", file=sys.stderr)
+    return installed
+
+
+def update_lxc_config(pads: list[dict], quiet: bool = False) -> bool:
+    if not LXC_CONFIG.is_file():
+        return False
+    try:
+        original = LXC_CONFIG.read_text(encoding="utf-8")
+    except OSError:
+        return False
+    keep = [
+        line for line in original.splitlines()
+        if line.strip() != MARK and not MOUNT_RE.match(line.strip())
+    ]
+    if pads:
+        keep.append(MARK)
+        seen = set()
+        for pad in pads:
+            name = pad["event"]
+            if name in seen:
+                continue
+            seen.add(name)
+            keep.append(
+                f"lxc.mount.entry = /dev/input/{name} dev/input/{name} none bind,create=file,optional 0 0"
+            )
+    new = "\n".join(keep) + "\n"
+    if new != original:
+        tmp = LXC_CONFIG.with_name(LXC_CONFIG.name + ".quantum.tmp")
+        try:
+            tmp.write_text(new, encoding="utf-8")
+            os.chmod(tmp, 0o644)
+            tmp.replace(LXC_CONFIG)
+        except OSError:
+            try:
+                tmp.unlink(missing_ok=True)
+            except OSError:
+                pass
+            return False
+    if not quiet:
+        if pads:
+            desc = ", ".join(
+                f"{p['event']} ({p['name']} [{p['vendor']:04x}:{p['product']:04x}] {p['kind']})" for p in pads
+            )
+            print("andromeda-gamepad-sync: " + desc, file=sys.stderr)
+        else:
+            print("andromeda-gamepad-sync: sin mandos", file=sys.stderr)
+    return True
+
+
+def main(argv: list[str]) -> int:
+    wait = "--wait" in argv
+    quiet = "--quiet" in argv
+    if "--list" in argv:
+        for pad in gamepads():
+            print(f"{pad['event']}: {pad['name']} ({pad['vendor']:04x}:{pad['product']:04x}) {pad['kind']}")
+        return 0
+    if wait:
+        for _ in range(50):
+            if LXC_CONFIG.is_file():
+                break
+            time.sleep(0.1)
+    pads = gamepads()
+    # Los mapas de teclas se instalan siempre que Waydroid esté inicializado,
+    # aunque todavía no haya mandos (así los mandos conectados más tarde ya
+    # encuentran su Vendor_XXXX_Product_YYYY.kl al reiniciar la sesión).
+    install_keylayouts(pads, quiet=quiet)
+    if not LXC_CONFIG.is_file():
+        return 0
+    update_lxc_config(pads, quiet=quiet)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
