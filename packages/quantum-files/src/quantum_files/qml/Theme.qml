@@ -23,8 +23,15 @@ QtObject {
     readonly property color warn: "#FFB547"
     readonly property string font: serp ? "JetBrains Mono" : "Inter"
     readonly property string icons: "Material Symbols Rounded"
-    readonly property int r: serp ? 10 : 14
-    readonly property int pillR: serp ? 9 : 18
+    readonly property int radiusSmall: 10
+    readonly property int radius: 16
+    readonly property int radiusLarge: 24
+    readonly property int r: serp ? 10 : radius
+    readonly property int pillR: serp ? 9 : 22
+    readonly property int textSmall: 12
+    readonly property int textNormal: 14
+    readonly property int textTitle: 22
+    readonly property int minTarget: 36
     readonly property string folderColor: serp ? "pink" : "violet"
     readonly property int anim: 220
 

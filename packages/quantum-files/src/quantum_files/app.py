@@ -15,6 +15,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.parse
@@ -646,18 +647,28 @@ class Files(QObject):
     @pyqtSlot("QVariant")
     def restore(self, paths):
         paths = paths.toVariant() if hasattr(paths, "toVariant") else paths
+        restored = 0
         for p in paths or []:
             name = os.path.basename(p)
             info = TRASH / "info" / (name + ".trashinfo")
             try:
                 m = re.search(r"^Path=(.*)$", info.read_text(), re.M)
                 dest = urllib.parse.unquote(m.group(1))
-                os.makedirs(os.path.dirname(dest), exist_ok=True)
-                shutil.move(p, self._free_name(os.path.dirname(dest), os.path.basename(dest)))
+                if not dest:
+                    raise ValueError
+                if not os.path.isabs(dest):
+                    dest = os.path.join(str(HOME), dest)
+                parent, target = os.path.dirname(dest), os.path.basename(dest)
+                if not parent or not target:
+                    raise ValueError
+                os.makedirs(parent, exist_ok=True)
+                shutil.move(p, self._free_name(parent, target))
                 info.unlink(missing_ok=True)
-            except (OSError, AttributeError):
+                restored += 1
+            except (OSError, AttributeError, ValueError):
                 self.toast.emit("No se pudo restaurar " + name)
-        self.toast.emit("Restaurado")
+        if restored:
+            self.toast.emit("Restaurado" if restored == 1 else f"{restored} elementos restaurados")
 
     @pyqtSlot()
     def emptyTrash(self):
@@ -732,18 +743,31 @@ class Files(QObject):
         title = ("Moviendo " if move else "Copiando ") + (f"«{os.path.basename(paths[0])}»" if len(paths) == 1 else f"{len(paths)} elementos") + f" a {where}"
 
         def copy_file(src, dst, job):
-            with open(src, "rb") as fi, open(dst, "wb") as fo:
-                while True:
-                    if job["cancel"]:
-                        raise InterruptedError
-                    while job["paused"] and not job["cancel"]:
-                        time.sleep(0.2)
-                    buf = fi.read(4 * 1024 * 1024)
-                    if not buf:
-                        break
-                    fo.write(buf)
-                    job["done"] += len(buf)
-            shutil.copystat(src, dst, follow_symlinks=False)
+            parent = os.path.dirname(dst) or "."
+            fd, tmp = tempfile.mkstemp(prefix=".quantum-", suffix=".part", dir=parent)
+            os.close(fd)
+            try:
+                with open(src, "rb") as fi, open(tmp, "wb") as fo:
+                    while True:
+                        if job["cancel"]:
+                            raise InterruptedError
+                        while job["paused"] and not job["cancel"]:
+                            time.sleep(0.2)
+                        if job["cancel"]:
+                            raise InterruptedError
+                        buf = fi.read(4 * 1024 * 1024)
+                        if not buf:
+                            break
+                        fo.write(buf)
+                        job["done"] += len(buf)
+                shutil.copystat(src, tmp, follow_symlinks=False)
+                os.replace(tmp, dst)
+            except BaseException:
+                try:
+                    os.unlink(tmp)
+                except OSError:
+                    pass
+                raise
 
         def copy_any(src, dst, job):
             job["label"] = os.path.basename(src)
@@ -757,6 +781,15 @@ class Files(QObject):
             else:
                 copy_file(src, dst, job)
 
+        def remove_partial(path):
+            try:
+                if os.path.isdir(path) and not os.path.islink(path):
+                    shutil.rmtree(path, ignore_errors=True)
+                elif os.path.lexists(path):
+                    os.unlink(path)
+            except OSError:
+                pass
+
         def work(job):
             for p in paths:
                 target = self._free_name(dest, os.path.basename(p)) if os.path.dirname(os.path.abspath(p)) != os.path.abspath(dest) or not move else None
@@ -768,13 +801,21 @@ class Files(QObject):
                         continue
                     except OSError:
                         pass
-                    copy_any(p, target, job)
+                    try:
+                        copy_any(p, target, job)
+                    except BaseException:
+                        remove_partial(target)
+                        raise
                     if os.path.isdir(p) and not os.path.islink(p):
                         shutil.rmtree(p)
                     else:
                         os.remove(p)
                 else:
-                    copy_any(p, target, job)
+                    try:
+                        copy_any(p, target, job)
+                    except BaseException:
+                        remove_partial(target)
+                        raise
             job["done"] = job["total"]
         self._start_job(title, max(1, total), work, cancellable=True)
 
@@ -785,10 +826,17 @@ class Files(QObject):
         out = self._free_name(folder, name)
 
         def work(job):
-            r = subprocess.run(["bsdtar", "-a", "-cf", out, "-C", folder] + [os.path.relpath(p, folder) for p in paths],
-                               capture_output=True, text=True)
-            if r.returncode != 0:
-                raise RuntimeError(r.stderr.strip().splitlines()[-1] if r.stderr.strip() else "error al comprimir")
+            try:
+                r = subprocess.run(["bsdtar", "-a", "-cf", out, "-C", folder, "--"] + [os.path.relpath(p, folder) for p in paths],
+                                   capture_output=True, text=True)
+                if r.returncode != 0:
+                    raise RuntimeError(r.stderr.strip().splitlines()[-1] if r.stderr.strip() else "error al comprimir")
+            except BaseException:
+                try:
+                    os.unlink(out)
+                except OSError:
+                    pass
+                raise
             job["done"] = 1
         self._start_job(f"Comprimiendo en «{os.path.basename(out)}»", 1, work, unit="items")
 
@@ -803,10 +851,17 @@ class Files(QObject):
         out = self._free_name(folder, base)
 
         def work(job):
-            os.makedirs(out)
-            r = subprocess.run(["bsdtar", "-xf", path, "-C", out], capture_output=True, text=True)
-            if r.returncode != 0:
-                raise RuntimeError("No se pudo descomprimir (¿archivo dañado o con contraseña?)")
+            created = False
+            try:
+                os.makedirs(out)
+                created = True
+                r = subprocess.run(["bsdtar", "-xf", path, "-C", out], capture_output=True, text=True)
+                if r.returncode != 0:
+                    raise RuntimeError("No se pudo descomprimir (¿archivo dañado o con contraseña?)")
+            except BaseException:
+                if created:
+                    shutil.rmtree(out, ignore_errors=True)
+                raise
             job["done"] = 1
         self._start_job(f"Descomprimiendo «{os.path.basename(path)}»", 1, work, unit="items")
 
