@@ -14,6 +14,14 @@ Rectangle {
     implicitWidth: row.implicitWidth + 20
     implicitHeight: 34
     radius: height / 2
+    activeFocusOnTab: true
+    border.width: activeFocus ? 2 : 0
+    border.color: Theme.primary
+    Accessible.role: Accessible.Button
+    Accessible.name: I18n.t("Red, Bluetooth, volumen y batería. Abrir el centro de control")
+    Accessible.onPressAction: Shell.toggleControlCenter()
+    Keys.onReturnPressed: Shell.toggleControlCenter()
+    Keys.onSpacePressed: Shell.toggleControlCenter()
     color: area.containsMouse || Shell.controlCenterOpen ? Theme.alpha(Theme.fg, 0.10) : "transparent"
     Behavior on color { ColorAnimation { duration: Theme.animFast } }
 

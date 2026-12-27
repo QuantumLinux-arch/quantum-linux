@@ -21,6 +21,13 @@ Singleton {
     property bool personalizeOpen: false
     property bool aiOpen: false
     property bool gameMode: false
+    // Paneles grandes cargados bajo demanda (ver shell.qml): true mientras están
+    // abiertos y unos ms después para terminar su animación de cierre.
+    property bool launcherLoaded: false
+    property bool controlCenterLoaded: false
+    property bool dashboardLoaded: false
+    property bool wallpapersLoaded: false
+    property bool sessionLoaded: false
     // El centro de control mostrando la lista de redes Wi-Fi
     property bool wifiPage: false
     signal lockRequested
@@ -124,6 +131,35 @@ Singleton {
     function setGameMode(on: bool): void {
         gameMode = on;
         Quickshell.execDetached(["quantum-theme", "gamemode", on ? "on" : "off"]);
+    }
+
+    Timer { id: launcherOff; interval: 300; onTriggered: if (!root.launcherOpen) root.launcherLoaded = false }
+    Timer { id: ccOff; interval: 300; onTriggered: if (!root.controlCenterOpen) root.controlCenterLoaded = false }
+    Timer { id: dashboardOff; interval: 320; onTriggered: if (!root.dashboardOpen) root.dashboardLoaded = false }
+    Timer { id: wallpapersOff; interval: 300; onTriggered: if (!root.wallpapersOpen) root.wallpapersLoaded = false }
+    Timer { id: sessionOff; interval: 300; onTriggered: if (!root.sessionOpen) root.sessionLoaded = false }
+    Connections {
+        target: root
+        function onLauncherOpenChanged() {
+            if (root.launcherOpen) { root.launcherLoaded = true; launcherOff.stop(); }
+            else if (root.launcherLoaded) launcherOff.restart();
+        }
+        function onControlCenterOpenChanged() {
+            if (root.controlCenterOpen) { root.controlCenterLoaded = true; ccOff.stop(); }
+            else if (root.controlCenterLoaded) ccOff.restart();
+        }
+        function onDashboardOpenChanged() {
+            if (root.dashboardOpen) { root.dashboardLoaded = true; dashboardOff.stop(); }
+            else if (root.dashboardLoaded) dashboardOff.restart();
+        }
+        function onWallpapersOpenChanged() {
+            if (root.wallpapersOpen) { root.wallpapersLoaded = true; wallpapersOff.stop(); }
+            else if (root.wallpapersLoaded) wallpapersOff.restart();
+        }
+        function onSessionOpenChanged() {
+            if (root.sessionOpen) { root.sessionLoaded = true; sessionOff.stop(); }
+            else if (root.sessionLoaded) sessionOff.restart();
+        }
     }
 
     IpcHandler {

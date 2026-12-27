@@ -4,7 +4,7 @@
 
 pkgname=quantum-shell
 pkgver=1.0.0
-pkgrel=54
+pkgrel=55
 pkgdesc="El shell de escritorio de Quantum Linux (Quickshell)"
 arch=('any')
 url="https://github.com/quantum-linux"
@@ -23,6 +23,8 @@ sha256sums=('32e4011709e055596eb8d2dd0f7cb547b47c1d40ac9ecb8fad54f7f7eac202e7'
 package() {
   install -d "$pkgdir/etc/xdg/quickshell"
   cp -r "$startdir/files/quantum" "$pkgdir/etc/xdg/quickshell/quantum"
+  cp -r "$startdir/files/aurora" "$pkgdir/etc/xdg/quickshell/aurora"
+  install -Dm755 "$startdir/files/quantum-ai" "$pkgdir/usr/bin/quantum-ai"
   find "$pkgdir/etc/xdg/quickshell/quantum" -type f -exec chmod 644 {} +
   # Personalizar aparece en el menú de apps (y su ventana toma este nombre e ícono)
   install -Dm644 "$startdir/files/quantum/assets/quantum-personalize.desktop" \

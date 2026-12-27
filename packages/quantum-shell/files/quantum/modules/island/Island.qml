@@ -97,7 +97,7 @@ Variants {
             : "idle"
         // tamaño de cada forma
         readonly property size target: ({
-            idle: Qt.size(118, 34), music: Qt.size(250, 38), musicBig: Qt.size(430, 112),
+            idle: Qt.size(50, 34), music: Qt.size(250, 38), musicBig: Qt.size(430, 112),
             volume: Qt.size(320, 46), brightness: Qt.size(320, 46), game: Qt.size(300, 46), job: Qt.size(340, 46),
             notif: Qt.size(440, (notif?.actions ?? []).filter(a => a.identifier !== "default").length ? 118 : 78)
         })[mode] ?? Qt.size(118, 34)
@@ -209,6 +209,10 @@ Variants {
             MouseArea {
                 anchors.fill: parent
                 z: -1
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                Accessible.role: Accessible.Button
+                Accessible.name: I18n.t("Abrir el panel de control")
                 onClicked: if (win.mode === "idle") Shell.toggleDashboard()
             }
             // HoverHandler y no el MouseArea de abajo: este sigue viendo el mouse cuando pasa sobre los botones
@@ -254,14 +258,12 @@ Variants {
                 when: "idle"
                 Row {
                     anchors.centerIn: parent
-                    spacing: 8
                     Image {
                         anchors.verticalCenter: parent.verticalCenter
                         width: 18; height: 18
                         source: Quickshell.shellDir + "/assets/quantum-mark.svg"
                         sourceSize: Qt.size(36, 36)
                     }
-                    Txt { anchors.verticalCenter: parent.verticalCenter; text: Qt.formatTime(clock.date, "HH:mm"); color: "white"; font.weight: Font.Bold; font.pixelSize: 13 }
                 }
             }
 
@@ -519,7 +521,6 @@ Variants {
                 }
             }
         }
-        SystemClock { id: clock; precision: SystemClock.Minutes }
     }
 }
 }

@@ -36,7 +36,7 @@ Singleton {
         installing = id;
         Quickshell.execDetached(["notify-send", "-a", "Quantum", "-i", "folder-download", "Descargando los íconos " + pk.name,
                                  "Te pedirá tu contraseña. El escritorio se recarga un segundo al terminar."]);
-        install.command = ["pkexec", "pacman", "-S", "--needed", "--noconfirm", pk.pkg];
+        install.command = ["pkexec", "pacman", "-Syu", "--needed", "--noconfirm", pk.pkg];
         install.running = true;
     }
 

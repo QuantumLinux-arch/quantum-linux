@@ -52,7 +52,7 @@ Singleton {
     readonly property string font: serp ? "JetBrains Mono" : "Inter"
     readonly property string iconFont: "Material Symbols Rounded"
     readonly property real textScale: Settings.appearance?.textScale ?? 1.0
-    readonly property int textSmall: Math.round(12 * textScale)
+    readonly property int textSmall: Math.round(13 * textScale)
     readonly property int textNormal: Math.round(14 * textScale)
     readonly property int textLarge: Math.round(17 * textScale)
     readonly property int textTitle: Math.round(22 * textScale)
