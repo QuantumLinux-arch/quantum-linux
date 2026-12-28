@@ -1795,6 +1795,7 @@ Scope {
             Text {
                 width: parent.width
                 text: nb.urgency === 2 ? I18n.tr("TIME SENSITIVE") : nb.app
+                textFormat: Text.PlainText
                 horizontalAlignment: /[\u0590-\u08ff]/.test(text) ? Text.AlignRight : Text.AlignLeft
                 visible: text !== ""
                 color: nb.urgency === 2 ? nb.t.fg2 : nb.t.fg
@@ -1806,6 +1807,7 @@ Scope {
             Text {
                 width: parent.width
                 text: nb.summary
+                textFormat: Text.PlainText
                 horizontalAlignment: /[\u0590-\u08ff]/.test(text) ? Text.AlignRight : Text.AlignLeft
                 visible: text !== ""
                 color: nb.t.fg
@@ -1815,6 +1817,7 @@ Scope {
             Text {
                 width: parent.width
                 text: nb.body
+                textFormat: Text.PlainText
                 horizontalAlignment: /[\u0590-\u08ff]/.test(text) ? Text.AlignRight : Text.AlignLeft
                 visible: text !== ""
                 color: nb.t.fg
@@ -3223,7 +3226,7 @@ Scope {
         const themed = source.startsWith("image://icon/");
         const icon = themed ? source.slice(13).trim() : source;
         if (icon.startsWith("/")) return root.fileUrl(icon);
-        if (!themed && /^(?:file:\/\/\/|qrc:\/|https?:\/\/|image:\/\/[^/]+\/)[^\s?#]/.test(icon)) return icon;
+        if (!themed && /^(?:file:\/\/\/|qrc:\/|image:\/\/[^/]+\/)[^\s?#]/.test(icon)) return icon;
         const key = themed ? icon.split("?")[0].trim() : icon;
         if (key && !/[/\\:\x00-\x1f]/.test(key)) {
             if (themed) return source;
@@ -4232,7 +4235,8 @@ Scope {
         if (n.urgency === NotificationUrgency.Critical) urg = 2;
         else if (n.urgency === NotificationUrgency.Low) urg = 0;
         var rec = {
-            nid: id, app: n.appName || "", summary: n.summary || "", body: n.body || "",
+            nid: id, app: String(n.appName || "").slice(0, 200), summary: String(n.summary || "").slice(0, 1000),
+            body: String(n.body || "").slice(0, 4000),
             icon: ic || "", urgency: urg, time: Date.now(),
             timeout: n.expireTimeout > 0 ? Math.round(n.expireTimeout * 1000) : 0
         };
@@ -4253,8 +4257,10 @@ Scope {
         // apps that update a notification in place (progress, now playing…): push the new text into the popup and
         // the history, the popup then blur-morphs to it
         function upd(role, val) {
-            var i = notifIndex(notifToasts, id); if (i >= 0) notifToasts.setProperty(i, role, val || "");
-            var j = notifIndex(notifHist, id); if (j >= 0) notifHist.setProperty(j, role, val || "");
+            var lim = role === "body" ? 4000 : (role === "summary" ? 1000 : 200);
+            var v = String(val || "").slice(0, lim);
+            var i = notifIndex(notifToasts, id); if (i >= 0) notifToasts.setProperty(i, role, v);
+            var j = notifIndex(notifHist, id); if (j >= 0) notifHist.setProperty(j, role, v);
         }
         try { n.summaryChanged.connect(function () { upd("summary", n.summary); }); } catch (e) {}
         try { n.bodyChanged.connect(function () { upd("body", n.body); }); } catch (e) {}
@@ -7047,7 +7053,7 @@ Scope {
                                     width: parent.width; height: 30
                                     Rectangle { anchors.fill:parent; radius:8; color:connMa.containsMouse?pp.hover:"transparent" }
                                     Glyph { x:8; anchors.verticalCenter:parent.verticalCenter; width:14; height:14; kind:modelData.type==="vpn"?"lock":"wifi"; color:pp.fg }
-                                    Text { x:30; anchors.verticalCenter:parent.verticalCenter; width:parent.width-42; elide:Text.ElideRight; text:modelData.name+(modelData.active?I18n.tr(" · Connected"):""); color:pp.fg; font.family: root.fontForWeight(Font.Normal, pp.fam); font.weight: (pp === ccPal ? Font.DemiBold : Font.Normal); font.pixelSize:12 }
+                                    Text { x:30; anchors.verticalCenter:parent.verticalCenter; width:parent.width-42; elide:Text.ElideRight; textFormat: Text.PlainText; text:modelData.name+(modelData.active?I18n.tr(" · Connected"):""); color:pp.fg; font.family: root.fontForWeight(Font.Normal, pp.fam); font.weight: (pp === ccPal ? Font.DemiBold : Font.Normal); font.pixelSize:12 }
                                     MouseArea { id:connMa; anchors.fill:parent; hoverEnabled:true; onClicked:root.toggleConnection(modelData) }
                                 }
                             }
@@ -7120,6 +7126,7 @@ Scope {
                                                 anchors.verticalCenter: parent.verticalCenter
                                                 width: parent.width - 30 - 96
                                                 elide: Text.ElideRight
+                                                textFormat: Text.PlainText
                                                 text: nr.modelData.ssid
                                                 color: wma.containsMouse ? "white" : pp.fg
                                                 font.family: root.fontForWeight((nr.modelData.inUse ? Font.DemiBold : Font.Normal), pp.fam); font.pixelSize: 13
@@ -7469,6 +7476,7 @@ Scope {
                                             anchors.verticalCenter: parent.verticalCenter
                                             width: parent.width - 30 - 100
                                             elide: Text.ElideRight
+                                            textFormat: Text.PlainText
                                             text: devRow.modelData.name || devRow.modelData.mac
                                             color: bma.containsMouse ? "white" : pp.fg
                                             font.family: root.fontForWeight((devRow.modelData.connected ? Font.DemiBold : Font.Normal), pp.fam); font.pixelSize: 13
@@ -8189,6 +8197,7 @@ Scope {
                                 spacing: 1
                                 Text {
                                     width: parent.width; elide: Text.ElideRight
+                                    textFormat: Text.PlainText
                                     text: np.pl && np.pl.trackTitle ? np.pl.trackTitle : I18n.tr("Now Playing")
                                     color: np.pl ? ccPal.fg : ccPal.fg2
                                     font.family: Fonts.forWeight(Font.DemiBold, root.boldFontFamily); font.pixelSize: 13; font.weight: Font.DemiBold
@@ -8196,6 +8205,7 @@ Scope {
                                 Text {
                                     visible: np.pl !== null && np.pl !== undefined
                                     width: parent.width; elide: Text.ElideRight
+                                    textFormat: Text.PlainText
                                     text: np.pl && np.pl.trackArtist ? np.pl.trackArtist : ""
                                     color: ccPal.fg2; font.family: Fonts.forWeight(Font.DemiBold, root.boldFontFamily); font.weight: Font.DemiBold; font.pixelSize: 12
                                 }

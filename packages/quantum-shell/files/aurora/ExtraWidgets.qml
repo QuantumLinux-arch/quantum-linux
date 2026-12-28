@@ -708,7 +708,7 @@ Item {
                 spacing: 2
                 readonly property var q: root.stocks[syms[0]]
                 Text { text: syms[0]; color: ctx ? ctx.fg : "white"; font.family: Fonts.forWeight(Font.Bold, root.fam); font.pixelSize: 16; font.weight: Font.Bold }
-                Text { width: parent.width; elide: Text.ElideRight; text: parent.q ? parent.q.name : I18n.tr("Loading…"); color: ctx ? ctx.fg2 : "white"; font.family: root.fam; font.pixelSize: 11 }
+                Text { width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; text: parent.q ? parent.q.name : I18n.tr("Loading…"); color: ctx ? ctx.fg2 : "white"; font.family: root.fam; font.pixelSize: 11 }
                 Spark { width: parent.width; height: 52; values: parent.q ? parent.q.c : []; base: parent.q ? parent.q.pc : 0; color: parent.parent.col(parent.q) }
                 Text { text: parent.q ? parent.q.p.toFixed(2) : "--"; color: ctx ? ctx.fg : "white"; font.family: Fonts.forWeight(Font.DemiBold, root.fam); font.pixelSize: 18; font.weight: Font.DemiBold }
                 Text { text: parent.q ? (parent.parent.chg(parent.q) >= 0 ? "+" : "") + parent.parent.chg(parent.q).toFixed(2) + "%" : ""; color: parent.parent.col(parent.q); font.family: Fonts.forWeight(Font.DemiBold, root.fam); font.pixelSize: 12; font.weight: Font.DemiBold }
@@ -727,7 +727,7 @@ Item {
                         Column {
                             width: 110; anchors.verticalCenter: parent.verticalCenter
                             Text { text: syms[index]; color: ctx ? ctx.fg : "white"; font.family: Fonts.forWeight(Font.Bold, root.fam); font.pixelSize: 13; font.weight: Font.Bold }
-                            Text { width: 110; elide: Text.ElideRight; text: q ? q.name : ""; color: ctx ? ctx.fg2 : "white"; font.family: root.fam; font.pixelSize: 10 }
+                            Text { width: 110; elide: Text.ElideRight; textFormat: Text.PlainText; text: q ? q.name : ""; color: ctx ? ctx.fg2 : "white"; font.family: root.fam; font.pixelSize: 10 }
                         }
                         Spark { x: 118; width: parent.width - 118 - 96; height: 24; anchors.verticalCenter: parent.verticalCenter; values: q ? q.c : []; base: q ? q.pc : 0; color: col(q) }
                         Column {

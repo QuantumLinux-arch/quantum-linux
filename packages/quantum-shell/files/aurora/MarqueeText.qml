@@ -24,6 +24,7 @@ Item {
     Text {
         id: probe
         visible: false
+        textFormat: Text.PlainText
         text: m.text
         font.family: m.fam
         font.pixelSize: m.pixelSize
@@ -40,6 +41,7 @@ Item {
             spacing: m.gap
             Text {
                 text: m.text
+                textFormat: Text.PlainText
                 color: m.color
                 height: strip.height
                 verticalAlignment: Text.AlignVCenter
@@ -50,6 +52,7 @@ Item {
             Text {
                 visible: m.overflow
                 text: m.text
+                textFormat: Text.PlainText
                 color: m.color
                 height: strip.height
                 verticalAlignment: Text.AlignVCenter

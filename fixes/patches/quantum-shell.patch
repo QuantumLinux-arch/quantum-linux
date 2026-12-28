@@ -1,6 +1,6 @@
 diff -ruN a/etc/xdg/quickshell/aurora/ExtraWidgets.qml b/etc/xdg/quickshell/aurora/ExtraWidgets.qml
 --- a/etc/xdg/quickshell/aurora/ExtraWidgets.qml	2026-12-24 16:55:44.000000000 -0800
-+++ b/etc/xdg/quickshell/aurora/ExtraWidgets.qml	2026-12-28 00:41:27.479557900 -0800
++++ b/etc/xdg/quickshell/aurora/ExtraWidgets.qml	2026-12-28 01:04:18.423224400 -0800
 @@ -22,6 +22,10 @@
      readonly property string cfgDir: host ? host.configDir : Quickshell.env("HOME") + "/.config/macwidgets"
      readonly property bool asleep: false
@@ -32,6 +32,124 @@ diff -ruN a/etc/xdg/quickshell/aurora/ExtraWidgets.qml b/etc/xdg/quickshell/auro
              function chg(q) { return q && q.pc ? (q.p - q.pc) / q.pc * 100 : 0; }
              function col(q) { return ctx && ctx.mono ? ctx.fg : (chg(q) >= 0 ? "#30D158" : "#FF453A"); }
              // small: first symbol, big
+@@ -704,7 +708,7 @@
+                 spacing: 2
+                 readonly property var q: root.stocks[syms[0]]
+                 Text { text: syms[0]; color: ctx ? ctx.fg : "white"; font.family: Fonts.forWeight(Font.Bold, root.fam); font.pixelSize: 16; font.weight: Font.Bold }
+-                Text { width: parent.width; elide: Text.ElideRight; text: parent.q ? parent.q.name : I18n.tr("Loading…"); color: ctx ? ctx.fg2 : "white"; font.family: root.fam; font.pixelSize: 11 }
++                Text { width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; text: parent.q ? parent.q.name : I18n.tr("Loading…"); color: ctx ? ctx.fg2 : "white"; font.family: root.fam; font.pixelSize: 11 }
+                 Spark { width: parent.width; height: 52; values: parent.q ? parent.q.c : []; base: parent.q ? parent.q.pc : 0; color: parent.parent.col(parent.q) }
+                 Text { text: parent.q ? parent.q.p.toFixed(2) : "--"; color: ctx ? ctx.fg : "white"; font.family: Fonts.forWeight(Font.DemiBold, root.fam); font.pixelSize: 18; font.weight: Font.DemiBold }
+                 Text { text: parent.q ? (parent.parent.chg(parent.q) >= 0 ? "+" : "") + parent.parent.chg(parent.q).toFixed(2) + "%" : ""; color: parent.parent.col(parent.q); font.family: Fonts.forWeight(Font.DemiBold, root.fam); font.pixelSize: 12; font.weight: Font.DemiBold }
+@@ -723,7 +727,7 @@
+                         Column {
+                             width: 110; anchors.verticalCenter: parent.verticalCenter
+                             Text { text: syms[index]; color: ctx ? ctx.fg : "white"; font.family: Fonts.forWeight(Font.Bold, root.fam); font.pixelSize: 13; font.weight: Font.Bold }
+-                            Text { width: 110; elide: Text.ElideRight; text: q ? q.name : ""; color: ctx ? ctx.fg2 : "white"; font.family: root.fam; font.pixelSize: 10 }
++                            Text { width: 110; elide: Text.ElideRight; textFormat: Text.PlainText; text: q ? q.name : ""; color: ctx ? ctx.fg2 : "white"; font.family: root.fam; font.pixelSize: 10 }
+                         }
+                         Spark { x: 118; width: parent.width - 118 - 96; height: 24; anchors.verticalCenter: parent.verticalCenter; values: q ? q.c : []; base: q ? q.pc : 0; color: col(q) }
+                         Column {
+diff -ruN a/etc/xdg/quickshell/aurora/MacBar.qml b/etc/xdg/quickshell/aurora/MacBar.qml
+--- a/etc/xdg/quickshell/aurora/MacBar.qml	2026-12-24 16:55:44.000000000 -0800
++++ b/etc/xdg/quickshell/aurora/MacBar.qml	2026-12-28 01:04:18.330328900 -0800
+@@ -1795,6 +1795,7 @@
+             Text {
+                 width: parent.width
+                 text: nb.urgency === 2 ? I18n.tr("TIME SENSITIVE") : nb.app
++                textFormat: Text.PlainText
+                 horizontalAlignment: /[\u0590-\u08ff]/.test(text) ? Text.AlignRight : Text.AlignLeft
+                 visible: text !== ""
+                 color: nb.urgency === 2 ? nb.t.fg2 : nb.t.fg
+@@ -1806,6 +1807,7 @@
+             Text {
+                 width: parent.width
+                 text: nb.summary
++                textFormat: Text.PlainText
+                 horizontalAlignment: /[\u0590-\u08ff]/.test(text) ? Text.AlignRight : Text.AlignLeft
+                 visible: text !== ""
+                 color: nb.t.fg
+@@ -1815,6 +1817,7 @@
+             Text {
+                 width: parent.width
+                 text: nb.body
++                textFormat: Text.PlainText
+                 horizontalAlignment: /[\u0590-\u08ff]/.test(text) ? Text.AlignRight : Text.AlignLeft
+                 visible: text !== ""
+                 color: nb.t.fg
+@@ -3223,7 +3226,7 @@
+         const themed = source.startsWith("image://icon/");
+         const icon = themed ? source.slice(13).trim() : source;
+         if (icon.startsWith("/")) return root.fileUrl(icon);
+-        if (!themed && /^(?:file:\/\/\/|qrc:\/|https?:\/\/|image:\/\/[^/]+\/)[^\s?#]/.test(icon)) return icon;
++        if (!themed && /^(?:file:\/\/\/|qrc:\/|image:\/\/[^/]+\/)[^\s?#]/.test(icon)) return icon;
+         const key = themed ? icon.split("?")[0].trim() : icon;
+         if (key && !/[/\\:\x00-\x1f]/.test(key)) {
+             if (themed) return source;
+@@ -4232,7 +4235,8 @@
+         if (n.urgency === NotificationUrgency.Critical) urg = 2;
+         else if (n.urgency === NotificationUrgency.Low) urg = 0;
+         var rec = {
+-            nid: id, app: n.appName || "", summary: n.summary || "", body: n.body || "",
++            nid: id, app: String(n.appName || "").slice(0, 200), summary: String(n.summary || "").slice(0, 1000),
++            body: String(n.body || "").slice(0, 4000),
+             icon: ic || "", urgency: urg, time: Date.now(),
+             timeout: n.expireTimeout > 0 ? Math.round(n.expireTimeout * 1000) : 0
+         };
+@@ -4253,8 +4257,10 @@
+         // apps that update a notification in place (progress, now playing…): push the new text into the popup and
+         // the history, the popup then blur-morphs to it
+         function upd(role, val) {
+-            var i = notifIndex(notifToasts, id); if (i >= 0) notifToasts.setProperty(i, role, val || "");
+-            var j = notifIndex(notifHist, id); if (j >= 0) notifHist.setProperty(j, role, val || "");
++            var lim = role === "body" ? 4000 : (role === "summary" ? 1000 : 200);
++            var v = String(val || "").slice(0, lim);
++            var i = notifIndex(notifToasts, id); if (i >= 0) notifToasts.setProperty(i, role, v);
++            var j = notifIndex(notifHist, id); if (j >= 0) notifHist.setProperty(j, role, v);
+         }
+         try { n.summaryChanged.connect(function () { upd("summary", n.summary); }); } catch (e) {}
+         try { n.bodyChanged.connect(function () { upd("body", n.body); }); } catch (e) {}
+@@ -7047,7 +7053,7 @@
+                                     width: parent.width; height: 30
+                                     Rectangle { anchors.fill:parent; radius:8; color:connMa.containsMouse?pp.hover:"transparent" }
+                                     Glyph { x:8; anchors.verticalCenter:parent.verticalCenter; width:14; height:14; kind:modelData.type==="vpn"?"lock":"wifi"; color:pp.fg }
+-                                    Text { x:30; anchors.verticalCenter:parent.verticalCenter; width:parent.width-42; elide:Text.ElideRight; text:modelData.name+(modelData.active?I18n.tr(" · Connected"):""); color:pp.fg; font.family: root.fontForWeight(Font.Normal, pp.fam); font.weight: (pp === ccPal ? Font.DemiBold : Font.Normal); font.pixelSize:12 }
++                                    Text { x:30; anchors.verticalCenter:parent.verticalCenter; width:parent.width-42; elide:Text.ElideRight; textFormat: Text.PlainText; text:modelData.name+(modelData.active?I18n.tr(" · Connected"):""); color:pp.fg; font.family: root.fontForWeight(Font.Normal, pp.fam); font.weight: (pp === ccPal ? Font.DemiBold : Font.Normal); font.pixelSize:12 }
+                                     MouseArea { id:connMa; anchors.fill:parent; hoverEnabled:true; onClicked:root.toggleConnection(modelData) }
+                                 }
+                             }
+@@ -7120,6 +7126,7 @@
+                                                 anchors.verticalCenter: parent.verticalCenter
+                                                 width: parent.width - 30 - 96
+                                                 elide: Text.ElideRight
++                                                textFormat: Text.PlainText
+                                                 text: nr.modelData.ssid
+                                                 color: wma.containsMouse ? "white" : pp.fg
+                                                 font.family: root.fontForWeight((nr.modelData.inUse ? Font.DemiBold : Font.Normal), pp.fam); font.pixelSize: 13
+@@ -7469,6 +7476,7 @@
+                                             anchors.verticalCenter: parent.verticalCenter
+                                             width: parent.width - 30 - 100
+                                             elide: Text.ElideRight
++                                            textFormat: Text.PlainText
+                                             text: devRow.modelData.name || devRow.modelData.mac
+                                             color: bma.containsMouse ? "white" : pp.fg
+                                             font.family: root.fontForWeight((devRow.modelData.connected ? Font.DemiBold : Font.Normal), pp.fam); font.pixelSize: 13
+@@ -8189,6 +8197,7 @@
+                                 spacing: 1
+                                 Text {
+                                     width: parent.width; elide: Text.ElideRight
++                                    textFormat: Text.PlainText
+                                     text: np.pl && np.pl.trackTitle ? np.pl.trackTitle : I18n.tr("Now Playing")
+                                     color: np.pl ? ccPal.fg : ccPal.fg2
+                                     font.family: Fonts.forWeight(Font.DemiBold, root.boldFontFamily); font.pixelSize: 13; font.weight: Font.DemiBold
+@@ -8196,6 +8205,7 @@
+                                 Text {
+                                     visible: np.pl !== null && np.pl !== undefined
+                                     width: parent.width; elide: Text.ElideRight
++                                    textFormat: Text.PlainText
+                                     text: np.pl && np.pl.trackArtist ? np.pl.trackArtist : ""
+                                     color: ccPal.fg2; font.family: Fonts.forWeight(Font.DemiBold, root.boldFontFamily); font.weight: Font.DemiBold; font.pixelSize: 12
+                                 }
 diff -ruN a/etc/xdg/quickshell/aurora/MacDock.qml b/etc/xdg/quickshell/aurora/MacDock.qml
 --- a/etc/xdg/quickshell/aurora/MacDock.qml	2026-12-24 16:55:44.000000000 -0800
 +++ b/etc/xdg/quickshell/aurora/MacDock.qml	2026-12-26 09:30:04.914775700 -0800
@@ -154,6 +272,63 @@ diff -ruN a/etc/xdg/quickshell/aurora/MacWidgets.qml b/etc/xdg/quickshell/aurora
                    "-d", "latitude=" + root.wxLat, "-d", "longitude=" + root.wxLon,
                    "-d", "current=temperature_2m,weather_code,is_day",
                    "-d", "hourly=temperature_2m,weather_code,is_day",
+diff -ruN a/etc/xdg/quickshell/aurora/MarqueeText.qml b/etc/xdg/quickshell/aurora/MarqueeText.qml
+--- a/etc/xdg/quickshell/aurora/MarqueeText.qml	2026-12-24 16:55:44.000000000 -0800
++++ b/etc/xdg/quickshell/aurora/MarqueeText.qml	2026-12-28 01:04:18.381752200 -0800
+@@ -24,6 +24,7 @@
+     Text {
+         id: probe
+         visible: false
++        textFormat: Text.PlainText
+         text: m.text
+         font.family: m.fam
+         font.pixelSize: m.pixelSize
+@@ -40,6 +41,7 @@
+             spacing: m.gap
+             Text {
+                 text: m.text
++                textFormat: Text.PlainText
+                 color: m.color
+                 height: strip.height
+                 verticalAlignment: Text.AlignVCenter
+@@ -50,6 +52,7 @@
+             Text {
+                 visible: m.overflow
+                 text: m.text
++                textFormat: Text.PlainText
+                 color: m.color
+                 height: strip.height
+                 verticalAlignment: Text.AlignVCenter
+diff -ruN a/etc/xdg/quickshell/aurora/PlayerWidget.qml b/etc/xdg/quickshell/aurora/PlayerWidget.qml
+--- a/etc/xdg/quickshell/aurora/PlayerWidget.qml	2026-12-24 16:55:44.000000000 -0800
++++ b/etc/xdg/quickshell/aurora/PlayerWidget.qml	2026-12-28 01:04:18.354210100 -0800
+@@ -427,6 +427,7 @@
+             layer.effect: MultiEffect { blurEnabled: true; blurMax: 24; blur: Math.min(1, (1 - titleItem.opacity) * 0.9) }
+             verticalAlignment: Text.AlignVCenter
+             text: w.shownTitle
++            textFormat: Text.PlainText
+             elide: Text.ElideRight
+             color: w.fg
+             font.family: Fonts.forWeight(Font.DemiBold, w.fam)
+@@ -542,6 +543,7 @@
+                         width: parent.width
+                         anchors.verticalCenter: parent.verticalCenter
+                         text: ln.modelData.text !== "" ? ln.modelData.text : "\u266A"
++                        textFormat: Text.PlainText
+                         wrapMode: Text.Wrap
+                         color: w.fg
+                         font.family: Fonts.forWeight(Font.Bold, w.fam)
+diff -ruN a/etc/xdg/quickshell/aurora/WeatherWidget.qml b/etc/xdg/quickshell/aurora/WeatherWidget.qml
+--- a/etc/xdg/quickshell/aurora/WeatherWidget.qml	2026-12-24 16:55:44.000000000 -0800
++++ b/etc/xdg/quickshell/aurora/WeatherWidget.qml	2026-12-28 01:04:18.401962100 -0800
+@@ -263,6 +263,7 @@
+         spacing: 4 * w.s
+         Text {
+             id: cityText
++            textFormat: Text.PlainText
+             text: w.city
+             width: Math.min(implicitWidth, 158 * w.s - 2 * w.pad - (w.located ? 14 * w.s : 0))
+             elide: Text.ElideRight
 diff -ruN a/etc/xdg/quickshell/aurora/assets/about-info.sh b/etc/xdg/quickshell/aurora/assets/about-info.sh
 --- a/etc/xdg/quickshell/aurora/assets/about-info.sh	2026-12-24 16:55:44.000000000 -0800
 +++ b/etc/xdg/quickshell/aurora/assets/about-info.sh	2026-12-26 09:30:04.893901100 -0800
@@ -166,6 +341,18 @@ diff -ruN a/etc/xdg/quickshell/aurora/assets/about-info.sh b/etc/xdg/quickshell/
          home_url="https://quantumlinux-arch.github.io/"
          ;;
  esac
+diff -ruN a/etc/xdg/quickshell/aurora/assets/check-update.sh b/etc/xdg/quickshell/aurora/assets/check-update.sh
+--- a/etc/xdg/quickshell/aurora/assets/check-update.sh	2026-12-24 16:55:44.000000000 -0800
++++ b/etc/xdg/quickshell/aurora/assets/check-update.sh	2026-12-28 01:05:51.510408500 -0800
+@@ -26,7 +26,7 @@
+ # así que no se pregunta al GitHub de MacShell.
+ if [ "$QUANTUM_AURORA" = 1 ]; then v=$(cat "$ROOT/VERSION" 2>/dev/null); out uptodate "$v" "$v" "https://quantumlinux-arch.github.io"; fi
+ command -v curl >/dev/null 2>&1 || out error "" "" "https://github.com/$REPO"
+-CURL="curl -fsSL --retry 2 --retry-delay 1 --max-time 15"
++CURL="curl -fsSL --retry 2 --retry-delay 1 --max-time 15 --max-filesize 1048576"
+ 
+ # installed version: the VERSION file of the running shell, else what the installer remembered
+ cur=""
 diff -ruN a/etc/xdg/quickshell/aurora/genius-lyrics.py b/etc/xdg/quickshell/aurora/genius-lyrics.py
 --- a/etc/xdg/quickshell/aurora/genius-lyrics.py	2026-12-24 16:55:44.000000000 -0800
 +++ b/etc/xdg/quickshell/aurora/genius-lyrics.py	2026-12-27 23:08:32.656963900 -0800
@@ -1019,8 +1206,49 @@ diff -ruN a/etc/xdg/quickshell/quantum/modules/lock/cards/NotifsCard.qml b/etc/x
                              elide: Text.ElideRight
 diff -ruN a/etc/xdg/quickshell/quantum/modules/notifications/NotifCard.qml b/etc/xdg/quickshell/quantum/modules/notifications/NotifCard.qml
 --- a/etc/xdg/quickshell/quantum/modules/notifications/NotifCard.qml	2026-12-24 16:55:44.000000000 -0800
-+++ b/etc/xdg/quickshell/quantum/modules/notifications/NotifCard.qml	2026-12-27 23:08:32.641471800 -0800
-@@ -97,13 +97,12 @@
++++ b/etc/xdg/quickshell/quantum/modules/notifications/NotifCard.qml	2026-12-28 01:05:51.637336100 -0800
+@@ -12,10 +12,24 @@
+ 
+     required property Notification notif
+     property bool popup: false
++    // Solo rutas/íconos locales: una notificación no puede hacer que el shell
++    // descargue una URL remota al mostrarse (SSRF cero-clic).
++    function localImage(p): string {
++        const s = String(p || "").trim();
++        if (!s) return "";
++        if (s.startsWith("/") || s.startsWith("file:///") || s.startsWith("qrc:/") || s.startsWith("image://")) return s;
++        return "";
++    }
++    function iconFor(icon, image): string {
++        const ic = String(icon || "").trim();
++        if (ic && /^[a-z][a-z0-9+.-]*:/i.test(ic)) return localImage(ic);
++        return Icons.src(ic, localImage(image));
++    }
+     // Muchas apps (y notify-send -i) mandan el ícono como "imagen": entonces
+     // se usa como ícono y no como imagen grande.
+-    readonly property string iconSource: Icons.src(notif?.appIcon, notif?.image ?? "")
+-    readonly property bool bigImage: !!notif?.appIcon && !!notif?.image
++    readonly property string iconSource: iconFor(notif?.appIcon ?? "", notif?.image ?? "")
++    readonly property string imageSource: localImage(notif?.image ?? "")
++    readonly property bool bigImage: !!notif?.appIcon && imageSource !== ""
+ 
+     implicitHeight: content.implicitHeight + 24
+     radius: Theme.radius
+@@ -76,11 +90,11 @@
+                 Layout.fillWidth: true
+                 Txt {
+                     Layout.fillWidth: true
+-                    text: root.notif.summary || root.notif.appName
++                    text: String(root.notif.summary || root.notif.appName || "").slice(0, 1000)
+                     font.weight: Font.DemiBold
+                 }
+                 Txt {
+-                    text: root.notif.appName
++                    text: String(root.notif.appName || "").slice(0, 200)
+                     visible: root.notif.summary !== "" && text !== ""
+                     font.pixelSize: Theme.textSmall
+                     color: Theme.fgMuted
+@@ -97,20 +111,19 @@
              Txt {
                  Layout.fillWidth: true
                  visible: text !== ""
@@ -1036,6 +1264,56 @@ diff -ruN a/etc/xdg/quickshell/quantum/modules/notifications/NotifCard.qml b/etc
              }
  
              Image {
+                 Layout.fillWidth: true
+                 Layout.preferredHeight: visible ? 140 : 0
+                 visible: root.bigImage && status === Image.Ready
+-                source: Icons.src(root.notif.image, "")
++                source: root.imageSource
+                 fillMode: Image.PreserveAspectCrop
+                 // Los proveedores de íconos pueden usar QIcon y QPixmap (#66, #68).
+                 asynchronous: !source.toString().startsWith("image:")
+@@ -136,7 +149,7 @@
+                         color: actArea.containsMouse ? Theme.primary : Theme.surfaceHighest
+                         Txt {
+                             anchors.centerIn: parent
+-                            text: parent.modelData.text
++                            text: String(parent.modelData.text || "").slice(0, 200)
+                             font.pixelSize: Theme.textSmall
+                             font.weight: Font.DemiBold
+                             color: actArea.containsMouse ? Theme.primaryFg : Theme.fg
+diff -ruN a/etc/xdg/quickshell/quantum/modules/personalize/Gallery.qml b/etc/xdg/quickshell/quantum/modules/personalize/Gallery.qml
+--- a/etc/xdg/quickshell/quantum/modules/personalize/Gallery.qml	2026-12-24 16:55:44.000000000 -0800
++++ b/etc/xdg/quickshell/quantum/modules/personalize/Gallery.qml	2026-12-28 01:05:51.489681400 -0800
+@@ -33,10 +33,10 @@
+     Process {
+         id: fetch
+         command: ["sh", "-c", "mkdir -p \"$1\" && cd \"$1\" && " +
+-            "if curl -fsSL --max-time 15 \"$2index.json\" -o index.new; then mv -f index.new index.json; fi; " +
++            "if curl -fsSL --max-time 15 --max-filesize 1048576 \"$2index.json\" -o index.new; then mv -f index.new index.json; fi; " +
+             "[ -f index.json ] || exit 1; " +
+-            "for c in $(grep -o '\"captura\": *\"[^\"]*\"' index.json | sed 's/.*\"\\(estilos\\/[^\"]*\\)\"/\\1/'); do " +
+-            "  f=\"$(echo \"$c\" | tr / _)\"; [ -s \"$f\" ] || curl -fsSL --max-time 20 \"$2$c\" -o \"$f\" || rm -f \"$f\"; done; cat index.json",
++            "for c in $(grep -o '\"captura\": *\"[^\"]*\"' index.json | sed 's/.*\"\\(estilos\\/[^\"]*\\)\"/\\1/' | grep -E '^estilos\\/[A-Za-z0-9._-]+(\\/[A-Za-z0-9._-]+)*$' | grep -v '\\.\\.' | head -n 40); do " +
++            "  f=\"$(echo \"$c\" | tr / _)\"; [ -s \"$f\" ] || curl -fsSL --max-time 20 --max-filesize 5242880 \"$2$c\" -o \"$f\" || rm -f \"$f\"; done; cat index.json",
+             "sh", g.cache, g.raw]
+         stdout: StdioCollector {
+             onStreamFinished: {
+@@ -63,9 +63,14 @@
+             }
+         }
+     }
++    function validStyle(p: var): bool {
++        if (typeof p !== "string" || p.indexOf("..") >= 0) return false;
++        return /^estilos\/[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*\.json$/.test(p);
++    }
+     function apply(it: var): void {
++        if (!it || !validStyle(it.estilo)) { g.page.say(I18n.t("No se pudo descargar el estilo")); return; }
+         busy = it.id; getter.item = it;
+-        getter.command = ["curl", "-fsSL", "--max-time", "15", raw + it.estilo];
++        getter.command = ["curl", "-fsSL", "--max-time", "15", "--max-filesize", "1048576", raw + it.estilo];
+         getter.running = true;
+     }
+ 
 diff -ruN a/etc/xdg/quickshell/quantum/services/Ai.qml b/etc/xdg/quickshell/quantum/services/Ai.qml
 --- a/etc/xdg/quickshell/quantum/services/Ai.qml	2026-12-24 16:55:44.000000000 -0800
 +++ b/etc/xdg/quickshell/quantum/services/Ai.qml	2026-12-26 12:07:43.460167700 -0800

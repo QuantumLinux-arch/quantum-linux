@@ -263,6 +263,7 @@ Item {
         spacing: 4 * w.s
         Text {
             id: cityText
+            textFormat: Text.PlainText
             text: w.city
             width: Math.min(implicitWidth, 158 * w.s - 2 * w.pad - (w.located ? 14 * w.s : 0))
             elide: Text.ElideRight

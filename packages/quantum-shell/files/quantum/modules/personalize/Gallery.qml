@@ -33,10 +33,10 @@ Group {
     Process {
         id: fetch
         command: ["sh", "-c", "mkdir -p \"$1\" && cd \"$1\" && " +
-            "if curl -fsSL --max-time 15 \"$2index.json\" -o index.new; then mv -f index.new index.json; fi; " +
+            "if curl -fsSL --max-time 15 --max-filesize 1048576 \"$2index.json\" -o index.new; then mv -f index.new index.json; fi; " +
             "[ -f index.json ] || exit 1; " +
-            "for c in $(grep -o '\"captura\": *\"[^\"]*\"' index.json | sed 's/.*\"\\(estilos\\/[^\"]*\\)\"/\\1/'); do " +
-            "  f=\"$(echo \"$c\" | tr / _)\"; [ -s \"$f\" ] || curl -fsSL --max-time 20 \"$2$c\" -o \"$f\" || rm -f \"$f\"; done; cat index.json",
+            "for c in $(grep -o '\"captura\": *\"[^\"]*\"' index.json | sed 's/.*\"\\(estilos\\/[^\"]*\\)\"/\\1/' | grep -E '^estilos\\/[A-Za-z0-9._-]+(\\/[A-Za-z0-9._-]+)*$' | grep -v '\\.\\.' | head -n 40); do " +
+            "  f=\"$(echo \"$c\" | tr / _)\"; [ -s \"$f\" ] || curl -fsSL --max-time 20 --max-filesize 5242880 \"$2$c\" -o \"$f\" || rm -f \"$f\"; done; cat index.json",
             "sh", g.cache, g.raw]
         stdout: StdioCollector {
             onStreamFinished: {
@@ -63,9 +63,14 @@ Group {
             }
         }
     }
+    function validStyle(p: var): bool {
+        if (typeof p !== "string" || p.indexOf("..") >= 0) return false;
+        return /^estilos\/[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*\.json$/.test(p);
+    }
     function apply(it: var): void {
+        if (!it || !validStyle(it.estilo)) { g.page.say(I18n.t("No se pudo descargar el estilo")); return; }
         busy = it.id; getter.item = it;
-        getter.command = ["curl", "-fsSL", "--max-time", "15", raw + it.estilo];
+        getter.command = ["curl", "-fsSL", "--max-time", "15", "--max-filesize", "1048576", raw + it.estilo];
         getter.running = true;
     }
 

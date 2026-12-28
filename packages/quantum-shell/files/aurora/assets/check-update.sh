@@ -26,7 +26,7 @@ out() { printf '{"status":"%s","latest":"%s","current":"%s","url":"%s"}\n' "$1" 
 # así que no se pregunta al GitHub de MacShell.
 if [ "$QUANTUM_AURORA" = 1 ]; then v=$(cat "$ROOT/VERSION" 2>/dev/null); out uptodate "$v" "$v" "https://quantumlinux-arch.github.io"; fi
 command -v curl >/dev/null 2>&1 || out error "" "" "https://github.com/$REPO"
-CURL="curl -fsSL --retry 2 --retry-delay 1 --max-time 15"
+CURL="curl -fsSL --retry 2 --retry-delay 1 --max-time 15 --max-filesize 1048576"
 
 # installed version: the VERSION file of the running shell, else what the installer remembered
 cur=""

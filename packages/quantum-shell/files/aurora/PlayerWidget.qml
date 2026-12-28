@@ -427,6 +427,7 @@ Item {
             layer.effect: MultiEffect { blurEnabled: true; blurMax: 24; blur: Math.min(1, (1 - titleItem.opacity) * 0.9) }
             verticalAlignment: Text.AlignVCenter
             text: w.shownTitle
+            textFormat: Text.PlainText
             elide: Text.ElideRight
             color: w.fg
             font.family: Fonts.forWeight(Font.DemiBold, w.fam)
@@ -542,6 +543,7 @@ Item {
                         width: parent.width
                         anchors.verticalCenter: parent.verticalCenter
                         text: ln.modelData.text !== "" ? ln.modelData.text : "\u266A"
+                        textFormat: Text.PlainText
                         wrapMode: Text.Wrap
                         color: w.fg
                         font.family: Fonts.forWeight(Font.Bold, w.fam)

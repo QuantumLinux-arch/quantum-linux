@@ -307,6 +307,39 @@ class PendientesTests(unittest.TestCase):
         self.assertIn('Qt.resolvedUrl("genius-lyrics.py")', m)
         self.assertIn('python3 \\"$5\\"', m)
 
+    def test_aurora_texto_plano_notificaciones_mpris_y_lyrics(self):
+        aurora = ROOT / "packages/quantum-shell/files/aurora"
+        macbar = (aurora / "MacBar.qml").read_text(encoding="utf-8")
+        self.assertIn("text: nb.summary\n                textFormat: Text.PlainText", macbar)
+        self.assertIn("text: nb.body\n                textFormat: Text.PlainText", macbar)
+        start = macbar.index("function iconSrc(")
+        snippet = macbar[start:start + 600]
+        self.assertNotIn("https?:", snippet)
+        self.assertNotIn("http:", snippet)
+        self.assertIn("textFormat: Text.PlainText", macbar)
+        player = (aurora / "PlayerWidget.qml").read_text(encoding="utf-8")
+        self.assertGreaterEqual(player.count("textFormat: Text.PlainText"), 2)
+        marquee = (aurora / "MarqueeText.qml").read_text(encoding="utf-8")
+        self.assertGreaterEqual(marquee.count("textFormat: Text.PlainText"), 3)
+        self.assertIn("textFormat: Text.PlainText", (aurora / "WeatherWidget.qml").read_text(encoding="utf-8"))
+        self.assertGreaterEqual((aurora / "ExtraWidgets.qml").read_text(encoding="utf-8").count("textFormat: Text.PlainText"), 2)
+
+    def test_notificaciones_sin_imagen_remota_y_fetchers_acotados(self):
+        q = ROOT / "packages/quantum-shell/files"
+        card = (q / "quantum/modules/notifications/NotifCard.qml").read_text(encoding="utf-8")
+        self.assertIn("function localImage", card)
+        self.assertIn("imageSource: localImage(notif.image)", card)
+        self.assertIn("source: root.imageSource", card)
+        self.assertNotIn("source: root.notif.image", card)
+        self.assertIn("String(root.notif.body || \"\").slice(0, 4000)", card)
+        gallery = (q / "quantum/modules/personalize/Gallery.qml").read_text(encoding="utf-8")
+        self.assertIn("--max-filesize 1048576", gallery)
+        self.assertIn("--max-filesize 5242880", gallery)
+        self.assertIn("function validStyle", gallery)
+        self.assertIn('"--max-filesize", "1048576"', gallery)
+        upd = (q / "aurora/assets/check-update.sh").read_text(encoding="utf-8")
+        self.assertIn("--max-filesize 1048576", upd)
+
     def test_wine_rechaza_dtd_y_entidades(self):
         from quantum_store import wine
         with tempfile.TemporaryDirectory(prefix="wine-xml-") as td:
