@@ -96,13 +96,12 @@ Rectangle {
             Txt {
                 Layout.fillWidth: true
                 visible: text !== ""
-                text: root.notif.body
-                textFormat: Text.StyledText
+                text: String(root.notif.body || "").slice(0, 4000)
+                textFormat: Text.PlainText
                 wrapMode: Text.Wrap
                 maximumLineCount: root.popup ? 3 : 5
                 color: Theme.fgMuted
                 font.pixelSize: Theme.textSmall + 1
-                onLinkActivated: url => Qt.openUrlExternally(url)
             }
 
             Image {

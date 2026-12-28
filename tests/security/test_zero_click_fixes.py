@@ -135,7 +135,42 @@ class RedosTests(unittest.TestCase):
         m = (root / "aurora/MacWidgets.qml").read_text(encoding="utf-8")
         self.assertIn("--max-filesize 1048576", m)
         self.assertIn("--max-filesize 300000", m)
-        self.assertIn("text.length > 2_000_000", m)
+        self.assertIn("text.length > 600_000", m)
+
+    def test_texto_plano_notificaciones(self):
+        q = ROOT / "packages/quantum-shell/files/quantum"
+        txt = (q / "components/Txt.qml").read_text(encoding="utf-8")
+        self.assertIn("textFormat: Text.PlainText", txt)
+        notifs = (q / "services/Notifs.qml").read_text(encoding="utf-8")
+        self.assertIn("bodyMarkupSupported: false", notifs)
+        self.assertIn("bodyHyperlinksSupported: false", notifs)
+        card = (q / "modules/notifications/NotifCard.qml").read_text(encoding="utf-8")
+        self.assertIn('String(root.notif.body || "").slice(0, 4000)', card)
+        self.assertIn("textFormat: Text.PlainText", card)
+        self.assertNotIn("onLinkActivated", card)
+
+    def test_genius_song_url_solo_genius(self):
+        import importlib.machinery
+        import importlib.util
+
+        path = ROOT / "packages/quantum-shell/files/aurora/genius-lyrics.py"
+        loader = importlib.machinery.SourceFileLoader("genius_test", str(path))
+        spec = importlib.util.spec_from_loader("genius_test", loader)
+        mod = importlib.util.module_from_spec(spec)
+        loader.exec_module(mod)
+        self.assertEqual(mod._song_url("/Lyrics"), "https://genius.com/Lyrics")
+        for bad in ("@evil.com/x", "//evil.com/x", "https://evil.com/x", "/a\\b",
+                    "/x\x00y", "relative", None, ""):
+            self.assertEqual(mod._song_url(bad), "", repr(bad))
+
+    def test_lyrics_y_apk_acotados(self):
+        mac = (ROOT / "packages/quantum-shell/files/aurora/MacWidgets.qml").read_text(encoding="utf-8")
+        self.assertIn("slice(0, 600000)", mac)
+        self.assertIn("slice(0, 1000)", mac)
+        self.assertIn("text.length > 600_000", mac)
+        android = (ROOT / "packages/quantum-andromeda/src/andromeda/android.py").read_text(encoding="utf-8")
+        self.assertIn("def download_apk(pkg, progress=None, max_bytes", android)
+        self.assertIn("download_apk(pkg, max_bytes=384 * 1024 ** 2)", android)
 
     def test_qml_regex_acotados(self):
         qmls = [

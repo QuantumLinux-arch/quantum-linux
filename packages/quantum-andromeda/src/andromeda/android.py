@@ -378,7 +378,7 @@ def _icon_from_apk(pkg: str) -> str:
     path = None
     for _ in range(2):          # la descarga puede fallar por un corte de red
         try:
-            path = download_apk(pkg)
+            path = download_apk(pkg, max_bytes=384 * 1024 ** 2)
             break
         except Exception:  # noqa: BLE001 (sin red, versión desconocida...)
             path = None
@@ -547,7 +547,7 @@ def apk_url(pkg):
     return f"https://f-droid.org/repo/{pkg}_{code}.apk"
 
 
-def download_apk(pkg, progress=None):
+def download_apk(pkg, progress=None, max_bytes: int = MAX_APK_DOWNLOAD):
     """Descarga el APK de F-Droid a la caché. progress(0..1)."""
     if DEMO:
         for i in range(10):
@@ -561,10 +561,13 @@ def download_apk(pkg, progress=None):
     part = dest.with_suffix(".part")
     try:
         with urllib.request.urlopen(req, timeout=60) as r, open(part, "wb") as f:
-            total, done = _safe_int(r.headers.get("Content-Length")), 0
+            total = _safe_int(r.headers.get("Content-Length"))
+            if total and total > max_bytes:
+                raise RuntimeError("descarga demasiado grande")
+            done = 0
             while chunk := r.read(1 << 16):
                 done += len(chunk)
-                if done > MAX_APK_DOWNLOAD:
+                if done > max_bytes:
                     raise RuntimeError("descarga demasiado grande")
                 f.write(chunk)
                 if progress and total:

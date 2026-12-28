@@ -51,8 +51,22 @@ diff -ruN a/etc/xdg/quickshell/aurora/MacDock.qml b/etc/xdg/quickshell/aurora/Ma
                                  onClicked: prefsWindow.go(navRow.modelData)
 diff -ruN a/etc/xdg/quickshell/aurora/MacWidgets.qml b/etc/xdg/quickshell/aurora/MacWidgets.qml
 --- a/etc/xdg/quickshell/aurora/MacWidgets.qml	2026-12-24 16:55:44.000000000 -0800
-+++ b/etc/xdg/quickshell/aurora/MacWidgets.qml	2026-12-27 22:48:12.030405700 -0800
-@@ -423,9 +423,9 @@
++++ b/etc/xdg/quickshell/aurora/MacWidgets.qml	2026-12-27 23:08:32.672521500 -0800
+@@ -385,9 +385,10 @@
+         lrcProc.running = true;
+     }
+     function parseLrc(txt) {
+-        var out = [], lines = String(txt).split(/\r?\n/);
+-        for (var i = 0; i < lines.length; i++) {
+-            var line = lines[i], re = /\[(\d+):(\d+(?:\.\d+)?)\]/g, times = [], m;
++        var out = [], lines = String(txt).slice(0, 600000).split(/\r?\n/);
++        var total = Math.min(lines.length, 5000);
++        for (var i = 0; i < total; i++) {
++            var line = lines[i].slice(0, 1000), re = /\[(\d+):(\d+(?:\.\d+)?)\]/g, times = [], m;
+             while ((m = re.exec(line)) !== null) times.push(parseInt(m[1]) * 60 + parseFloat(m[2]));
+             if (times.length === 0) continue;
+             var text = line.replace(/\[[^\]]*\]/g, "").trim();
+@@ -423,9 +424,9 @@
          id: lrcProc
          command: ["sh", "-c",
              "UA='macshell-widgets (quickshell)'; "
@@ -64,15 +78,15 @@ diff -ruN a/etc/xdg/quickshell/aurora/MacWidgets.qml b/etc/xdg/quickshell/aurora
              + "if printf '%s' \"$r\" | jq -e 'if type == \"array\" then any(.[]; (.syncedLyrics // \"\") != \"\") else (.syncedLyrics // \"\") != \"\" end' >/dev/null 2>&1; then printf '%s' \"$r\"; exit 0; fi; "
              + "g=$(python3 \"$HOME/.config/quickshell/MacShell/genius-lyrics.py\" \"$2\" \"$1\" \"$HOME/.cache/macshell/lyrics\" 2>/dev/null || true); "
              + "gp=$(printf '%s' \"$g\" | jq -r '.plain // empty' 2>/dev/null); "
-@@ -439,6 +439,7 @@
+@@ -439,6 +440,7 @@
                      Qt.callLater(root.fetchLyrics);
                      return;
                  }
-+                if (text.length > 2_000_000) { root.lyricsState = "none"; return; }
++                if (text.length > 600_000) { root.lyricsState = "none"; return; }
                  root.applyLyrics(text);
              }
          }
-@@ -515,8 +516,8 @@
+@@ -515,8 +517,8 @@
      Process {
          id: locProc
          command: ["sh", "-c",
@@ -83,7 +97,7 @@ diff -ruN a/etc/xdg/quickshell/aurora/MacWidgets.qml b/etc/xdg/quickshell/aurora
          stdout: StdioCollector {
              onStreamFinished: {
                  try {
-@@ -533,7 +534,7 @@
+@@ -533,7 +535,7 @@
      // a city typed in Settings
      Process {
          id: geoProc
@@ -92,7 +106,7 @@ diff -ruN a/etc/xdg/quickshell/aurora/MacWidgets.qml b/etc/xdg/quickshell/aurora
                    "--data-urlencode", "name=" + root.cityName.trim(), "-d", "count=1", "-d", "language=en", "-d", "format=json"]
          stdout: StdioCollector {
              onStreamFinished: {
-@@ -549,7 +550,7 @@
+@@ -549,7 +551,7 @@
      }
      Process {
          id: wxProc
@@ -115,8 +129,28 @@ diff -ruN a/etc/xdg/quickshell/aurora/assets/about-info.sh b/etc/xdg/quickshell/
  esac
 diff -ruN a/etc/xdg/quickshell/aurora/genius-lyrics.py b/etc/xdg/quickshell/aurora/genius-lyrics.py
 --- a/etc/xdg/quickshell/aurora/genius-lyrics.py	2026-12-24 16:55:44.000000000 -0800
-+++ b/etc/xdg/quickshell/aurora/genius-lyrics.py	2026-12-27 22:04:13.867671700 -0800
-@@ -86,7 +86,10 @@
++++ b/etc/xdg/quickshell/aurora/genius-lyrics.py	2026-12-27 23:08:32.656963900 -0800
+@@ -64,6 +64,19 @@
+     t = re.sub(r' - .*$', '', t)
+     return t.strip()
+ 
++def _song_url(song_path):
++    """URL de la cancion solo si apunta de verdad a genius.com (evita saltos de host)."""
++    if not isinstance(song_path, str) or not song_path.startswith("/") or song_path.startswith("//"):
++        return ""
++    if "\\" in song_path or any(ord(c) < 0x20 for c in song_path):
++        return ""
++    url = "https://genius.com" + song_path
++    parts = urllib.parse.urlsplit(url)
++    if parts.scheme != "https" or parts.hostname != "genius.com" or parts.username or parts.password:
++        return ""
++    return url
++
++
+ def fetch_genius_lyrics(artist, title, cache_dir):
+     os.makedirs(cache_dir, exist_ok=True)
+     cache_key = re.sub(r'[^a-zA-Z0-9]', '_', f"{artist}_{title}".lower())[:32]
+@@ -86,7 +99,10 @@
      try:
          req = urllib.request.Request(search_url, headers=headers)
          with urllib.request.urlopen(req, timeout=7) as resp:
@@ -128,8 +162,14 @@ diff -ruN a/etc/xdg/quickshell/aurora/genius-lyrics.py b/etc/xdg/quickshell/auro
  
          song_path = None
          sections = data.get("response", {}).get("sections", [])
-@@ -103,7 +106,10 @@
-         song_url = f"https://genius.com{song_path}"
+@@ -100,10 +116,15 @@
+         if not song_path:
+             return None
+ 
+-        song_url = f"https://genius.com{song_path}"
++        song_url = _song_url(song_path)
++        if not song_url:
++            return None
          req_page = urllib.request.Request(song_url, headers=headers)
          with urllib.request.urlopen(req_page, timeout=8) as page_resp:
 -            html = page_resp.read().decode("utf-8", "ignore")
@@ -140,7 +180,7 @@ diff -ruN a/etc/xdg/quickshell/aurora/genius-lyrics.py b/etc/xdg/quickshell/auro
  
          parser = GeniusLyricsParser()
          parser.feed(html)
-@@ -115,7 +121,7 @@
+@@ -115,7 +136,7 @@
              if containers:
                  raw = "\n".join(containers)
                  raw = re.sub(r'<br\s*/?>', '\n', raw)
@@ -186,6 +226,19 @@ diff -ruN a/etc/xdg/quickshell/quantum/components/PillButton.qml b/etc/xdg/quick
      color: primary ? (area.containsMouse ? Qt.lighter(Theme.primaryContainer, 1.12) : Theme.primaryContainer)
           : danger && area.containsMouse ? Theme.alpha(Theme.error, 0.18)
           : area.containsMouse ? Theme.surfaceHighest : Theme.surfaceHigh
+diff -ruN a/etc/xdg/quickshell/quantum/components/Txt.qml b/etc/xdg/quickshell/quantum/components/Txt.qml
+--- a/etc/xdg/quickshell/quantum/components/Txt.qml	2026-12-24 16:55:44.000000000 -0800
++++ b/etc/xdg/quickshell/quantum/components/Txt.qml	2026-12-27 23:08:32.615927900 -0800
+@@ -2,6 +2,9 @@
+ import qs.services
+ 
+ Text {
++    // Texto plano: los nombres remotos (SSID, Bluetooth, MPRIS, notificaciones)
++    // no deben interpretarse como HTML enriquecido (evita <img> y suplantacion).
++    textFormat: Text.PlainText
+     font.family: Theme.font
+     font.pixelSize: Theme.textNormal
+     color: Theme.fg
 diff -ruN a/etc/xdg/quickshell/quantum/modules/assistant/Assistant.qml b/etc/xdg/quickshell/quantum/modules/assistant/Assistant.qml
 --- a/etc/xdg/quickshell/quantum/modules/assistant/Assistant.qml	2026-12-24 16:55:44.000000000 -0800
 +++ b/etc/xdg/quickshell/quantum/modules/assistant/Assistant.qml	2026-12-26 09:20:27.536759300 -0800
@@ -925,6 +978,25 @@ diff -ruN a/etc/xdg/quickshell/quantum/modules/lock/cards/NotifsCard.qml b/etc/x
                                                                   : (g.modelData.items.length === 1 ? I18n.t("Notificación nueva") : I18n.t("Notificaciones nuevas"))
                              color: Theme.fgMuted; font.pixelSize: Theme.textSmall + 1
                              elide: Text.ElideRight
+diff -ruN a/etc/xdg/quickshell/quantum/modules/notifications/NotifCard.qml b/etc/xdg/quickshell/quantum/modules/notifications/NotifCard.qml
+--- a/etc/xdg/quickshell/quantum/modules/notifications/NotifCard.qml	2026-12-24 16:55:44.000000000 -0800
++++ b/etc/xdg/quickshell/quantum/modules/notifications/NotifCard.qml	2026-12-27 23:08:32.641471800 -0800
+@@ -97,13 +97,12 @@
+             Txt {
+                 Layout.fillWidth: true
+                 visible: text !== ""
+-                text: root.notif.body
+-                textFormat: Text.StyledText
++                text: String(root.notif.body || "").slice(0, 4000)
++                textFormat: Text.PlainText
+                 wrapMode: Text.Wrap
+                 maximumLineCount: root.popup ? 3 : 5
+                 color: Theme.fgMuted
+                 font.pixelSize: Theme.textSmall + 1
+-                onLinkActivated: url => Qt.openUrlExternally(url)
+             }
+ 
+             Image {
 diff -ruN a/etc/xdg/quickshell/quantum/services/Ai.qml b/etc/xdg/quickshell/quantum/services/Ai.qml
 --- a/etc/xdg/quickshell/quantum/services/Ai.qml	2026-12-24 16:55:44.000000000 -0800
 +++ b/etc/xdg/quickshell/quantum/services/Ai.qml	2026-12-26 12:07:43.460167700 -0800
@@ -1566,6 +1638,20 @@ diff -ruN a/etc/xdg/quickshell/quantum/services/Ai.qml b/etc/xdg/quickshell/quan
 +        _sendLocal(_cloud);
      }
  }
+diff -ruN a/etc/xdg/quickshell/quantum/services/Notifs.qml b/etc/xdg/quickshell/quantum/services/Notifs.qml
+--- a/etc/xdg/quickshell/quantum/services/Notifs.qml	2026-12-24 16:55:44.000000000 -0800
++++ b/etc/xdg/quickshell/quantum/services/Notifs.qml	2026-12-27 23:08:57.212078600 -0800
+@@ -31,8 +31,8 @@
+         NotificationServer {
+             keepOnReload: false
+             actionsSupported: true
+-            bodyMarkupSupported: true
+-            bodyHyperlinksSupported: true
++            bodyMarkupSupported: false
++            bodyHyperlinksSupported: false
+             imageSupported: true
+             persistenceSupported: true
+ 
 diff -ruN a/etc/xdg/quickshell/quantum/services/Quarki.qml b/etc/xdg/quickshell/quantum/services/Quarki.qml
 --- a/etc/xdg/quickshell/quantum/services/Quarki.qml	2026-12-24 16:55:44.000000000 -0800
 +++ b/etc/xdg/quickshell/quantum/services/Quarki.qml	2026-12-26 11:05:47.670054400 -0800

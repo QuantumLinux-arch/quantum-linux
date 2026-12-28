@@ -385,9 +385,10 @@ Scope {
         lrcProc.running = true;
     }
     function parseLrc(txt) {
-        var out = [], lines = String(txt).split(/\r?\n/);
-        for (var i = 0; i < lines.length; i++) {
-            var line = lines[i], re = /\[(\d+):(\d+(?:\.\d+)?)\]/g, times = [], m;
+        var out = [], lines = String(txt).slice(0, 600000).split(/\r?\n/);
+        var total = Math.min(lines.length, 5000);
+        for (var i = 0; i < total; i++) {
+            var line = lines[i].slice(0, 1000), re = /\[(\d+):(\d+(?:\.\d+)?)\]/g, times = [], m;
             while ((m = re.exec(line)) !== null) times.push(parseInt(m[1]) * 60 + parseFloat(m[2]));
             if (times.length === 0) continue;
             var text = line.replace(/\[[^\]]*\]/g, "").trim();
@@ -439,7 +440,7 @@ Scope {
                     Qt.callLater(root.fetchLyrics);
                     return;
                 }
-                if (text.length > 2_000_000) { root.lyricsState = "none"; return; }
+                if (text.length > 600_000) { root.lyricsState = "none"; return; }
                 root.applyLyrics(text);
             }
         }

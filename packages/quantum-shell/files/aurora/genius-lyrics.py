@@ -64,6 +64,19 @@ def clean_title(title):
     t = re.sub(r' - .*$', '', t)
     return t.strip()
 
+def _song_url(song_path):
+    """URL de la cancion solo si apunta de verdad a genius.com (evita saltos de host)."""
+    if not isinstance(song_path, str) or not song_path.startswith("/") or song_path.startswith("//"):
+        return ""
+    if "\\" in song_path or any(ord(c) < 0x20 for c in song_path):
+        return ""
+    url = "https://genius.com" + song_path
+    parts = urllib.parse.urlsplit(url)
+    if parts.scheme != "https" or parts.hostname != "genius.com" or parts.username or parts.password:
+        return ""
+    return url
+
+
 def fetch_genius_lyrics(artist, title, cache_dir):
     os.makedirs(cache_dir, exist_ok=True)
     cache_key = re.sub(r'[^a-zA-Z0-9]', '_', f"{artist}_{title}".lower())[:32]
@@ -103,7 +116,9 @@ def fetch_genius_lyrics(artist, title, cache_dir):
         if not song_path:
             return None
 
-        song_url = f"https://genius.com{song_path}"
+        song_url = _song_url(song_path)
+        if not song_url:
+            return None
         req_page = urllib.request.Request(song_url, headers=headers)
         with urllib.request.urlopen(req_page, timeout=8) as page_resp:
             raw_html = page_resp.read(2 * 1024 * 1024 + 1)

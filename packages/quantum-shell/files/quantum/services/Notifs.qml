@@ -28,8 +28,8 @@ Singleton {
 
         keepOnReload: false
         actionsSupported: true
-        bodyMarkupSupported: true
-        bodyHyperlinksSupported: true
+        bodyMarkupSupported: false
+        bodyHyperlinksSupported: false
         imageSupported: true
         persistenceSupported: true
 
