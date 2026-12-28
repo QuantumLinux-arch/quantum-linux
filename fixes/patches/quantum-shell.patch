@@ -1,15 +1,37 @@
 diff -ruN a/etc/xdg/quickshell/aurora/ExtraWidgets.qml b/etc/xdg/quickshell/aurora/ExtraWidgets.qml
 --- a/etc/xdg/quickshell/aurora/ExtraWidgets.qml	2026-12-24 16:55:44.000000000 -0800
-+++ b/etc/xdg/quickshell/aurora/ExtraWidgets.qml	2026-12-27 22:48:12.012421500 -0800
-@@ -34,7 +34,7 @@
++++ b/etc/xdg/quickshell/aurora/ExtraWidgets.qml	2026-12-28 00:41:27.479557900 -0800
+@@ -22,6 +22,10 @@
+     readonly property string cfgDir: host ? host.configDir : Quickshell.env("HOME") + "/.config/macwidgets"
+     readonly property bool asleep: false
+     property var stockSymbols: ["AAPL", "NVDA", "^GSPC", "BTC-USD"]
++    // Solo simbolos bursatiles validos de Yahoo Finance (sin &, ?, /, comillas ni ..).
++    readonly property var safeStockSymbols: (Array.isArray(stockSymbols) ? stockSymbols : []).filter(function(s) {
++        return typeof s === "string" && /^(?!.*\.\.)[A-Za-z0-9^][A-Za-z0-9.^=\-]{0,15}$/.test(s);
++    })
+     // data is only fetched for widgets that are on the desktop
+     function wants(type) { return host ? (host.rev >= 0 && host.count(type) > 0) : false; }
+     function comp(type) {
+@@ -34,8 +38,8 @@
      Process {
          id: stockProc
          running: root.wantsStocks
 -        command: ["sh", "-c", "for s in \"$@\"; do curl -s --max-time 8 -A 'Mozilla/5.0' -G \"https://query1.finance.yahoo.com/v8/finance/chart/$s\" -d range=1d -d interval=15m "
+-            + "| jq -c --arg s \"$s\" '{s: $s, name: (.chart.result[0].meta.shortName // $s), p: .chart.result[0].meta.regularMarketPrice, pc: .chart.result[0].meta.chartPreviousClose, c: [.chart.result[0].indicators.quote[0].close[] | select(. != null)]}' 2>/dev/null; sleep 0.3; done", "sh"].concat(root.stockSymbols)
 +        command: ["sh", "-c", "for s in \"$@\"; do curl -s --max-time 8 --max-filesize 500000 -A 'Mozilla/5.0' -G \"https://query1.finance.yahoo.com/v8/finance/chart/$s\" -d range=1d -d interval=15m "
-             + "| jq -c --arg s \"$s\" '{s: $s, name: (.chart.result[0].meta.shortName // $s), p: .chart.result[0].meta.regularMarketPrice, pc: .chart.result[0].meta.chartPreviousClose, c: [.chart.result[0].indicators.quote[0].close[] | select(. != null)]}' 2>/dev/null; sleep 0.3; done", "sh"].concat(root.stockSymbols)
++            + "| jq -c --arg s \"$s\" '{s: $s, name: (.chart.result[0].meta.shortName // $s), p: .chart.result[0].meta.regularMarketPrice, pc: .chart.result[0].meta.chartPreviousClose, c: [.chart.result[0].indicators.quote[0].close[] | select(. != null)]}' 2>/dev/null; sleep 0.3; done", "sh"].concat(root.safeStockSymbols)
          stdout: StdioCollector {
              onStreamFinished: {
+                 var m = {}, l = text.split("\n");
+@@ -694,7 +698,7 @@
+         Item {
+             readonly property var ctx: parent ? parent.ctx : null
+             readonly property bool med: ctx && ctx.size !== "s"
+-            readonly property var syms: root.stockSymbols
++            readonly property var syms: root.safeStockSymbols
+             function chg(q) { return q && q.pc ? (q.p - q.pc) / q.pc * 100 : 0; }
+             function col(q) { return ctx && ctx.mono ? ctx.fg : (chg(q) >= 0 ? "#30D158" : "#FF453A"); }
+             // small: first symbol, big
 diff -ruN a/etc/xdg/quickshell/aurora/MacDock.qml b/etc/xdg/quickshell/aurora/MacDock.qml
 --- a/etc/xdg/quickshell/aurora/MacDock.qml	2026-12-24 16:55:44.000000000 -0800
 +++ b/etc/xdg/quickshell/aurora/MacDock.qml	2026-12-26 09:30:04.914775700 -0800
@@ -51,8 +73,17 @@ diff -ruN a/etc/xdg/quickshell/aurora/MacDock.qml b/etc/xdg/quickshell/aurora/Ma
                                  onClicked: prefsWindow.go(navRow.modelData)
 diff -ruN a/etc/xdg/quickshell/aurora/MacWidgets.qml b/etc/xdg/quickshell/aurora/MacWidgets.qml
 --- a/etc/xdg/quickshell/aurora/MacWidgets.qml	2026-12-24 16:55:44.000000000 -0800
-+++ b/etc/xdg/quickshell/aurora/MacWidgets.qml	2026-12-27 23:08:32.672521500 -0800
-@@ -385,9 +385,10 @@
++++ b/etc/xdg/quickshell/aurora/MacWidgets.qml	2026-12-28 00:41:27.397062200 -0800
+@@ -36,6 +36,8 @@
+     readonly property string fontFamily: dock ? dock.fontFamily : "Open Runde"
+     readonly property string boldFontFamily: hub && hub.boldFontFamily ? hub.boldFontFamily : "Open Runde Semibold"
+     readonly property string configDir: Quickshell.env("HOME") + "/.config/macwidgets"
++    // Ruta real del script de letras (junto a este QML en /etc/xdg/quickshell/aurora)
++    readonly property string lyricsScript: decodeURIComponent(String(Qt.resolvedUrl("genius-lyrics.py")).replace(/^file:\/\//, ""))
+ 
+     // Liquid Glass look = the Appearance sliders (Translucency / Blur / Liquid strength) of the Dock + Menu Bar
+     readonly property real glassOpacity: dock ? dock.glassOpacity : 0.42
+@@ -385,9 +387,10 @@
          lrcProc.running = true;
      }
      function parseLrc(txt) {
@@ -66,7 +97,7 @@ diff -ruN a/etc/xdg/quickshell/aurora/MacWidgets.qml b/etc/xdg/quickshell/aurora
              while ((m = re.exec(line)) !== null) times.push(parseInt(m[1]) * 60 + parseFloat(m[2]));
              if (times.length === 0) continue;
              var text = line.replace(/\[[^\]]*\]/g, "").trim();
-@@ -423,9 +424,9 @@
+@@ -423,15 +426,15 @@
          id: lrcProc
          command: ["sh", "-c",
              "UA='macshell-widgets (quickshell)'; "
@@ -76,9 +107,17 @@ diff -ruN a/etc/xdg/quickshell/aurora/MacWidgets.qml b/etc/xdg/quickshell/aurora
 -            + "|| curl -fsS --max-time 8 -A \"$UA\" -G https://lrclib.net/api/search --data-urlencode \"q=$2 $1\" 2>/dev/null || true); "
 +            + "|| curl -fsS --max-time 8 --max-filesize 1048576 -A \"$UA\" -G https://lrclib.net/api/search --data-urlencode \"q=$2 $1\" 2>/dev/null || true); "
              + "if printf '%s' \"$r\" | jq -e 'if type == \"array\" then any(.[]; (.syncedLyrics // \"\") != \"\") else (.syncedLyrics // \"\") != \"\" end' >/dev/null 2>&1; then printf '%s' \"$r\"; exit 0; fi; "
-             + "g=$(python3 \"$HOME/.config/quickshell/MacShell/genius-lyrics.py\" \"$2\" \"$1\" \"$HOME/.cache/macshell/lyrics\" 2>/dev/null || true); "
+-            + "g=$(python3 \"$HOME/.config/quickshell/MacShell/genius-lyrics.py\" \"$2\" \"$1\" \"$HOME/.cache/macshell/lyrics\" 2>/dev/null || true); "
++            + "g=$(python3 \"$5\" \"$2\" \"$1\" \"$HOME/.cache/macshell/lyrics\" 2>/dev/null || true); "
              + "gp=$(printf '%s' \"$g\" | jq -r '.plain // empty' 2>/dev/null); "
-@@ -439,6 +440,7 @@
+             + "if [ -n \"$gp\" ]; then jq -nc --arg p \"$gp\" '{plainLyrics:$p}'; "
+             + "elif [ -n \"$r\" ]; then printf '%s' \"$r\"; else printf '{}'; fi",
+-            "sh", root.lrcTitle, root.lrcArtist, root.lrcAlbum, root.lrcDur]
++            "sh", root.lrcTitle, root.lrcArtist, root.lrcAlbum, root.lrcDur, root.lyricsScript]
+         stdout: StdioCollector {
+             onStreamFinished: {
+                 if (root.lyricsReqKey !== root.trackKey) {            // the song changed while we were asking
+@@ -439,6 +442,7 @@
                      Qt.callLater(root.fetchLyrics);
                      return;
                  }
@@ -86,7 +125,7 @@ diff -ruN a/etc/xdg/quickshell/aurora/MacWidgets.qml b/etc/xdg/quickshell/aurora
                  root.applyLyrics(text);
              }
          }
-@@ -515,8 +517,8 @@
+@@ -515,8 +519,8 @@
      Process {
          id: locProc
          command: ["sh", "-c",
@@ -97,7 +136,7 @@ diff -ruN a/etc/xdg/quickshell/aurora/MacWidgets.qml b/etc/xdg/quickshell/aurora
          stdout: StdioCollector {
              onStreamFinished: {
                  try {
-@@ -533,7 +535,7 @@
+@@ -533,7 +537,7 @@
      // a city typed in Settings
      Process {
          id: geoProc
@@ -106,7 +145,7 @@ diff -ruN a/etc/xdg/quickshell/aurora/MacWidgets.qml b/etc/xdg/quickshell/aurora
                    "--data-urlencode", "name=" + root.cityName.trim(), "-d", "count=1", "-d", "language=en", "-d", "format=json"]
          stdout: StdioCollector {
              onStreamFinished: {
-@@ -549,7 +551,7 @@
+@@ -549,7 +553,7 @@
      }
      Process {
          id: wxProc

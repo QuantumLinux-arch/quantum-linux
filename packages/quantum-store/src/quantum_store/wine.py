@@ -466,9 +466,17 @@ def parse_appx_manifest(manifest: Path) -> dict:
     out = {"display": "", "executable": ""}
     try:
         # Un manifiesto legítimo es pequeño; acotar antes de tocar expat (entidades).
-        if Path(manifest).stat().st_size > 2 * 1024 * 1024:
+        p = Path(manifest)
+        if p.stat().st_size > 2 * 1024 * 1024:
             return out
-        root = ET.parse(manifest).getroot()
+        raw = p.read_bytes()
+        if len(raw) > 2 * 1024 * 1024:
+            return out
+        # Sin DOCTYPE/ENTITY (XXE y expansión de entidades); se revisa también UTF-16.
+        probe = raw.decode("utf-16", errors="ignore") if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else raw.decode("utf-8", errors="ignore")
+        if re.search(r"<!\s*(DOCTYPE|ENTITY)\b", probe, re.I):
+            return out
+        root = ET.fromstring(raw)
     except (ET.ParseError, OSError, ValueError):
         return out
     identity = ""

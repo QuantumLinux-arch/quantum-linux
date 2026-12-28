@@ -22,6 +22,10 @@ Item {
     readonly property string cfgDir: host ? host.configDir : Quickshell.env("HOME") + "/.config/macwidgets"
     readonly property bool asleep: false
     property var stockSymbols: ["AAPL", "NVDA", "^GSPC", "BTC-USD"]
+    // Solo simbolos bursatiles validos de Yahoo Finance (sin &, ?, /, comillas ni ..).
+    readonly property var safeStockSymbols: (Array.isArray(stockSymbols) ? stockSymbols : []).filter(function(s) {
+        return typeof s === "string" && /^(?!.*\.\.)[A-Za-z0-9^][A-Za-z0-9.^=\-]{0,15}$/.test(s);
+    })
     // data is only fetched for widgets that are on the desktop
     function wants(type) { return host ? (host.rev >= 0 && host.count(type) > 0) : false; }
     function comp(type) {
@@ -35,7 +39,7 @@ Item {
         id: stockProc
         running: root.wantsStocks
         command: ["sh", "-c", "for s in \"$@\"; do curl -s --max-time 8 --max-filesize 500000 -A 'Mozilla/5.0' -G \"https://query1.finance.yahoo.com/v8/finance/chart/$s\" -d range=1d -d interval=15m "
-            + "| jq -c --arg s \"$s\" '{s: $s, name: (.chart.result[0].meta.shortName // $s), p: .chart.result[0].meta.regularMarketPrice, pc: .chart.result[0].meta.chartPreviousClose, c: [.chart.result[0].indicators.quote[0].close[] | select(. != null)]}' 2>/dev/null; sleep 0.3; done", "sh"].concat(root.stockSymbols)
+            + "| jq -c --arg s \"$s\" '{s: $s, name: (.chart.result[0].meta.shortName // $s), p: .chart.result[0].meta.regularMarketPrice, pc: .chart.result[0].meta.chartPreviousClose, c: [.chart.result[0].indicators.quote[0].close[] | select(. != null)]}' 2>/dev/null; sleep 0.3; done", "sh"].concat(root.safeStockSymbols)
         stdout: StdioCollector {
             onStreamFinished: {
                 var m = {}, l = text.split("\n");
@@ -694,7 +698,7 @@ Item {
         Item {
             readonly property var ctx: parent ? parent.ctx : null
             readonly property bool med: ctx && ctx.size !== "s"
-            readonly property var syms: root.stockSymbols
+            readonly property var syms: root.safeStockSymbols
             function chg(q) { return q && q.pc ? (q.p - q.pc) / q.pc * 100 : 0; }
             function col(q) { return ctx && ctx.mono ? ctx.fg : (chg(q) >= 0 ? "#30D158" : "#FF453A"); }
             // small: first symbol, big

@@ -36,6 +36,8 @@ Scope {
     readonly property string fontFamily: dock ? dock.fontFamily : "Open Runde"
     readonly property string boldFontFamily: hub && hub.boldFontFamily ? hub.boldFontFamily : "Open Runde Semibold"
     readonly property string configDir: Quickshell.env("HOME") + "/.config/macwidgets"
+    // Ruta real del script de letras (junto a este QML en /etc/xdg/quickshell/aurora)
+    readonly property string lyricsScript: decodeURIComponent(String(Qt.resolvedUrl("genius-lyrics.py")).replace(/^file:\/\//, ""))
 
     // Liquid Glass look = the Appearance sliders (Translucency / Blur / Liquid strength) of the Dock + Menu Bar
     readonly property real glassOpacity: dock ? dock.glassOpacity : 0.42
@@ -428,11 +430,11 @@ Scope {
             + "--data-urlencode \"album_name=$3\" -d \"duration=$4\" 2>/dev/null "
             + "|| curl -fsS --max-time 8 --max-filesize 1048576 -A \"$UA\" -G https://lrclib.net/api/search --data-urlencode \"q=$2 $1\" 2>/dev/null || true); "
             + "if printf '%s' \"$r\" | jq -e 'if type == \"array\" then any(.[]; (.syncedLyrics // \"\") != \"\") else (.syncedLyrics // \"\") != \"\" end' >/dev/null 2>&1; then printf '%s' \"$r\"; exit 0; fi; "
-            + "g=$(python3 \"$HOME/.config/quickshell/MacShell/genius-lyrics.py\" \"$2\" \"$1\" \"$HOME/.cache/macshell/lyrics\" 2>/dev/null || true); "
+            + "g=$(python3 \"$5\" \"$2\" \"$1\" \"$HOME/.cache/macshell/lyrics\" 2>/dev/null || true); "
             + "gp=$(printf '%s' \"$g\" | jq -r '.plain // empty' 2>/dev/null); "
             + "if [ -n \"$gp\" ]; then jq -nc --arg p \"$gp\" '{plainLyrics:$p}'; "
             + "elif [ -n \"$r\" ]; then printf '%s' \"$r\"; else printf '{}'; fi",
-            "sh", root.lrcTitle, root.lrcArtist, root.lrcAlbum, root.lrcDur]
+            "sh", root.lrcTitle, root.lrcArtist, root.lrcAlbum, root.lrcDur, root.lyricsScript]
         stdout: StdioCollector {
             onStreamFinished: {
                 if (root.lyricsReqKey !== root.trackKey) {            // the song changed while we were asking

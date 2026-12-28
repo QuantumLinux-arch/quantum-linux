@@ -14,6 +14,7 @@ import base64
 import email.message
 import io
 import os
+import socket
 import sys
 import tempfile
 import time
@@ -256,6 +257,68 @@ class WebImageTests(unittest.TestCase):
         with self.assertRaises(OSError):
             handler.redirect_request(None, None, 302, "Found", {},
                                      "http://127.0.0.1/secret")
+
+    def test_webimage_dns_pinning_y_resolver_publico(self):
+        sa = self.store_app
+        public = [(socket.AF_INET, socket.SOCK_STREAM, 0, "", ("93.184.216.34", 443))]
+        mixed = public + [(socket.AF_INET, socket.SOCK_STREAM, 0, "", ("127.0.0.1", 443))]
+        with mock.patch.object(sa.socket, "getaddrinfo", return_value=public) as gi:
+            self.assertEqual(sa._resolve_public("example.test", 443), public)
+            gi.assert_called_once()
+        with mock.patch.object(sa.socket, "getaddrinfo", return_value=mixed):
+            self.assertEqual(sa._resolve_public("example.test", 443), [])
+        with mock.patch.object(sa, "_resolve_public", return_value=public):
+            conn = sa._PinnedHTTPSConnection("example.test", 443)
+            conn._context = mock.Mock()
+            wrapped = object()
+            conn._context.wrap_socket.return_value = wrapped
+            sock = mock.Mock()
+            with mock.patch.object(sa.socket, "socket", return_value=sock):
+                conn.connect()
+            sock.connect.assert_called_once_with(("93.184.216.34", 443))
+            conn._context.wrap_socket.assert_called_once_with(sock, server_hostname="example.test")
+            self.assertIs(conn.sock, wrapped)
+        with mock.patch.object(sa, "_resolve_public", return_value=[]):
+            c2 = sa._PinnedHTTPSConnection("rebind.test", 443)
+            c2._context = mock.Mock()
+            with self.assertRaises(OSError):
+                c2.connect()
+            c2._context.wrap_socket.assert_not_called()
+
+
+class PendientesTests(unittest.TestCase):
+    def test_secureboot_sin_pw_en_log(self):
+        setup = (ROOT / "packages/quantum-secureboot/files/setup").read_text(encoding="utf-8")
+        self.assertNotIn("clave «$pw»", setup)
+        self.assertIn("confirma el registro con la clave que elegiste", setup)
+        patch = (ROOT / "fixes/patches/quantum-secureboot.patch").read_text(encoding="utf-8")
+        self.assertIn('+            && log "llave pedida: al reiniciar, confirma el registro con la clave que elegiste"', patch)
+        self.assertIn('-            && log "llave pedida: al reiniciar, confirma con la clave «$pw»"', patch)
+
+    def test_aurora_simbolos_y_ruta_letras(self):
+        e = (ROOT / "packages/quantum-shell/files/aurora/ExtraWidgets.qml").read_text(encoding="utf-8")
+        self.assertIn("safeStockSymbols", e)
+        self.assertIn("concat(root.safeStockSymbols)", e)
+        self.assertNotIn("concat(root.stockSymbols)", e)
+        self.assertIn("(?!.*\\.\\.)", e)
+        self.assertIn("readonly property var syms: root.safeStockSymbols", e)
+        m = (ROOT / "packages/quantum-shell/files/aurora/MacWidgets.qml").read_text(encoding="utf-8")
+        self.assertNotIn("MacShell/genius-lyrics.py", m)
+        self.assertIn('Qt.resolvedUrl("genius-lyrics.py")', m)
+        self.assertIn('python3 \\"$5\\"', m)
+
+    def test_wine_rechaza_dtd_y_entidades(self):
+        from quantum_store import wine
+        with tempfile.TemporaryDirectory(prefix="wine-xml-") as td:
+            p = Path(td) / "AppxManifest.xml"
+            p.write_text('<?xml version="1.0"?><!DOCTYPE foo [<!ENTITY xxe "boom">]><Package><Identity Name="X.Y"/></Package>', encoding="utf-8")
+            self.assertEqual(wine.parse_appx_manifest(p), {"display": "", "executable": ""})
+            p.write_text('<?xml version="1.0"?><Package><Identity Name="X.Y"/><Properties><DisplayName>App</DisplayName></Properties><Applications><Application Executable="bin/x.exe"/></Applications></Package>', encoding="utf-8")
+            got = wine.parse_appx_manifest(p)
+            self.assertEqual(got["display"], "App")
+            self.assertEqual(got["executable"], "bin/x.exe")
+            p.write_bytes('<?xml version="1.0" encoding="utf-16"?><!DOCTYPE foo><Package/>'.encode("utf-16"))
+            self.assertEqual(wine.parse_appx_manifest(p), {"display": "", "executable": ""})
 
 
 if __name__ == "__main__":

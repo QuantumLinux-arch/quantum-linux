@@ -7,6 +7,7 @@ Variables para desarrollo:
 """
 import argparse
 import hashlib
+import http.client
 import ipaddress
 import socket
 import urllib.parse
@@ -67,27 +68,32 @@ IMAGE_TIMEOUT = 15.0
 IMAGE_CACHE_MAX_BYTES = 256 * 1024 * 1024
 
 
-def _host_is_public(host: str) -> bool:
-    """True solo si todas las IPs resueltas son publicas (bloquea localhost/LAN)."""
+def _resolve_public(host: str, port: int = 443):
+    """Resuelve una vez y devuelve solo info de IPs publicas; lista vacia si hay alguna privada."""
     if not host:
-        return False
+        return []
     try:
-        infos = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
+        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
     except OSError:
-        return False
-    if not infos:
-        return False
+        return []
+    good = []
     for info in infos:
         addr = str(info[4][0]).split("%", 1)[0]
         try:
             ip = ipaddress.ip_address(addr)
         except ValueError:
-            return False
+            return []
         if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
             ip = ip.ipv4_mapped
         if not ip.is_global:
-            return False
-    return True
+            return []
+        good.append(info)
+    return good
+
+
+def _host_is_public(host: str) -> bool:
+    """True solo si todas las IPs resueltas son publicas (bloquea localhost/LAN)."""
+    return bool(_resolve_public(host, 443))
 
 
 def _safe_image_url(url: str, resolve: bool = True) -> bool:
@@ -109,7 +115,45 @@ class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-_IMAGE_OPENER = urllib.request.build_opener(_SafeRedirectHandler())
+class _PinnedHTTPSConnection(http.client.HTTPSConnection):
+    """HTTPS conectando a la IP ya validada (evita DNS rebinding entre comprobar y conectar)."""
+
+    def connect(self):
+        infos = _resolve_public(self.host, self.port)
+        if not infos:
+            raise OSError("host sin IP publica")
+        last = None
+        for family, socktype, proto, _canon, sockaddr in infos:
+            sock = None
+            try:
+                sock = socket.socket(family, socktype, proto)
+                if self.timeout is not socket._GLOBAL_DEFAULT_TIMEOUT:
+                    sock.settimeout(self.timeout)
+                if self.source_address:
+                    sock.bind(self.source_address)
+                sock.connect(sockaddr)
+                if self._tunnel_host:
+                    self.sock = sock
+                    self._tunnel()
+                    sock = self.sock
+                self.sock = self._context.wrap_socket(sock, server_hostname=self._tunnel_host or self.host)
+                return
+            except OSError as exc:
+                last = exc
+                if sock is not None:
+                    try:
+                        sock.close()
+                    except OSError:
+                        pass
+        raise last or OSError("no se pudo conectar")
+
+
+class _PinnedHTTPSHandler(urllib.request.HTTPSHandler):
+    def https_open(self, req):
+        return self.do_open(_PinnedHTTPSConnection, req, context=self._context)
+
+
+_IMAGE_OPENER = urllib.request.build_opener(_SafeRedirectHandler(), _PinnedHTTPSHandler())
 
 
 def _read_capped(resp, limit: int, deadline: float) -> bytes:
