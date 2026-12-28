@@ -345,7 +345,7 @@ Variants {
                             Txt {
                                 Layout.fillWidth: true
                                 visible: text !== ""
-                                text: win.notif ? win.notif.body.replace(/<[^>]+>/g, "").replace(/\s+/g, " ") : ""
+                                text: win.notif ? String(win.notif.body || "").slice(0, 1000).replace(/<[^>]{0,200}>/g, "").replace(/\s+/g, " ") : ""
                                 color: Qt.rgba(1, 1, 1, 0.65); font.pixelSize: 12; elide: Text.ElideRight
                             }
                         }

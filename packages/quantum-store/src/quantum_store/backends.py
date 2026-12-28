@@ -227,6 +227,8 @@ class Flathub:
             if id_ not in installed:
                 raise
             d = {}
+        if not isinstance(d, dict):
+            d = {}
         shots = []
         for s in (d.get("screenshots", []) or [])[:6]:
             if not isinstance(s, dict):
@@ -236,9 +238,14 @@ class Flathub:
             sizes.sort(key=lambda z: abs(_safe_int(z.get("width")) - 750))
             if sizes:
                 shots.append(sizes[0]["src"])
-        desc = re.sub(r"<[^>]+>", " ", d.get("description", "")).strip()
-        desc = re.sub(r"\s+", " ", desc)
-        rel = (d.get("releases") or [{}])[0]
+        raw_desc = d.get("description", "")
+        if not isinstance(raw_desc, str):
+            raw_desc = str(raw_desc or "")
+        # Acotar antes del regex: `<[^>]+>` con '<' repetidos es cuadratico (ReDoS).
+        desc = re.sub(r"<[^>]{0,512}>", " ", raw_desc[:8000])
+        desc = re.sub(r"\s+", " ", desc).strip()[:8000]
+        rels = d.get("releases") or [{}]
+        rel = rels[0] if isinstance(rels, list) and rels and isinstance(rels[0], dict) else {}
         return {**item("flathub", id_, d.get("name") or local_name, d.get("summary"),
                        d.get("icon") or f"theme:{id_}", id_ in installed,
                        local_version or rel.get("version", ""), _("Flathub")),

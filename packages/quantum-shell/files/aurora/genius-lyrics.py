@@ -86,7 +86,10 @@ def fetch_genius_lyrics(artist, title, cache_dir):
     try:
         req = urllib.request.Request(search_url, headers=headers)
         with urllib.request.urlopen(req, timeout=7) as resp:
-            data = json.loads(resp.read().decode("utf-8", "ignore"))
+            raw_json = resp.read(1024 * 1024 + 1)
+            if len(raw_json) > 1024 * 1024:
+                return None
+            data = json.loads(raw_json.decode("utf-8", "ignore"))
 
         song_path = None
         sections = data.get("response", {}).get("sections", [])
@@ -103,7 +106,10 @@ def fetch_genius_lyrics(artist, title, cache_dir):
         song_url = f"https://genius.com{song_path}"
         req_page = urllib.request.Request(song_url, headers=headers)
         with urllib.request.urlopen(req_page, timeout=8) as page_resp:
-            html = page_resp.read().decode("utf-8", "ignore")
+            raw_html = page_resp.read(2 * 1024 * 1024 + 1)
+            if len(raw_html) > 2 * 1024 * 1024:
+                return None
+            html = raw_html.decode("utf-8", "ignore")
 
         parser = GeniusLyricsParser()
         parser.feed(html)
@@ -115,7 +121,7 @@ def fetch_genius_lyrics(artist, title, cache_dir):
             if containers:
                 raw = "\n".join(containers)
                 raw = re.sub(r'<br\s*/?>', '\n', raw)
-                raw = re.sub(r'<[^>]+>', '', raw)
+                raw = re.sub(r'<[^>]{0,512}>', '', raw[:200000])
                 lyrics_text = raw.strip()
 
         if lyrics_text and len(lyrics_text) >= 20:

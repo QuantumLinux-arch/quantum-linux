@@ -56,8 +56,12 @@ def _get_json(url: str, timeout: float = 12):
 
 
 def _clean(text, limit: int = 240) -> str:
-    text = re.sub(r"<[^>]+>", " ", html.unescape(str(text or "")))
-    return re.sub(r"\s+", " ", text).strip()[:limit]
+    # Texto remoto: se acota ANTES de cualquier regex. Con `<[^>]+>` y una
+    # entrada larga de '<' sin '>' el motor de regex escala de forma cuadratica
+    # (ReDoS); el tope previo y el cuantificador acotado lo hacen lineal.
+    raw = str(text or "")[:2048]
+    raw = re.sub(r"<[^>]{0,512}>", " ", html.unescape(raw))
+    return re.sub(r"\s+", " ", raw).strip()[:limit]
 
 
 def _money(cents, currency: str) -> str:

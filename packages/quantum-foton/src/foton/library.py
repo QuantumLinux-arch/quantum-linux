@@ -463,10 +463,14 @@ def art_search(term):
     req = urllib.request.Request(f"https://store.steampowered.com/api/storesearch/?term={q}&l=spanish&cc=US",
                                  headers={"User-Agent": UA})
     with urllib.request.urlopen(req, timeout=12) as r:
-        items = json.load(r).get("items") or []
+        data = _read_json_response(r, 2 * 1024 * 1024)
+    items = (data.get("items") or []) if isinstance(data, dict) else []
+    if not isinstance(items, list):
+        items = []
     return [{"id": str(it["id"]), "name": it.get("name", ""),
              "cover": f"{STEAM_CDN}/{it['id']}/library_600x900.jpg",
-             "hero": f"{STEAM_CDN}/{it['id']}/library_hero.jpg"} for it in items[:8] if it.get("id")]
+             "hero": f"{STEAM_CDN}/{it['id']}/library_hero.jpg"}
+            for it in items[:8] if isinstance(it, dict) and it.get("id")]
 
 
 def all_games(lookup=False):

@@ -49,6 +49,42 @@ diff -ruN a/etc/xdg/quickshell/aurora/assets/about-info.sh b/etc/xdg/quickshell/
          home_url="https://quantumlinux-arch.github.io/"
          ;;
  esac
+diff -ruN a/etc/xdg/quickshell/aurora/genius-lyrics.py b/etc/xdg/quickshell/aurora/genius-lyrics.py
+--- a/etc/xdg/quickshell/aurora/genius-lyrics.py	2026-12-24 16:55:44.000000000 -0800
++++ b/etc/xdg/quickshell/aurora/genius-lyrics.py	2026-12-27 22:04:13.867671700 -0800
+@@ -86,7 +86,10 @@
+     try:
+         req = urllib.request.Request(search_url, headers=headers)
+         with urllib.request.urlopen(req, timeout=7) as resp:
+-            data = json.loads(resp.read().decode("utf-8", "ignore"))
++            raw_json = resp.read(1024 * 1024 + 1)
++            if len(raw_json) > 1024 * 1024:
++                return None
++            data = json.loads(raw_json.decode("utf-8", "ignore"))
+ 
+         song_path = None
+         sections = data.get("response", {}).get("sections", [])
+@@ -103,7 +106,10 @@
+         song_url = f"https://genius.com{song_path}"
+         req_page = urllib.request.Request(song_url, headers=headers)
+         with urllib.request.urlopen(req_page, timeout=8) as page_resp:
+-            html = page_resp.read().decode("utf-8", "ignore")
++            raw_html = page_resp.read(2 * 1024 * 1024 + 1)
++            if len(raw_html) > 2 * 1024 * 1024:
++                return None
++            html = raw_html.decode("utf-8", "ignore")
+ 
+         parser = GeniusLyricsParser()
+         parser.feed(html)
+@@ -115,7 +121,7 @@
+             if containers:
+                 raw = "\n".join(containers)
+                 raw = re.sub(r'<br\s*/?>', '\n', raw)
+-                raw = re.sub(r'<[^>]+>', '', raw)
++                raw = re.sub(r'<[^>]{0,512}>', '', raw[:200000])
+                 lyrics_text = raw.strip()
+ 
+         if lyrics_text and len(lyrics_text) >= 20:
 diff -ruN a/etc/xdg/quickshell/quantum/components/IconButton.qml b/etc/xdg/quickshell/quantum/components/IconButton.qml
 --- a/etc/xdg/quickshell/quantum/components/IconButton.qml	2026-12-24 16:55:44.000000000 -0800
 +++ b/etc/xdg/quickshell/quantum/components/IconButton.qml	2026-12-26 14:23:41.383672100 -0800
@@ -760,7 +796,7 @@ diff -ruN a/etc/xdg/quickshell/quantum/modules/bar/SystemArea.qml b/etc/xdg/quic
  }
 diff -ruN a/etc/xdg/quickshell/quantum/modules/island/Island.qml b/etc/xdg/quickshell/quantum/modules/island/Island.qml
 --- a/etc/xdg/quickshell/quantum/modules/island/Island.qml	2026-12-24 16:55:44.000000000 -0800
-+++ b/etc/xdg/quickshell/quantum/modules/island/Island.qml	2026-12-26 14:21:33.236949100 -0800
++++ b/etc/xdg/quickshell/quantum/modules/island/Island.qml	2026-12-27 22:04:13.883821400 -0800
 @@ -117,7 +117,7 @@
              : "idle"
          // tamaño de cada forma
@@ -796,6 +832,15 @@ diff -ruN a/etc/xdg/quickshell/quantum/modules/island/Island.qml b/etc/xdg/quick
                  }
              }
  
+@@ -363,7 +365,7 @@
+                             Txt {
+                                 Layout.fillWidth: true
+                                 visible: text !== ""
+-                                text: win.notif ? win.notif.body.replace(/<[^>]+>/g, "").replace(/\s+/g, " ") : ""
++                                text: win.notif ? String(win.notif.body || "").slice(0, 1000).replace(/<[^>]{0,200}>/g, "").replace(/\s+/g, " ") : ""
+                                 color: Qt.rgba(1, 1, 1, 0.65); font.pixelSize: 12; elide: Text.ElideRight
+                             }
+                         }
 @@ -539,7 +541,6 @@
                  }
              }
@@ -804,6 +849,18 @@ diff -ruN a/etc/xdg/quickshell/quantum/modules/island/Island.qml b/etc/xdg/quick
      }
  }
  }
+diff -ruN a/etc/xdg/quickshell/quantum/modules/lock/cards/NotifsCard.qml b/etc/xdg/quickshell/quantum/modules/lock/cards/NotifsCard.qml
+--- a/etc/xdg/quickshell/quantum/modules/lock/cards/NotifsCard.qml	2026-12-24 16:55:44.000000000 -0800
++++ b/etc/xdg/quickshell/quantum/modules/lock/cards/NotifsCard.qml	2026-12-27 22:04:13.902041600 -0800
+@@ -60,7 +60,7 @@
+                         Txt {
+                             required property var modelData
+                             width: col.width
+-                            text: Settings.lock.showNotifContent ? (modelData.summary + "  " + (modelData.body || "")).replace(/<[^>]+>/g, "")
++                            text: Settings.lock.showNotifContent ? (String(modelData.summary || "") + "  " + String(modelData.body || "")).slice(0, 1000).replace(/<[^>]{0,200}>/g, "")
+                                                                  : (g.modelData.items.length === 1 ? I18n.t("Notificación nueva") : I18n.t("Notificaciones nuevas"))
+                             color: Theme.fgMuted; font.pixelSize: Theme.textSmall + 1
+                             elide: Text.ElideRight
 diff -ruN a/etc/xdg/quickshell/quantum/services/Ai.qml b/etc/xdg/quickshell/quantum/services/Ai.qml
 --- a/etc/xdg/quickshell/quantum/services/Ai.qml	2026-12-24 16:55:44.000000000 -0800
 +++ b/etc/xdg/quickshell/quantum/services/Ai.qml	2026-12-26 12:07:43.460167700 -0800

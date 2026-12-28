@@ -1,7 +1,14 @@
 diff -ruN a/usr/lib/quantum-store/quantum_store/app.py b/usr/lib/quantum-store/quantum_store/app.py
 --- a/usr/lib/quantum-store/quantum_store/app.py	2026-12-13 08:43:20.000000000 -0800
-+++ b/usr/lib/quantum-store/quantum_store/app.py	2026-12-26 14:24:48.278711200 -0800
-@@ -12,6 +12,7 @@
++++ b/usr/lib/quantum-store/quantum_store/app.py	2026-12-27 22:04:13.840731000 -0800
+@@ -7,11 +7,14 @@
+ """
+ import argparse
+ import hashlib
++import ipaddress
++import socket
+ import urllib.parse
+ import json
  import os
  import re
  import shutil
@@ -9,7 +16,139 @@ diff -ruN a/usr/lib/quantum-store/quantum_store/app.py b/usr/lib/quantum-store/q
  import sys
  import threading
  import time
-@@ -103,6 +104,7 @@
+@@ -65,30 +68,125 @@
+         return img, img.size()
+ 
+ 
++MAX_IMAGE_BYTES = 8 * 1024 * 1024
++IMAGE_TIMEOUT = 15.0
++IMAGE_CACHE_MAX_BYTES = 256 * 1024 * 1024
++
++
++def _host_is_public(host: str) -> bool:
++    """True solo si todas las IPs resueltas son publicas (bloquea localhost/LAN)."""
++    if not host:
++        return False
++    try:
++        infos = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
++    except OSError:
++        return False
++    if not infos:
++        return False
++    for info in infos:
++        addr = str(info[4][0]).split("%", 1)[0]
++        try:
++            ip = ipaddress.ip_address(addr)
++        except ValueError:
++            return False
++        if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
++            ip = ip.ipv4_mapped
++        if not ip.is_global:
++            return False
++    return True
++
++
++def _safe_image_url(url: str, resolve: bool = True) -> bool:
++    """Solo https, sin credenciales y, si resolve, con host publico (anti-SSRF)."""
++    try:
++        parts = urllib.parse.urlsplit(url)
++        _ = parts.port
++    except ValueError:
++        return False
++    if parts.scheme != "https" or not parts.hostname or parts.username or parts.password:
++        return False
++    return not resolve or _host_is_public(parts.hostname)
++
++
++class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
++    def redirect_request(self, req, fp, code, msg, headers, newurl):
++        if not _safe_image_url(newurl):
++            raise OSError("redireccion de imagen no permitida")
++        return super().redirect_request(req, fp, code, msg, headers, newurl)
++
++
++_IMAGE_OPENER = urllib.request.build_opener(_SafeRedirectHandler())
++
++
++def _read_capped(resp, limit: int, deadline: float) -> bytes:
++    parts: list[bytes] = []
++    total = 0
++    while True:
++        if time.monotonic() > deadline:
++            raise TimeoutError("imagen: tiempo agotado")
++        chunk = resp.read(1 << 16)
++        if not chunk:
++            break
++        total += len(chunk)
++        if total > limit:
++            raise ValueError("imagen demasiado grande")
++        parts.append(chunk)
++    return b"".join(parts)
++
++
++def _prune_image_cache(images_dir: Path, keep: Path) -> None:
++    try:
++        files = [p for p in images_dir.iterdir() if p.is_file() and p != keep]
++        files.sort(key=lambda p: p.stat().st_mtime)
++        total = sum(p.stat().st_size for p in files)
++        for p in files:
++            if total <= IMAGE_CACHE_MAX_BYTES:
++                break
++            try:
++                size = p.stat().st_size
++                p.unlink()
++                total -= size
++            except OSError:
++                pass
++    except OSError:
++        pass
++
++
+ class WebImageProvider(QQuickImageProvider):
+-    """image://web/<url> → íconos y capturas de internet guardados en disco."""
++    """image://web/<url> -> iconos y capturas de internet guardados en disco."""
+ 
+     def __init__(self):
+         super().__init__(QQuickImageProvider.ImageType.Image)
+ 
+     def requestImage(self, url, requested):
+         url = urllib.parse.unquote(url)
++        if not _safe_image_url(url):
++            return QImage(), QSize()
+         path = CACHE / "images" / hashlib.sha1(url.encode()).hexdigest()
+         if not path.exists():
+             try:
+                 req = urllib.request.Request(url, headers={"User-Agent": UA})
+-                with urllib.request.urlopen(req, timeout=20) as r:
+-                    data = r.read()
++                deadline = time.monotonic() + IMAGE_TIMEOUT
++                with _IMAGE_OPENER.open(req, timeout=min(IMAGE_TIMEOUT, 10)) as r:
++                    if not (r.headers.get_content_type() or "").startswith("image/"):
++                        return QImage(), QSize()
++                    if not _safe_image_url(r.geturl()):
++                        return QImage(), QSize()
++                    data = _read_capped(r, MAX_IMAGE_BYTES, deadline)
++                if not data:
++                    return QImage(), QSize()
+                 path.parent.mkdir(parents=True, exist_ok=True)
+-                path.write_bytes(data)
+-            except OSError:
++                tmp = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
++                tmp.write_bytes(data)
++                tmp.replace(path)
++                _prune_image_cache(path.parent, path)
++            except (OSError, ValueError, TimeoutError):
+                 return QImage(), QSize()
+         img = QImage(str(path))
+         if requested.width() > 0 and requested.height() > 0 and not img.isNull():
+             img = img.scaled(requested, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
+         return img, img.size()
+ 
+-
+ class Store(QObject):
+     homeChanged = pyqtSignal()
+     resultsChanged = pyqtSignal()
+@@ -103,6 +201,7 @@
      def __init__(self):
          super().__init__()
          self._home, self._results, self._details = {}, {}, {}
@@ -17,7 +156,7 @@ diff -ruN a/usr/lib/quantum-store/quantum_store/app.py b/usr/lib/quantum-store/q
          self._jobs, self._installed = [], []
          self._busy = set()
          self._colors = {}
-@@ -120,6 +122,9 @@
+@@ -120,6 +219,9 @@
      @pyqtProperty("QVariant", notify=homeChanged)
      def home(self): return self._home
  
@@ -27,7 +166,7 @@ diff -ruN a/usr/lib/quantum-store/quantum_store/app.py b/usr/lib/quantum-store/q
      @pyqtProperty("QVariant", notify=resultsChanged)
      def results(self): return self._results
  
-@@ -174,13 +179,15 @@
+@@ -174,13 +276,15 @@
                  self.toast.emit(_("No pude conectarme. Revisa tu internet."))
              res = None
          kind = tag.split(":", 1)[0]
@@ -46,7 +185,7 @@ diff -ruN a/usr/lib/quantum-store/quantum_store/app.py b/usr/lib/quantum-store/q
                  self.resultsChanged.emit()
          elif kind == "details" and tag == f"details:{self._details_gen}":
              if res is None:
-@@ -424,15 +431,43 @@
+@@ -424,15 +528,43 @@
  
      @pyqtSlot(str)
      def launch(self, key):
@@ -95,7 +234,7 @@ diff -ruN a/usr/lib/quantum-store/quantum_store/app.py b/usr/lib/quantum-store/q
      def cancel(self, key):
 diff -ruN a/usr/lib/quantum-store/quantum_store/backends.py b/usr/lib/quantum-store/quantum_store/backends.py
 --- a/usr/lib/quantum-store/quantum_store/backends.py	2026-12-13 08:43:20.000000000 -0800
-+++ b/usr/lib/quantum-store/quantum_store/backends.py	2026-12-26 13:51:06.045126600 -0800
++++ b/usr/lib/quantum-store/quantum_store/backends.py	2026-12-27 22:04:13.826425500 -0800
 @@ -34,26 +34,46 @@
  
  
@@ -197,9 +336,12 @@ diff -ruN a/usr/lib/quantum-store/quantum_store/backends.py b/usr/lib/quantum-st
  
      def details(self, id_, installed=None):
          if installed is None:
-@@ -187,10 +228,12 @@
+@@ -186,16 +227,25 @@
+             if id_ not in installed:
                  raise
              d = {}
++        if not isinstance(d, dict):
++            d = {}
          shots = []
 -        for s in d.get("screenshots", [])[:6]:
 -            sizes = [z for z in s.get("sizes", []) if isinstance(z, dict) and z.get("src")]
@@ -212,8 +354,21 @@ diff -ruN a/usr/lib/quantum-store/quantum_store/backends.py b/usr/lib/quantum-st
 +            sizes.sort(key=lambda z: abs(_safe_int(z.get("width")) - 750))
              if sizes:
                  shots.append(sizes[0]["src"])
-         desc = re.sub(r"<[^>]+>", " ", d.get("description", "")).strip()
-@@ -233,7 +276,11 @@
+-        desc = re.sub(r"<[^>]+>", " ", d.get("description", "")).strip()
+-        desc = re.sub(r"\s+", " ", desc)
+-        rel = (d.get("releases") or [{}])[0]
++        raw_desc = d.get("description", "")
++        if not isinstance(raw_desc, str):
++            raw_desc = str(raw_desc or "")
++        # Acotar antes del regex: `<[^>]+>` con '<' repetidos es cuadratico (ReDoS).
++        desc = re.sub(r"<[^>]{0,512}>", " ", raw_desc[:8000])
++        desc = re.sub(r"\s+", " ", desc).strip()[:8000]
++        rels = d.get("releases") or [{}]
++        rel = rels[0] if isinstance(rels, list) and rels and isinstance(rels[0], dict) else {}
+         return {**item("flathub", id_, d.get("name") or local_name, d.get("summary"),
+                        d.get("icon") or f"theme:{id_}", id_ in installed,
+                        local_version or rel.get("version", ""), _("Flathub")),
+@@ -233,7 +283,11 @@
          d = http_json(f"{self.API}/search/{urllib.parse.quote(q)}?by=name-desc", ttl=1800,
                        cache_name=f"aur-{safe_name(q)}.json")
          inst = self.installed()

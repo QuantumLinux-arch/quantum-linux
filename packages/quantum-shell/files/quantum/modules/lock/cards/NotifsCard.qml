@@ -60,7 +60,7 @@ LockCard {
                         Txt {
                             required property var modelData
                             width: col.width
-                            text: Settings.lock.showNotifContent ? (modelData.summary + "  " + (modelData.body || "")).replace(/<[^>]+>/g, "")
+                            text: Settings.lock.showNotifContent ? (String(modelData.summary || "") + "  " + String(modelData.body || "")).slice(0, 1000).replace(/<[^>]{0,200}>/g, "")
                                                                  : (g.modelData.items.length === 1 ? "Notificación nueva" : "Notificaciones nuevas")
                             color: Theme.fgMuted; font.pixelSize: Theme.textSmall + 1
                             elide: Text.ElideRight

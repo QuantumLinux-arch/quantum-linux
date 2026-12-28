@@ -1,6 +1,6 @@
 diff -ruN a/usr/lib/quantum-foton/foton/library.py b/usr/lib/quantum-foton/foton/library.py
 --- a/usr/lib/quantum-foton/foton/library.py	2026-12-20 14:04:42.000000000 -0800
-+++ b/usr/lib/quantum-foton/foton/library.py	2026-12-26 13:51:08.457212300 -0800
++++ b/usr/lib/quantum-foton/foton/library.py	2026-12-27 22:04:13.811485100 -0800
 @@ -44,6 +44,45 @@
  COVERS_CACHE = Path(os.environ.get("XDG_CACHE_HOME", HOME / ".cache")) / "quantum" / "foton-covers.json"
  
@@ -110,7 +110,24 @@ diff -ruN a/usr/lib/quantum-foton/foton/library.py b/usr/lib/quantum-foton/foton
                               icon="heroic")
                  out.append(entry)
          if out:
-@@ -461,10 +506,10 @@
+@@ -418,10 +463,14 @@
+     req = urllib.request.Request(f"https://store.steampowered.com/api/storesearch/?term={q}&l=spanish&cc=US",
+                                  headers={"User-Agent": UA})
+     with urllib.request.urlopen(req, timeout=12) as r:
+-        items = json.load(r).get("items") or []
++        data = _read_json_response(r, 2 * 1024 * 1024)
++    items = (data.get("items") or []) if isinstance(data, dict) else []
++    if not isinstance(items, list):
++        items = []
+     return [{"id": str(it["id"]), "name": it.get("name", ""),
+              "cover": f"{STEAM_CDN}/{it['id']}/library_600x900.jpg",
+-             "hero": f"{STEAM_CDN}/{it['id']}/library_hero.jpg"} for it in items[:8] if it.get("id")]
++             "hero": f"{STEAM_CDN}/{it['id']}/library_hero.jpg"}
++            for it in items[:8] if isinstance(it, dict) and it.get("id")]
+ 
+ 
+ def all_games(lookup=False):
+@@ -461,10 +510,10 @@
  
  
  def load_win_games():
@@ -124,7 +141,7 @@ diff -ruN a/usr/lib/quantum-foton/foton/library.py b/usr/lib/quantum-foton/foton
  
  
  def save_win_games(games):
-@@ -506,10 +551,10 @@
+@@ -506,10 +555,10 @@
  
  def cover_lookup(name):
      """Busca la portada en Steam por nombre (sin cuenta ni clave). Se guarda en caché."""
@@ -138,7 +155,7 @@ diff -ruN a/usr/lib/quantum-foton/foton/library.py b/usr/lib/quantum-foton/foton
      key = name.lower()
      if key in cache:
          return cache[key]
-@@ -519,18 +564,22 @@
+@@ -519,18 +568,22 @@
          req = urllib.request.Request(f"https://store.steampowered.com/api/storesearch/?term={q}&l=spanish&cc=US",
                                       headers={"User-Agent": UA})
          with urllib.request.urlopen(req, timeout=10) as r:
@@ -166,7 +183,7 @@ diff -ruN a/usr/lib/quantum-foton/foton/library.py b/usr/lib/quantum-foton/foton
      return appid
  
  
-@@ -552,9 +601,15 @@
+@@ -552,9 +605,15 @@
      """Los agregados a mano y cada carpeta de ~/Juegos que tenga un .exe."""
      out, used = [], set()
      for w in load_win_games():
@@ -185,7 +202,7 @@ diff -ruN a/usr/lib/quantum-foton/foton/library.py b/usr/lib/quantum-foton/foton
      if GAMES_DIR.is_dir():
          for d in sorted(p for p in GAMES_DIR.iterdir() if p.is_dir()):
              exes = exe_candidates(d)
-@@ -603,19 +658,28 @@
+@@ -603,19 +662,28 @@
  # --------------------------------------------------------------- catálogo
  
  def catalog():
@@ -222,7 +239,7 @@ diff -ruN a/usr/lib/quantum-foton/foton/library.py b/usr/lib/quantum-foton/foton
          out.append(g)
      return out
  
-@@ -643,6 +707,8 @@
+@@ -643,6 +711,8 @@
  
  def install_flatpak(ref, progress=None):
      """Instala un juego de Flathub para este usuario; avisa el avance (0..1)."""
@@ -231,7 +248,7 @@ diff -ruN a/usr/lib/quantum-foton/foton/library.py b/usr/lib/quantum-foton/foton
      subprocess.run(["flatpak", "remote-add", "--user", "--if-not-exists", "flathub",
                      "https://dl.flathub.org/repo/flathub.flatpakrepo"], capture_output=True)
      p = subprocess.Popen(["flatpak", "install", "--user", "-y", "--noninteractive", "flathub", ref],
-@@ -744,34 +810,66 @@
+@@ -744,34 +814,66 @@
      req = urllib.request.Request("https://api.github.com/repos/GloriousEggroll/proton-ge-custom/releases/latest",
                                   headers={"User-Agent": UA, "Accept": "application/vnd.github+json"})
      with urllib.request.urlopen(req, timeout=20) as r:

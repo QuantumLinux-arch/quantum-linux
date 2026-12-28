@@ -7,6 +7,8 @@ Variables para desarrollo:
 """
 import argparse
 import hashlib
+import ipaddress
+import socket
 import urllib.parse
 import json
 import os
@@ -60,29 +62,124 @@ class IconProvider(QQuickImageProvider):
         return img, img.size()
 
 
+MAX_IMAGE_BYTES = 8 * 1024 * 1024
+IMAGE_TIMEOUT = 15.0
+IMAGE_CACHE_MAX_BYTES = 256 * 1024 * 1024
+
+
+def _host_is_public(host: str) -> bool:
+    """True solo si todas las IPs resueltas son publicas (bloquea localhost/LAN)."""
+    if not host:
+        return False
+    try:
+        infos = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
+    except OSError:
+        return False
+    if not infos:
+        return False
+    for info in infos:
+        addr = str(info[4][0]).split("%", 1)[0]
+        try:
+            ip = ipaddress.ip_address(addr)
+        except ValueError:
+            return False
+        if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+            ip = ip.ipv4_mapped
+        if not ip.is_global:
+            return False
+    return True
+
+
+def _safe_image_url(url: str, resolve: bool = True) -> bool:
+    """Solo https, sin credenciales y, si resolve, con host publico (anti-SSRF)."""
+    try:
+        parts = urllib.parse.urlsplit(url)
+        _ = parts.port
+    except ValueError:
+        return False
+    if parts.scheme != "https" or not parts.hostname or parts.username or parts.password:
+        return False
+    return not resolve or _host_is_public(parts.hostname)
+
+
+class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not _safe_image_url(newurl):
+            raise OSError("redireccion de imagen no permitida")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+_IMAGE_OPENER = urllib.request.build_opener(_SafeRedirectHandler())
+
+
+def _read_capped(resp, limit: int, deadline: float) -> bytes:
+    parts: list[bytes] = []
+    total = 0
+    while True:
+        if time.monotonic() > deadline:
+            raise TimeoutError("imagen: tiempo agotado")
+        chunk = resp.read(1 << 16)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > limit:
+            raise ValueError("imagen demasiado grande")
+        parts.append(chunk)
+    return b"".join(parts)
+
+
+def _prune_image_cache(images_dir: Path, keep: Path) -> None:
+    try:
+        files = [p for p in images_dir.iterdir() if p.is_file() and p != keep]
+        files.sort(key=lambda p: p.stat().st_mtime)
+        total = sum(p.stat().st_size for p in files)
+        for p in files:
+            if total <= IMAGE_CACHE_MAX_BYTES:
+                break
+            try:
+                size = p.stat().st_size
+                p.unlink()
+                total -= size
+            except OSError:
+                pass
+    except OSError:
+        pass
+
+
 class WebImageProvider(QQuickImageProvider):
-    """image://web/<url> → íconos y capturas de internet guardados en disco."""
+    """image://web/<url> -> iconos y capturas de internet guardados en disco."""
 
     def __init__(self):
         super().__init__(QQuickImageProvider.ImageType.Image)
 
     def requestImage(self, url, requested):
         url = urllib.parse.unquote(url)
+        if not _safe_image_url(url):
+            return QImage(), QSize()
         path = CACHE / "images" / hashlib.sha1(url.encode()).hexdigest()
         if not path.exists():
             try:
                 req = urllib.request.Request(url, headers={"User-Agent": UA})
-                with urllib.request.urlopen(req, timeout=20) as r:
-                    data = r.read()
+                deadline = time.monotonic() + IMAGE_TIMEOUT
+                with _IMAGE_OPENER.open(req, timeout=min(IMAGE_TIMEOUT, 10)) as r:
+                    if not (r.headers.get_content_type() or "").startswith("image/"):
+                        return QImage(), QSize()
+                    if not _safe_image_url(r.geturl()):
+                        return QImage(), QSize()
+                    data = _read_capped(r, MAX_IMAGE_BYTES, deadline)
+                if not data:
+                    return QImage(), QSize()
                 path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_bytes(data)
-            except OSError:
+                tmp = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+                tmp.write_bytes(data)
+                tmp.replace(path)
+                _prune_image_cache(path.parent, path)
+            except (OSError, ValueError, TimeoutError):
                 return QImage(), QSize()
         img = QImage(str(path))
         if requested.width() > 0 and requested.height() > 0 and not img.isNull():
             img = img.scaled(requested, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
         return img, img.size()
-
 
 class Store(QObject):
     homeChanged = pyqtSignal()
