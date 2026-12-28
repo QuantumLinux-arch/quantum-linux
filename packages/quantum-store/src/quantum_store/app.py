@@ -149,6 +149,8 @@ def _prune_image_cache(images_dir: Path, keep: Path) -> None:
 class WebImageProvider(QQuickImageProvider):
     """image://web/<url> -> iconos y capturas de internet guardados en disco."""
 
+    TTL = 7 * 24 * 3600
+
     def __init__(self):
         super().__init__(QQuickImageProvider.ImageType.Image)
 
@@ -157,7 +159,12 @@ class WebImageProvider(QQuickImageProvider):
         if not _safe_image_url(url):
             return QImage(), QSize()
         path = CACHE / "images" / hashlib.sha1(url.encode()).hexdigest()
-        if not path.exists():
+        fresh = False
+        try:
+            fresh = path.is_file() and (time.time() - path.stat().st_mtime) < self.TTL
+        except OSError:
+            fresh = False
+        if not fresh:
             try:
                 req = urllib.request.Request(url, headers={"User-Agent": UA})
                 deadline = time.monotonic() + IMAGE_TIMEOUT
@@ -167,7 +174,9 @@ class WebImageProvider(QQuickImageProvider):
                     if not _safe_image_url(r.geturl()):
                         return QImage(), QSize()
                     data = _read_capped(r, MAX_IMAGE_BYTES, deadline)
-                if not data:
+                # No cachear bytes que no decodifican como imagen (Content-Type es
+                # controlado por el servidor y no basta para validar el contenido).
+                if not data or QImage.fromData(data).isNull():
                     return QImage(), QSize()
                 path.parent.mkdir(parents=True, exist_ok=True)
                 tmp = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
@@ -175,9 +184,18 @@ class WebImageProvider(QQuickImageProvider):
                 tmp.replace(path)
                 _prune_image_cache(path.parent, path)
             except (OSError, ValueError, TimeoutError):
-                return QImage(), QSize()
+                # Si la red falla y habia una copia valida, se sirve la copia.
+                if not path.is_file():
+                    return QImage(), QSize()
         img = QImage(str(path))
-        if requested.width() > 0 and requested.height() > 0 and not img.isNull():
+        if img.isNull():
+            # Cache envenenada/corrupta: se descarta para que el siguiente intento la renueve.
+            try:
+                path.unlink()
+            except OSError:
+                pass
+            return QImage(), QSize()
+        if requested.width() > 0 and requested.height() > 0:
             img = img.scaled(requested, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
         return img, img.size()
 

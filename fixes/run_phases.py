@@ -157,10 +157,29 @@ def ensure_dirs() -> None:
     # Los logs se abren en modo append por fase; se limpian al empezar 'all'.
 
 
+def base_dir_error() -> str:
+    lines = [
+        f"No existe el directorio de paquetes oficiales: {BASE_DIR}",
+        "Este pipeline no es autonomo: necesita los paquetes oficiales 2.7 extraidos",
+        "(carpetas quantum-*-1.0.0-* con .PKGINFO) en repo-real/.",
+        "Copia repo-real/ ahi o define las variables de entorno:",
+        "  QUANTUM_BASE_DIR=/ruta/a/repo-real   (paquetes oficiales extraidos)",
+        "  QUANTUM_LOG_DIR=/ruta/a/quantum-log  (carpeta que contiene repo-real/)",
+        "  QUANTUM_FIX_OUT=/ruta/salida         (opcional: paquetes y estado)",
+        "Ver fixes/README.md (seccion 'Datos externos necesarios').",
+    ]
+    return chr(10).join(lines) + chr(10)
+
+
 # --------------------------------------------------------------------------- Fase 0
 def phase_baseline(manifest: dict, state: dict) -> bool:
     log = LOGS_DIR / "00-baseline.log"
     log.write_text("", encoding="utf-8")
+    if not BASE_DIR.is_dir():
+        msg = base_dir_error()
+        log.write_text(msg, encoding="utf-8")
+        print(msg, end="", file=sys.stderr)
+        return False
     ok = True
     with open(log, "a", encoding="utf-8") as f:
         f.write("== Verificación de versiones base (paquetes oficiales extraídos) ==\n")
@@ -322,6 +341,9 @@ def apply_patch(pkg: dict, wd: Path, log: Path) -> bool:
 
 
 def phase_patch(manifest: dict, state: dict) -> bool:
+    if not BASE_DIR.is_dir():
+        print(base_dir_error(), end="", file=sys.stderr)
+        return False
     if WORK_DIR.exists():
         shutil.rmtree(WORK_DIR)
     (WORK_DIR / "logs").mkdir(parents=True, exist_ok=True)
@@ -410,6 +432,9 @@ def generate_pkgbuild(pkg: dict, wd: Path) -> None:
 
 
 def phase_build(manifest: dict, state: dict) -> bool:
+    if not BASE_DIR.is_dir():
+        print(base_dir_error(), end="", file=sys.stderr)
+        return False
     if PKGS_DIR.exists():
         shutil.rmtree(PKGS_DIR)
     PKGS_DIR.mkdir(parents=True)
@@ -550,6 +575,7 @@ def print_status(manifest: dict, state: dict) -> None:
         print("== Paquetes compilados ==")
         for a in arts:
             print(f"  {a['file']}  {a['size']} B  sha256={a['sha256']}")
+    print(f"Paquetes base: {BASE_DIR}" + ("" if BASE_DIR.is_dir() else "  [FALTA: define QUANTUM_BASE_DIR o copia repo-real/]"))
     print(f"Salida: {OUT_DIR}")
     print(f"Estado: {STATE_FILE}")
 

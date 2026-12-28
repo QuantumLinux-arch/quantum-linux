@@ -634,6 +634,15 @@ class WebImageProviderTests(unittest.TestCase):
     def setUp(self):
         from pathlib import Path as _P
         self.old_cache = self.store_app.CACHE
+        # WebImageProvider solo acepta https publico desde la ronda 27; estas
+        # pruebas usan un servidor local http://127.0.0.1 para comprobar la cache.
+        # Se permite unicamente la URL base del servidor de prueba y se mantiene
+        # la validacion real para cualquier otra URL.
+        self.old_safe = self.store_app._safe_image_url
+        base, orig = self.base_url, self.old_safe
+        self.store_app._safe_image_url = (
+            lambda url, resolve=True: url.startswith(base + "/") or orig(url, resolve=resolve)
+        )
         self.cache = self.tmp / f"cache-{self._testMethodName}"
         self.cache.mkdir(parents=True, exist_ok=True)
         self.store_app.CACHE = self.cache
@@ -641,6 +650,7 @@ class WebImageProviderTests(unittest.TestCase):
         self.size = self.QSize(32, 32)
 
     def tearDown(self):
+        self.store_app._safe_image_url = self.old_safe
         self.store_app.CACHE = self.old_cache
 
     def img_path(self, url: str):

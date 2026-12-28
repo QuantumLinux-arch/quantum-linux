@@ -9,6 +9,25 @@ los assets del release, junto a la bitácora). El repo local de GitHub está
 desactualizado; por eso los parches se aplican sobre los paquetes oficiales y no
 solo sobre las fuentes antiguas del repo.
 
+## Datos externos necesarios (no están en este repo)
+
+El pipeline no es autónomo: `repo-real/` (paquetes oficiales 2.7 extraídos, con sus
+`.PKGINFO`/`.MTREE`) y la carpeta de salida `fixes-out/` viven **fuera** del
+repositorio. Por defecto se buscan en la carpeta hermana `../Quantum Linux - Log/`
+del repo (`repo-real/` y `fixes-out/`).
+
+Antes de ejecutar `baseline`, `patch` o `build`:
+
+- Copia `repo-real/` en esa carpeta hermana, o define
+  `QUANTUM_BASE_DIR=/ruta/a/repo-real`.
+- Opcionalmente define `QUANTUM_FIX_OUT=/ruta/salida` (o
+  `QUANTUM_LOG_DIR=/ruta/a/quantum-log`).
+- Comprueba con `python3 fixes/run_phases.py status`: la línea «Paquetes base»
+  muestra la ruta y avisa si falta.
+
+Si `repo-real/` no existe, esas fases fallan de inmediato con un mensaje que
+indica las variables a definir, sin ejecutar nada a medias.
+
 ## Fases
 
 | Fase | ID | Qué hace | Comprobación de salida |
@@ -40,9 +59,10 @@ Requisitos: WSL Arch con `builder`, `makepkg`, `patch`, `zstd`, `bsdtar`,
 `/root/vm` con el ISO oficial, kernel/initramfs extraídos, clave SSH, unidad
 `quantum-vm.service`, servidor HTTP `vm_share_server.py` y KVM.
 
-Variables opcionales: `QUANTUM_LOG_DIR`, `QUANTUM_BASE_DIR` (por defecto
-`Quantum Linux - Log/repo-real`), `QUANTUM_FIX_OUT` (por defecto
-`Quantum Linux - Log/fixes-out`), `QUANTUM_FIX_WORK` (`/home/builder/qfix`),
+Variables de entorno: `QUANTUM_LOG_DIR` (por defecto la carpeta hermana
+`../Quantum Linux - Log` del repo), `QUANTUM_BASE_DIR` (por defecto
+`<QUANTUM_LOG_DIR>/repo-real`), `QUANTUM_FIX_OUT` (por defecto
+`<QUANTUM_LOG_DIR>/fixes-out`), `QUANTUM_FIX_WORK` (`/home/builder/qfix`) y
 `QUANTUM_BUILDER`.
 
 ## Paquetes y parches
