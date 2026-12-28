@@ -19,7 +19,7 @@ Rectangle {
         id: pbRow
         anchors.centerIn: parent; spacing: 8
         Sym { text: "play_arrow"; size: pb.big ? 30 : 22; fill: 1; color: "white" }
-        T { text: "Jugar"; color: "white"; font.pixelSize: pb.big ? 19 : 14; font.weight: Font.Bold }
+        T { text: tr.t("Jugar"); color: "white"; font.pixelSize: pb.big ? 19 : 14; font.weight: Font.Bold }
     }
     MouseArea { id: pbArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: pb.clicked() }
 }

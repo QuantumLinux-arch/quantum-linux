@@ -983,6 +983,18 @@ def main():
         QIcon.setThemeName("Papirus-Dark")
     fm = Files()
     engine = QQmlApplicationEngine()
+    try:
+        import quantum_i18n
+        quantum_i18n.qml(engine)          # tr.t("…") en QML
+    except ImportError:
+        from PyQt6.QtCore import QObject, pyqtSlot
+
+        class _Tr(QObject):
+            @pyqtSlot(str, result=str)
+            def t(self, s):
+                return s
+        _tr = _Tr(engine)
+        engine.rootContext().setContextProperty("tr", _tr)
     engine.addImageProvider("icon", IconProvider())
     engine.addImageProvider("thumb", ThumbProvider())
     # carpetas (o file://… como las pasan otras apps); si es un archivo, se abre su carpeta

@@ -20,14 +20,14 @@ Item {
         : (o.end ? ("Gratis hasta el " + o.end) : "Gratis por tiempo limitado")
 
     opacity: 0
-    transform: Translate { id: tr; y: 18 }
+    transform: Translate { id: slide; y: 18 }
     Component.onCompleted: appear.start()
     SequentialAnimation {
         id: appear
         PauseAnimation { duration: Math.min(card.order, 14) * 35 }
         ParallelAnimation {
             NumberAnimation { target: card; property: "opacity"; to: 1; duration: 300; easing.type: Easing.OutCubic }
-            NumberAnimation { target: tr; property: "y"; to: 0; duration: 380; easing.type: Easing.OutCubic }
+            NumberAnimation { target: slide; property: "y"; to: 0; duration: 380; easing.type: Easing.OutCubic }
         }
     }
 

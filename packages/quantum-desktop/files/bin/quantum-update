@@ -36,17 +36,67 @@ if [ -n "$list" ]; then
     printf '\n  Antes de actualizar se guarda una copia del sistema por si algo falla.\n\n'
 fi
 
-if sudo pacman -Syu --noconfirm; then
-    command -v flatpak >/dev/null && flatpak update -y --noninteractive
+status=0
+if [ -n "$list" ]; then
+    printf '  Autoriza la actualización en la ventana de contraseña del escritorio.\n'
+    printf '  Si usas el teclado numérico, revisa Bloq Num y la distribución del teclado.\n\n'
+    # El agente gráfico gestiona las respuestas y los reintentos de PAM.
+    PASO='
+    lock=/var/lib/pacman/db.lck
+    i=0
+    while pgrep -x pacman >/dev/null; do
+        [ $i -eq 0 ] && printf "\n  Hay otra instalación en curso (por ejemplo, en Quantum Store). Esperando a que termine…\n"
+        i=$((i + 1)); [ $i -gt 300 ] && break; sleep 2
+    done
+    if [ -e $lock ] && ! pgrep -x pacman >/dev/null; then
+        rm -f $lock && printf "\n  Se quitó un bloqueo que quedó de una instalación anterior que no terminó.\n"
+    fi
+    if ! pacman -Sy; then
+        printf "\n  Algunos servidores no respondieron. Buscando servidores que funcionen (puede tardar un minuto)…\n"
+        command -v reflector >/dev/null && reflector --latest 20 --protocol https --sort rate --save /etc/pacman.d/mirrorlist
+        pacman -Syy || exit 1
+    fi
+    # primero las llaves de Arch: con llaves vencidas la actualización falla por «firma inválida»
+    pacman -S --needed --noconfirm archlinux-keyring >/dev/null 2>&1
+    pacman -Su --noconfirm || exit 1
+    # Cryogenic se retiró en la 2.8: se desinstala (al quitarlo, su servicio deja la CPU como estaba)
+    if pacman -Q cryogenic >/dev/null 2>&1 && pacman -R --noconfirm cryogenic >/dev/null 2>&1; then
+        printf "\n  Se quitó Cryogenic: ya no forma parte de Quantum.\n"
+    fi
+'
+    /usr/bin/pkexec --disable-internal-agent /usr/bin/sh -c "$PASO" || status=$?
+    # sin la ventana de contraseña del escritorio (por ejemplo, en la consola) se pide aquí mismo
+    if [ "$status" -eq 127 ] && [ -t 0 ]; then
+        printf '\n  No apareció la ventana de contraseña. Escríbela aquí:\n'
+        status=0
+        sudo -p "  Contraseña: " sh -c "$PASO" || status=$?
+    fi
+fi
+
+if [ "$status" -eq 0 ] && command -v flatpak >/dev/null; then
+    # «-y» responde a las confirmaciones de Flatpak y permite solicitar autorización gráfica.
+    flatpak update -y || status=1
+fi
+
+case "$status" in
+0)
     printf '\n  %s%sListo: Quantum Linux está al día… supongo.%s\n' "$b" "$g" "$n"
     # el hook de pacman anotó qué se actualizó: el escritorio pide reiniciar
     if [ -s /run/quantum/reboot-required ]; then
         printf '  %sReinicia para que se apliquen los cambios%s (Quantum te lo va a pedir).\n' "$b" "$n"
     fi
-else
-    printf '\n  %sLa actualización no terminó.%s Tu sistema no cambió de forma parcial:\n' "$r" "$n"
-    printf '  si algo quedó mal, elige la copia anterior en el menú de arranque.\n'
-fi
+    ;;
+126)
+    printf '\n  %sSe canceló la autorización de la actualización.%s\n' "$r" "$n"
+    ;;
+127)
+    printf '\n  %sPolkit no pudo autorizar la actualización.%s Revisa el mensaje anterior.\n' "$r" "$n"
+    ;;
+*)
+    printf '\n  %sLa actualización no terminó.%s Revisa el error que aparece arriba.\n' "$r" "$n"
+    ;;
+esac
 qs -c quantum ipc call updates check >/dev/null 2>&1
 echo
 read -rp "  Presiona Enter para cerrar…"
+exit "$status"

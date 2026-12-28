@@ -11,6 +11,7 @@ Singleton {
 
     property bool launcherOpen: false
     property bool clipboardMode: false
+    property bool emojiOpen: false
     property bool controlCenterOpen: false
     property bool sessionOpen: false
     property bool dashboardOpen: false
@@ -20,6 +21,9 @@ Singleton {
     property bool wallpapersOpen: false
     property bool personalizeOpen: false
     property bool aiOpen: false
+    // «Editar escritorio» (clic derecho): tocar cada parte para cambiarla por la de otro estilo y mover las cosas
+    property bool editMode: false
+    function editDesktop(): void { closeAll(); editMode = true; }
     property bool gameMode: false
     // Paneles grandes cargados bajo demanda (ver shell.qml): true mientras están
     // abiertos y unos ms después para terminar su animación de cierre.
@@ -35,13 +39,18 @@ Singleton {
     // La bienvenida solo se carga si falta completarla o si alguien la pide (ahorra memoria)
     property bool welcomeRequested: false
     property var welcome: null              // la bienvenida cargada (para el IPC de shell.qml)
+    property var whatsNew: null             // la ventana de Novedades (después de actualizar y reiniciar)
     // colores de la carátula de lo que suena (los pone la isla); vacío = los de Quantum
     property var musicColors: []
     function tint(i: int, fallback: color): color { return musicColors.length ? musicColors[i % musicColors.length] : fallback; }
     property bool locked: false             // lo marca Lock.qml (pausa el fondo animado)
+    // modo en vivo (ISO sin instalar): «liveuser» no tiene contraseña, la pantalla de bloqueo se abre con Enter
+    property bool live: false
+    Process { running: true; command: ["test", "-d", "/run/archiso"]; onExited: code => root.live = code === 0 }
 
     function closeAll(): void {
         launcherOpen = false;
+        emojiOpen = false;
         controlCenterOpen = false;
         sessionOpen = false;
         dashboardOpen = false;
@@ -52,13 +61,57 @@ Singleton {
     }
 
     function toggleLauncher(clipboard: bool): void {
+        // Aurora: Inicio es Spotlight (y el portapapeles, el suyo)
+        if (Parts.launcher === "aurora" && Aurora.on) { closeAll(); Aurora.call("spotlight", clipboard ? "clipboard" : "toggle"); return; }
         const opening = !launcherOpen || clipboardMode !== clipboard;
         closeAll();
         clipboardMode = clipboard;
         launcherOpen = opening;
     }
 
+    function toggleEmojis(): void {
+        const opening = !emojiOpen && !locked && Settings.loaded && Wm.screen !== null;
+        closeAll();
+        emojiOpen = opening;
+    }
+
+    function sendEmoji(emoji: string, previousWindow: var): void {
+        emojiDelivery.emoji = emoji;
+        emojiDelivery.previousWindow = previousWindow;
+        emojiDelivery.restart();
+    }
+
+    // Deja que Wayfire devuelva el foco al retirar la superficie de la capa overlay.
+    Timer {
+        id: emojiDelivery
+        interval: 120
+        property string emoji: ""
+        property var previousWindow: null
+        onTriggered: {
+            const canType = !root.locked && !root.emojiOpen
+                && previousWindow && previousWindow === Wm.active;
+            Quickshell.execDetached(["sh", "-c",
+                'wl-copy -- "$1" || exit; '
+                + 'if [ "$2" = type ] && command -v wtype >/dev/null && wtype -- "$1"; then exit; fi; '
+                + 'exec notify-send -a "Quantum Shell" -t 2500 "Emoji copiado, pégalo con Ctrl + V"',
+                "quantum-emojis", emoji, canType ? "type" : "copy"]);
+            emoji = "";
+            previousWindow = null;
+        }
+    }
+
     function toggleControlCenter(): void {
+        if (Parts.cc === "aurora" && Aurora.on) { closeAll(); Aurora.call("controlcenter", "toggle"); return; }
+        if (Serp.on) { const p = Serp.panel; closeAll(); Serp.panel = p; Serp.toggle("control"); return; }
+        const opening = !controlCenterOpen;
+        closeAll();
+        controlCenterOpen = opening;
+    }
+
+    // Campana de notificaciones: abre donde están las notificaciones. Con el centro de control de Aurora
+    // mezclado con otra barra, las notificaciones las recibe Quantum: abrir el de Aurora las mostraba vacías.
+    function toggleNotifications(): void {
+        if (!Notifs.active && Aurora.on) { closeAll(); Aurora.call("notifications", "open"); return; }
         if (Serp.on) { const p = Serp.panel; closeAll(); Serp.panel = p; Serp.toggle("control"); return; }
         const opening = !controlCenterOpen;
         closeAll();
@@ -81,7 +134,7 @@ Singleton {
     }
 
     function hoverDashboard(): void {
-        if (dashboardOpen || launcherOpen || controlCenterOpen || sessionOpen || wallpapersOpen || aiOpen)
+        if (dashboardOpen || launcherOpen || emojiOpen || controlCenterOpen || sessionOpen || wallpapersOpen || aiOpen)
             return;
         dashboardHover = true;
         dashboardOpen = true;
@@ -119,19 +172,37 @@ Singleton {
     // Abre Personalizar directo en una página (ej. «display» desde la luz nocturna)
     function personalizePage(page: string): void {
         closeAll();
-        Settings.setUi("page", page);
+        personalizeStart = page;                 // la ventana la abre en esa página (al abrirse o al instante si ya está)
         personalizeOpen = true;
     }
+    property string personalizeStart: ""
 
     function toggleNightLight(): void {
         Settings.set("display", "nightLight", !Settings.display.nightLight);
     }
 
     // Modo juego: quita animaciones y desenfoque de Wayfire para ganar FPS.
+    // El cambio se ve al instante, pero Wayfire se reconfigura una sola vez y medio segundo después del último
+    // toque: activarlo y desactivarlo muy seguido recargaba plugins sin parar (pantalla que parpadea o en negro).
     function setGameMode(on: bool): void {
         gameMode = on;
-        Quickshell.execDetached(["quantum-theme", "gamemode", on ? "on" : "off"]);
+        gameModeTimer.restart();
     }
+    property string _gameModeApplied: ""
+    Timer {
+        id: gameModeTimer
+        interval: 500
+        onTriggered: {
+            const want = root.gameMode ? "on" : "off";
+            if (want === root._gameModeApplied)
+                return;
+            if (gameModeProc.running) { restart(); return; }
+            root._gameModeApplied = want;
+            gameModeProc.command = ["quantum-theme", "gamemode", want];
+            gameModeProc.running = true;
+        }
+    }
+    Process { id: gameModeProc }
 
     Timer { id: launcherOff; interval: 300; onTriggered: if (!root.launcherOpen) root.launcherLoaded = false }
     Timer { id: ccOff; interval: 300; onTriggered: if (!root.controlCenterOpen) root.controlCenterLoaded = false }
@@ -167,12 +238,16 @@ Singleton {
 
         function launcher(): void { root.toggleLauncher(false); }
         function clipboard(): void { root.toggleLauncher(true); }
+        function emojis(): void { root.toggleEmojis(); }
         function controlCenter(): void { root.toggleControlCenter(); }
+        function notifications(): void { root.toggleNotifications(); }
         function wifi(): void { root.openWifi(); }
         function session(): void { root.toggleSession(); }
         function dashboard(): void { root.toggleDashboard(); }
         function wallpapers(): void { root.toggleWallpapers(); }
         function personalize(): void { root.personalize(); }
+        function editDesktop(): void { root.editDesktop(); }
+        function personalizePage(page: string): void { root.personalizePage(page); }   // la usa Aurora («Estilos de Quantum…»)
         function nightLight(): void { root.toggleNightLight(); }
         function ai(): void { root.toggleAi(); }
         function snapLayouts(): void { root.snapRequested(); }

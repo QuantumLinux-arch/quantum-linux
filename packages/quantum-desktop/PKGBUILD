@@ -5,12 +5,12 @@
 
 pkgname=quantum-desktop
 pkgver=1.0.0
-pkgrel=35
+pkgrel=36
 pkgdesc="Escritorio de Quantum Linux sobre Wayfire"
 arch=('any')
 url="https://github.com/quantum-linux"
 license=('GPL-3.0-or-later')
-depends=('wayfire' 'quantum-wayfire-decor' 'quantum-display' 'quantum-files' 'quantum-shell' 'quantum-ayuda' 'quantum-drivers' 'ffmpeg' 'quantum-branding' 'python' 'matugen'
+depends=('quantum-settings' 'wayfire' 'quantum-wayfire-decor' 'quantum-display' 'quantum-files' 'quantum-shell' 'quantum-ayuda' 'quantum-drivers' 'ffmpeg' 'quantum-branding' 'python' 'python-pillow' 'matugen'
          'hypridle' 'polkit-gnome' 'xdg-desktop-portal' 'xdg-desktop-portal-wlr' 'xdg-desktop-portal-gtk'
          'kitty' 'qt6ct' 'qt5ct' 'adw-gtk-theme' 'adwaita-cursors' 'default-cursors' 'papirus-icon-theme'
          'wlr-randr' 'wdisplays' 'glib2' 'grim' 'slurp' 'swappy' 'wl-clipboard' 'cliphist' 'brightnessctl' 'playerctl'
@@ -22,6 +22,10 @@ _files="$startdir/files"
 package() {
   cd "$_files"
   install -Dm755 bin/quantum-theme "$pkgdir/usr/bin/quantum-theme"
+  install -Dm755 bin/quantum-avatar "$pkgdir/usr/bin/quantum-avatar"
+  install -Dm755 bin/quantum-cursors "$pkgdir/usr/bin/quantum-cursors"
+  install -Dm755 bin/quantum-profile "$pkgdir/usr/bin/quantum-profile"
+  install -Dm755 lib/quantum/bin/kitty "$pkgdir/usr/lib/quantum/bin/kitty"
   install -Dm755 bin/quantum-displays "$pkgdir/usr/bin/quantum-displays"
   install -Dm755 bin/quantum-screenshot "$pkgdir/usr/bin/quantum-screenshot"
   install -Dm755 bin/quantum-session "$pkgdir/usr/bin/quantum-session"

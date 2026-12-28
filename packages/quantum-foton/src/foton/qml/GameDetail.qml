@@ -1,14 +1,25 @@
 import QtQuick
+import QtQuick.Controls as Controls
 import QtQuick.Layouts
 
-// Ficha de un juego de la tienda.
+// Ficha de la biblioteca o la tienda.
 Overlay {
     id: d
     property string gid: ""
+    property string libraryKey: ""
     // el juego se vuelve a leer del catálogo para ver el avance de la instalación en vivo
-    readonly property var g: (foton.catalog || []).find(x => x.id === gid) || null
-    function show(game) { if (game) { gid = game.id; open(); forceActiveFocus(); } }
-    cardHeight: 600
+    readonly property var g: libraryKey ? (foton?.games ?? []).find(x => x.key === libraryKey) || null
+        : (foton?.catalog ?? []).find(x => x.id === gid) || null
+    readonly property string gameKey: g ? g.key : ""
+
+    function show(game) {
+        if (!game) return;
+        gid = game.id;
+        libraryKey = game.source ? game.key : "";
+        open();
+        forceActiveFocus();
+    }
+    cardHeight: 650
 
     Item {
         anchors.fill: parent
@@ -57,29 +68,39 @@ Overlay {
                 Flow {
                     Layout.fillWidth: true
                     spacing: 8
-                    Fact { icon: "sell"; text: "Gratis" }
-                    Fact { icon: "category"; text: d.g ? d.g.genre : "" }
-                    Fact { icon: d.g && d.g.kind === "steam" ? "cloud" : "deployed_code"; text: d.g && d.g.kind === "steam" ? "Steam" : "Linux (Flathub)" }
+                    Fact { icon: "sell"; text: d.libraryKey ? "" : tr.t("Gratis") }
+                    Fact { icon: "category"; text: d.g?.genre || "" }
+                    Fact {
+                        icon: d.g && (d.g.kind === "steam" || d.g.source === "steam") ? "cloud" : "deployed_code"
+                        text: !d.g ? "" : d.libraryKey ? window.srcName(d.g.source)
+                            : d.g.kind === "steam" ? tr.t("Steam") : tr.t("Linux (Flathub)")
+                    }
                     Fact { icon: d.g && d.g.spec === "bajo" ? "eco" : "memory"; text: d.g ? window.specName(d.g.spec) : "" }
                 }
-                T { Layout.fillWidth: true; Layout.topMargin: 4; text: d.g ? d.g.desc : ""; color: theme.muted; font.pixelSize: 15; wrapMode: Text.WordWrap; maximumLineCount: 4 }
+                T {
+                    Layout.fillWidth: true; Layout.topMargin: 4
+                    visible: text !== ""
+                    text: d.g?.desc || ""
+                    color: theme.muted; font.pixelSize: 15; wrapMode: Text.WordWrap; maximumLineCount: 4
+                }
                 RowLayout {
                     visible: !!d.g && (!!d.g.note || d.g.kind === "steam")
                     spacing: 8
                     Sym { text: "info"; size: 18; color: theme.primary }
                     T {
                         text: !d.g ? "" : d.g.note ? d.g.note
-                            : "Se instala desde Steam: te pedirá iniciar sesión (la cuenta es gratis)."
+                            : tr.t("Se instala desde Steam: te pedirá iniciar sesión (la cuenta es gratis).")
                         color: theme.primary; font.pixelSize: 13; font.weight: Font.DemiBold
                     }
                 }
-                InstallButton { Layout.topMargin: 10; g: d.g; big: true }
+                InstallButton { Layout.topMargin: 10; visible: !d.libraryKey; g: visible ? d.g : null; big: true }
+                PlayButton { Layout.topMargin: 10; visible: !!d.libraryKey && !!d.g; big: true; onClicked: foton.play(d.gameKey) }
                 // Roblox: gráficos papa (texturas y calidad al mínimo, sin pasto ni antialiasing)
                 RowLayout {
-                    visible: !!d.g && d.g.ref === "org.vinegarhq.Sober" && d.g.installed
+                    visible: !!d.g && (d.g.roblox || d.g.ref === "org.vinegarhq.Sober") && d.g.installed
                     Layout.topMargin: 6; spacing: 10
-                    ToolPill { icon: "bolt"; text: "Gráficos papa"; on: foton.tools.potato; onClicked: foton.setPotato(!on) }
-                    T { text: "Más FPS en PCs modestos. Se aplica al abrir Roblox."; color: theme.muted; font.pixelSize: 13 }
+                    ToolPill { icon: "bolt"; text: tr.t("Gráficos papa"); on: foton?.tools.potato ?? false; onClicked: foton.setPotato(!on) }
+                    T { text: tr.t("Más FPS en PCs modestos. Se aplica al abrir Roblox."); color: theme.muted; font.pixelSize: 13 }
                 }
             }
         }

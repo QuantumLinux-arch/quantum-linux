@@ -515,6 +515,18 @@ def main():
 
     store = Store()
     engine = QQmlApplicationEngine()
+    try:
+        import quantum_i18n
+        quantum_i18n.qml(engine)          # tr.t("…") en QML
+    except ImportError:
+        from PyQt6.QtCore import QObject, pyqtSlot
+
+        class _Tr(QObject):
+            @pyqtSlot(str, result=str)
+            def t(self, s):
+                return s
+        _tr = _Tr(engine)
+        engine.rootContext().setContextProperty("tr", _tr)
     engine.addImageProvider("icon", IconProvider())
     engine.addImageProvider("web", WebImageProvider())
     engine.rootContext().setContextProperty("store", store)

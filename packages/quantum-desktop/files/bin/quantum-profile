@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Apps de cada perfil de Quantum (bienvenida y Personalizar → Perfil). Instala solo lo que falta, en una terminal
+# para que se vea el avance; si no falta nada, no abre nada.
+# Uso: quantum-profile apps work|gaming|full
+set -u
+[[ "${1:-}" == "apps" ]] || { echo "Uso: quantum-profile apps work|gaming|full" >&2; exit 2; }
+lang="${LANG:-es}"
+case "$lang" in
+    pt*) lo="libreoffice-fresh-pt-br"; tb="thunderbird-i18n-pt-br" ;;
+    en*) lo=""; tb="" ;;
+    *)   lo="libreoffice-fresh-es"; tb="thunderbird-i18n-es-es" ;;
+esac
+case "${2:-}" in
+    work)   pkgs=(libreoffice-fresh $lo thunderbird $tb) ;;
+    gaming) pkgs=(gamemode lib32-gamemode mangohud lib32-mangohud) ;;
+    *)      pkgs=() ;;
+esac
+missing=()
+for p in "${pkgs[@]}"; do pacman -Qq "$p" >/dev/null 2>&1 || missing+=("$p"); done
+if [[ "${2:-}" == "gaming" ]]; then
+    notify-send -a "Quantum" -i foton "Perfil Gaming listo" \
+        "Rendimiento está en la barra. Para aún más FPS, activa el modo rendimiento en Centro Quantum → Sistema." 2>/dev/null || true
+fi
+(( ${#missing[@]} )) || exit 0
+title="Instalando las apps de tu perfil"
+script="echo -e '\e[1;38;2;143;134;255m$title\e[0m\n'; sudo pacman -S --needed --noconfirm ${missing[*]}; s=\$?; echo; \
+if [ \$s -eq 0 ]; then echo -e '\e[1;32mListo.\e[0m'; notify-send -a Quantum 'Las apps de tu perfil están listas'; \
+else echo -e '\e[1;31mAlgo falló (código '\$s'). Puedes reintentarlo en Personalizar → Perfil.\e[0m'; fi; \
+read -rp 'Presiona Enter para cerrar...'"
+exec kitty --title "$title" bash -c "$script"

@@ -50,7 +50,7 @@ ShellRoot {
     Personalize {}
     LazyLoader {
         id: emojiLoader
-        EmojiPanel { onClosed: emojiLoader.active = false }
+        EmojiPanel { onPanelClosed: emojiLoader.active = false }
     }
     Connections {
         target: Shell

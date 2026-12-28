@@ -3,7 +3,7 @@
     "mode": "dark",
     "dynamicColors": false,
     "accent": "#6A5CFF",
-    "wallpaper": "quantum:live",
+    "wallpaper": "/usr/share/backgrounds/quantum/animados/pulsar.mp4",
     "panelOpacity": 0.86,
     "blur": true,
     "textScale": 1.0,

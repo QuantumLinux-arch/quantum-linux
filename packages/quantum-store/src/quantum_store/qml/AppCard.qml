@@ -26,12 +26,12 @@ Rectangle {
 
     // entrada escalonada
     opacity: 0
-    transform: Translate { id: tr; y: 16 }
+    transform: Translate { id: slide; y: 16 }
     Component.onCompleted: { appear.start(); }
     ParallelAnimation {
         id: appear
         NumberAnimation { target: card; property: "opacity"; to: 1; duration: 280; easing.type: Easing.OutCubic }
-        NumberAnimation { target: tr; property: "y"; to: 0; duration: 340; easing.type: Easing.OutCubic }
+        NumberAnimation { target: slide; property: "y"; to: 0; duration: 340; easing.type: Easing.OutCubic }
     }
 
     RowLayout {
