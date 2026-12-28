@@ -111,6 +111,32 @@ class RedosTests(unittest.TestCase):
             d = src.details("org.demo.App", {})
             self.assertEqual(d["description"], "")
 
+    def test_ai_clean_html_acotado(self):
+        import importlib.machinery
+        import importlib.util
+
+        path = ROOT / "packages/quantum-shell/files/quantum-ai"
+        loader = importlib.machinery.SourceFileLoader("qai_under_test", str(path))
+        spec = importlib.util.spec_from_loader("qai_under_test", loader)
+        mod = importlib.util.module_from_spec(spec)
+        loader.exec_module(mod)
+        t0 = time.perf_counter()
+        out = mod._clean_html("<" * 200_000)
+        self.assertLess(time.perf_counter() - t0, 0.5)
+        self.assertLessEqual(len(out), 4096)
+        self.assertEqual(mod._clean_html("<b>Hola</b> &amp; mundo"), "Hola & mundo")
+
+    def test_widgets_curl_con_tope(self):
+        root = ROOT / "packages/quantum-shell/files"
+        w = (root / "quantum/services/Weather.qml").read_text(encoding="utf-8")
+        self.assertIn("--max-filesize 300000", w)
+        e = (root / "aurora/ExtraWidgets.qml").read_text(encoding="utf-8")
+        self.assertIn("--max-filesize 500000", e)
+        m = (root / "aurora/MacWidgets.qml").read_text(encoding="utf-8")
+        self.assertIn("--max-filesize 1048576", m)
+        self.assertIn("--max-filesize 300000", m)
+        self.assertIn("text.length > 2_000_000", m)
+
     def test_qml_regex_acotados(self):
         qmls = [
             ROOT / "packages/quantum-shell/files/quantum/modules/island/Island.qml",

@@ -423,9 +423,9 @@ Scope {
         id: lrcProc
         command: ["sh", "-c",
             "UA='macshell-widgets (quickshell)'; "
-            + "r=$(curl -fsS --max-time 8 -A \"$UA\" -G https://lrclib.net/api/get --data-urlencode \"track_name=$1\" --data-urlencode \"artist_name=$2\" "
+            + "r=$(curl -fsS --max-time 8 --max-filesize 1048576 -A \"$UA\" -G https://lrclib.net/api/get --data-urlencode \"track_name=$1\" --data-urlencode \"artist_name=$2\" "
             + "--data-urlencode \"album_name=$3\" -d \"duration=$4\" 2>/dev/null "
-            + "|| curl -fsS --max-time 8 -A \"$UA\" -G https://lrclib.net/api/search --data-urlencode \"q=$2 $1\" 2>/dev/null || true); "
+            + "|| curl -fsS --max-time 8 --max-filesize 1048576 -A \"$UA\" -G https://lrclib.net/api/search --data-urlencode \"q=$2 $1\" 2>/dev/null || true); "
             + "if printf '%s' \"$r\" | jq -e 'if type == \"array\" then any(.[]; (.syncedLyrics // \"\") != \"\") else (.syncedLyrics // \"\") != \"\" end' >/dev/null 2>&1; then printf '%s' \"$r\"; exit 0; fi; "
             + "g=$(python3 \"$HOME/.config/quickshell/MacShell/genius-lyrics.py\" \"$2\" \"$1\" \"$HOME/.cache/macshell/lyrics\" 2>/dev/null || true); "
             + "gp=$(printf '%s' \"$g\" | jq -r '.plain // empty' 2>/dev/null); "
@@ -439,6 +439,7 @@ Scope {
                     Qt.callLater(root.fetchLyrics);
                     return;
                 }
+                if (text.length > 2_000_000) { root.lyricsState = "none"; return; }
                 root.applyLyrics(text);
             }
         }
@@ -515,8 +516,8 @@ Scope {
     Process {
         id: locProc
         command: ["sh", "-c",
-            "o=$(curl -fsS --max-time 8 https://ipwho.is/ 2>/dev/null); "
-            + "case \"$o\" in *'\"latitude\"'*) printf '%s' \"$o\";; *) curl -fsS --max-time 8 https://ipapi.co/json/;; esac"]
+            "o=$(curl -fsS --max-time 8 --max-filesize 300000 https://ipwho.is/ 2>/dev/null); "
+            + "case \"$o\" in *'\"latitude\"'*) printf '%s' \"$o\";; *) curl -fsS --max-time 8 --max-filesize 300000 https://ipapi.co/json/;; esac"]
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
@@ -533,7 +534,7 @@ Scope {
     // a city typed in Settings
     Process {
         id: geoProc
-        command: ["curl", "-fsS", "--max-time", "8", "-G", "https://geocoding-api.open-meteo.com/v1/search",
+        command: ["curl", "-fsS", "--max-time", "8", "--max-filesize", "300000", "-G", "https://geocoding-api.open-meteo.com/v1/search",
                   "--data-urlencode", "name=" + root.cityName.trim(), "-d", "count=1", "-d", "language=en", "-d", "format=json"]
         stdout: StdioCollector {
             onStreamFinished: {
@@ -549,7 +550,7 @@ Scope {
     }
     Process {
         id: wxProc
-        command: ["curl", "-fsS", "--max-time", "10", "-G", "https://api.open-meteo.com/v1/forecast",
+        command: ["curl", "-fsS", "--max-time", "10", "--max-filesize", "500000", "-G", "https://api.open-meteo.com/v1/forecast",
                   "-d", "latitude=" + root.wxLat, "-d", "longitude=" + root.wxLon,
                   "-d", "current=temperature_2m,weather_code,is_day",
                   "-d", "hourly=temperature_2m,weather_code,is_day",

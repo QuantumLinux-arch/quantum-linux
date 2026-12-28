@@ -1,3 +1,15 @@
+diff -ruN a/etc/xdg/quickshell/aurora/ExtraWidgets.qml b/etc/xdg/quickshell/aurora/ExtraWidgets.qml
+--- a/etc/xdg/quickshell/aurora/ExtraWidgets.qml	2026-12-24 16:55:44.000000000 -0800
++++ b/etc/xdg/quickshell/aurora/ExtraWidgets.qml	2026-12-27 22:48:12.012421500 -0800
+@@ -34,7 +34,7 @@
+     Process {
+         id: stockProc
+         running: root.wantsStocks
+-        command: ["sh", "-c", "for s in \"$@\"; do curl -s --max-time 8 -A 'Mozilla/5.0' -G \"https://query1.finance.yahoo.com/v8/finance/chart/$s\" -d range=1d -d interval=15m "
++        command: ["sh", "-c", "for s in \"$@\"; do curl -s --max-time 8 --max-filesize 500000 -A 'Mozilla/5.0' -G \"https://query1.finance.yahoo.com/v8/finance/chart/$s\" -d range=1d -d interval=15m "
+             + "| jq -c --arg s \"$s\" '{s: $s, name: (.chart.result[0].meta.shortName // $s), p: .chart.result[0].meta.regularMarketPrice, pc: .chart.result[0].meta.chartPreviousClose, c: [.chart.result[0].indicators.quote[0].close[] | select(. != null)]}' 2>/dev/null; sleep 0.3; done", "sh"].concat(root.stockSymbols)
+         stdout: StdioCollector {
+             onStreamFinished: {
 diff -ruN a/etc/xdg/quickshell/aurora/MacDock.qml b/etc/xdg/quickshell/aurora/MacDock.qml
 --- a/etc/xdg/quickshell/aurora/MacDock.qml	2026-12-24 16:55:44.000000000 -0800
 +++ b/etc/xdg/quickshell/aurora/MacDock.qml	2026-12-26 09:30:04.914775700 -0800
@@ -37,6 +49,58 @@ diff -ruN a/etc/xdg/quickshell/aurora/MacDock.qml b/etc/xdg/quickshell/aurora/Ma
                                  anchors.fill: parent
                                  hoverEnabled: true
                                  onClicked: prefsWindow.go(navRow.modelData)
+diff -ruN a/etc/xdg/quickshell/aurora/MacWidgets.qml b/etc/xdg/quickshell/aurora/MacWidgets.qml
+--- a/etc/xdg/quickshell/aurora/MacWidgets.qml	2026-12-24 16:55:44.000000000 -0800
++++ b/etc/xdg/quickshell/aurora/MacWidgets.qml	2026-12-27 22:48:12.030405700 -0800
+@@ -423,9 +423,9 @@
+         id: lrcProc
+         command: ["sh", "-c",
+             "UA='macshell-widgets (quickshell)'; "
+-            + "r=$(curl -fsS --max-time 8 -A \"$UA\" -G https://lrclib.net/api/get --data-urlencode \"track_name=$1\" --data-urlencode \"artist_name=$2\" "
++            + "r=$(curl -fsS --max-time 8 --max-filesize 1048576 -A \"$UA\" -G https://lrclib.net/api/get --data-urlencode \"track_name=$1\" --data-urlencode \"artist_name=$2\" "
+             + "--data-urlencode \"album_name=$3\" -d \"duration=$4\" 2>/dev/null "
+-            + "|| curl -fsS --max-time 8 -A \"$UA\" -G https://lrclib.net/api/search --data-urlencode \"q=$2 $1\" 2>/dev/null || true); "
++            + "|| curl -fsS --max-time 8 --max-filesize 1048576 -A \"$UA\" -G https://lrclib.net/api/search --data-urlencode \"q=$2 $1\" 2>/dev/null || true); "
+             + "if printf '%s' \"$r\" | jq -e 'if type == \"array\" then any(.[]; (.syncedLyrics // \"\") != \"\") else (.syncedLyrics // \"\") != \"\" end' >/dev/null 2>&1; then printf '%s' \"$r\"; exit 0; fi; "
+             + "g=$(python3 \"$HOME/.config/quickshell/MacShell/genius-lyrics.py\" \"$2\" \"$1\" \"$HOME/.cache/macshell/lyrics\" 2>/dev/null || true); "
+             + "gp=$(printf '%s' \"$g\" | jq -r '.plain // empty' 2>/dev/null); "
+@@ -439,6 +439,7 @@
+                     Qt.callLater(root.fetchLyrics);
+                     return;
+                 }
++                if (text.length > 2_000_000) { root.lyricsState = "none"; return; }
+                 root.applyLyrics(text);
+             }
+         }
+@@ -515,8 +516,8 @@
+     Process {
+         id: locProc
+         command: ["sh", "-c",
+-            "o=$(curl -fsS --max-time 8 https://ipwho.is/ 2>/dev/null); "
+-            + "case \"$o\" in *'\"latitude\"'*) printf '%s' \"$o\";; *) curl -fsS --max-time 8 https://ipapi.co/json/;; esac"]
++            "o=$(curl -fsS --max-time 8 --max-filesize 300000 https://ipwho.is/ 2>/dev/null); "
++            + "case \"$o\" in *'\"latitude\"'*) printf '%s' \"$o\";; *) curl -fsS --max-time 8 --max-filesize 300000 https://ipapi.co/json/;; esac"]
+         stdout: StdioCollector {
+             onStreamFinished: {
+                 try {
+@@ -533,7 +534,7 @@
+     // a city typed in Settings
+     Process {
+         id: geoProc
+-        command: ["curl", "-fsS", "--max-time", "8", "-G", "https://geocoding-api.open-meteo.com/v1/search",
++        command: ["curl", "-fsS", "--max-time", "8", "--max-filesize", "300000", "-G", "https://geocoding-api.open-meteo.com/v1/search",
+                   "--data-urlencode", "name=" + root.cityName.trim(), "-d", "count=1", "-d", "language=en", "-d", "format=json"]
+         stdout: StdioCollector {
+             onStreamFinished: {
+@@ -549,7 +550,7 @@
+     }
+     Process {
+         id: wxProc
+-        command: ["curl", "-fsS", "--max-time", "10", "-G", "https://api.open-meteo.com/v1/forecast",
++        command: ["curl", "-fsS", "--max-time", "10", "--max-filesize", "500000", "-G", "https://api.open-meteo.com/v1/forecast",
+                   "-d", "latitude=" + root.wxLat, "-d", "longitude=" + root.wxLon,
+                   "-d", "current=temperature_2m,weather_code,is_day",
+                   "-d", "hourly=temperature_2m,weather_code,is_day",
 diff -ruN a/etc/xdg/quickshell/aurora/assets/about-info.sh b/etc/xdg/quickshell/aurora/assets/about-info.sh
 --- a/etc/xdg/quickshell/aurora/assets/about-info.sh	2026-12-24 16:55:44.000000000 -0800
 +++ b/etc/xdg/quickshell/aurora/assets/about-info.sh	2026-12-26 09:30:04.893901100 -0800
@@ -1864,6 +1928,30 @@ diff -ruN a/etc/xdg/quickshell/quantum/services/Updates.qml b/etc/xdg/quickshell
      }
  
      function check(): void {
+diff -ruN a/etc/xdg/quickshell/quantum/services/Weather.qml b/etc/xdg/quickshell/quantum/services/Weather.qml
+--- a/etc/xdg/quickshell/quantum/services/Weather.qml	2026-12-24 16:55:44.000000000 -0800
++++ b/etc/xdg/quickshell/quantum/services/Weather.qml	2026-12-27 22:48:11.995766200 -0800
+@@ -67,17 +67,17 @@
+         command: ["sh", "-c",
+             "city=\"$1\"; " +
+             "if [ -n \"$city\" ]; then " +
+-            "  loc=$(curl -sf -m 10 --get --data-urlencode \"name=$city\" -d count=1 -d language=es https://geocoding-api.open-meteo.com/v1/search) || exit 1; " +
++            "  loc=$(curl -sf -m 10 --max-filesize 300000 --get --data-urlencode \"name=$city\" -d count=1 -d language=es https://geocoding-api.open-meteo.com/v1/search) || exit 1; " +
+             "  lat=$(printf '%s' \"$loc\" | grep -o '\"latitude\":[-0-9.]*' | head -1 | cut -d: -f2); " +
+             "  lon=$(printf '%s' \"$loc\" | grep -o '\"longitude\":[-0-9.]*' | head -1 | cut -d: -f2); " +
+             "else " +
+-            "  loc=$(curl -sf -m 10 https://ipapi.co/json/ || curl -sf -m 10 https://ipwho.is/) || exit 1; " +
++            "  loc=$(curl -sf -m 10 --max-filesize 300000 https://ipapi.co/json/ || curl -sf -m 10 --max-filesize 300000 https://ipwho.is/) || exit 1; " +
+             "  lat=$(printf '%s' \"$loc\" | grep -o '\"latitude\": *[-0-9.]*' | head -1 | grep -o '[-0-9.]*$'); " +
+             "  lon=$(printf '%s' \"$loc\" | grep -o '\"longitude\": *[-0-9.]*' | head -1 | grep -o '[-0-9.]*$'); " +
+             "fi; [ -n \"$lat\" ] && [ -n \"$lon\" ] || exit 1; " +
+             // la luz nocturna «al atardecer» (quantum-display) usa esta ubicación
+             "mkdir -p \"$2\" && printf '%s %s\\n' \"$lat\" \"$lon\" > \"$2/location\"; " +
+-            "curl -sf -m 10 \"https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon" +
++            "curl -sf -m 10 --max-filesize 300000 \"https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon" +
+             "&current=temperature_2m,apparent_temperature,weather_code,is_day" +
+             "&daily=temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1\"",
+             "sh", Settings.lock.city, Theme.stateDir]
 diff -ruN a/etc/xdg/quickshell/quantum/shell.qml b/etc/xdg/quickshell/quantum/shell.qml
 --- a/etc/xdg/quickshell/quantum/shell.qml	2026-12-24 16:55:44.000000000 -0800
 +++ b/etc/xdg/quickshell/quantum/shell.qml	2026-12-26 09:27:52.195339300 -0800
@@ -1917,8 +2005,8 @@ diff -ruN a/etc/xdg/quickshell/quantum/shell.qml b/etc/xdg/quickshell/quantum/sh
                  LazyLoader { active: Settings.ui.welcomed; WhatsNew {} }
 diff -ruN a/usr/bin/quantum-ai b/usr/bin/quantum-ai
 --- a/usr/bin/quantum-ai	1969-12-31 16:00:00.000000000 -0800
-+++ b/usr/bin/quantum-ai	2026-12-26 14:04:47.061281100 -0800
-@@ -0,0 +1,767 @@
++++ b/usr/bin/quantum-ai	2026-12-27 22:48:11.979359300 -0800
+@@ -0,0 +1,772 @@
 +#!/usr/bin/python3
 +"""Puente BYOK (Bring Your Own Key) para Quarki / Quantum Shell.
 +
@@ -2461,7 +2549,12 @@ diff -ruN a/usr/bin/quantum-ai b/usr/bin/quantum-ai
 +
 +
 +def _clean_html(text: str) -> str:
-+    return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", "", text or ""))).strip()
++    # Texto remoto: acotar antes del regex. Con '<' repetidos, `<[^>]+>` escala de
++    # forma cuadratica (ReDoS) y colgaria la busqueda web; con tope y cuantificador
++    # acotado es lineal.
++    raw = str(text or "")[:4096]
++    raw = re.sub(r"<[^>]{0,512}>", "", html.unescape(raw))
++    return re.sub(r"\s+", " ", raw).strip()
 +
 +
 +def _wiki_search(query: str, limit: int = 4) -> list[dict]:

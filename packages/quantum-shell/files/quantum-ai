@@ -540,7 +540,12 @@ def _http_get(url: str, timeout: int = 12) -> bytes:
 
 
 def _clean_html(text: str) -> str:
-    return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", "", text or ""))).strip()
+    # Texto remoto: acotar antes del regex. Con '<' repetidos, `<[^>]+>` escala de
+    # forma cuadratica (ReDoS) y colgaria la busqueda web; con tope y cuantificador
+    # acotado es lineal.
+    raw = str(text or "")[:4096]
+    raw = re.sub(r"<[^>]{0,512}>", "", html.unescape(raw))
+    return re.sub(r"\s+", " ", raw).strip()
 
 
 def _wiki_search(query: str, limit: int = 4) -> list[dict]:
