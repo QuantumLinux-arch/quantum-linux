@@ -118,7 +118,7 @@ Variables de entorno: `QUANTUM_LOG_DIR` (por defecto la carpeta hermana
     Google News RSS (limpia relleno, añade `when:1d` en actualidad y ordena por fecha;
     DuckDuckGo HTML se descarta porque devuelve *challenge* 202). Quarki ejecuta
     `search_web` de forma asíncrona con cola y `Ai.provideToolResult`, y añade
-    `open_web`. La salida real en WSL está en `investigacion/quantum-ai-web-real.out`.
+    `open_web`.
     El RSS se parsea sin DTD/entidades (nada de expansión tipo billion laughs).
   - **Endurecimiento de estilos/BYOK**: importar un estilo compartido ya no puede
     cambiar la sección `ai`: `Settings.applyStyle()` recorta a las secciones
@@ -219,15 +219,13 @@ topes de Proton-GE), `andromeda_gamepads` (detección simulada DualSense/genéri
 generación de `.kl`, config LXC y limpieza) y `decor_resize_grab` (símbolos y
 metadatos del plugin). Cada prueba se aísla en un subproceso para no mezclar imports.
 
-Ronda de explotación (Bitácora §23): los PoCs ejecutables de cada hallazgo están en
-`investigacion/security-23/` (`poc_theme.py`, `poc_archives.py`, `poc_parsers.py`,
-`poc_style_ai.py`, `poc_net_xml.py`, `poc_installer.py` y salidas `*_fix.out` tras
-corregir). En esa ronda también se corrigieron en el repo local `quantum-migrate`
-(copia confinada a la carpeta exportada y sin seguir enlaces) y `quantum-ayuda`
-(saneador de registros con IPv6, nombre real y tokens de URL), que no pasan por las
-fases pero comparten código con los paquetes de arriba. La segunda pasada (§24) añadió
-la redirección segura de BYOK y el endurecimiento del instalador root (Xorg, symlinks
-root-only y `pending-apps`); sus PoCs están en `poc_net_xml.py` y `poc_installer.py`.
+Ronda de explotación (Bitácora §23): las pruebas de regresión de los hallazgos están
+en `tests/security/test_zero_click_fixes.py`. En esa ronda también se corrigieron en
+el repo local `quantum-migrate` (copia confinada a la carpeta exportada y sin seguir
+enlaces) y `quantum-ayuda` (saneador de registros con IPv6, nombre real y tokens de
+URL), que no pasan por las fases pero comparten código con los paquetes de arriba. La
+segunda pasada (§24) añadió la redirección segura de BYOK y el endurecimiento del
+instalador root (Xorg, symlinks root-only y `pending-apps`).
 
 La fase 4 ejecuta además, dentro de la VM: verificación SHA256, `pacman -U`,
 versiones instaladas, `pacman -Qkk` sin archivos alterados, `verify_fixes.py
@@ -249,10 +247,9 @@ una ventana X11 con decoración del servidor). Resultado de la última pasada:
 Auditoría estática de hardware (fuera de las fases, no prueba física):
 `python3 fixes/tests/hardware_coverage.py --root /root/iso-rootfs --kernel
 7.3.8-zen1-1-zen --out ... --json ...` simula los IDs de `hwdata` contra los
-alias de módulos del ISO; el informe está en
-`investigacion/hardware-coverage-2.7.txt` (cobertura exacta PCI 29,5 %, USB
-16,7 % → 33,9 % con respaldo de fabricante; 0 dependencias faltantes; 436
-firmware faltantes de 2554 referenciados).
+alias de módulos del ISO (cobertura exacta PCI 29,5 %, USB 16,7 % → 33,9 % con
+respaldo de fabricante; 0 dependencias faltantes; 436 firmware faltantes de 2554
+referenciados).
 
 ## Salida y evidencias
 
@@ -267,11 +264,8 @@ Por defecto en `../Quantum Linux - Log/fixes-out/` (carpeta hermana del repo; c�
   `evidencias/store-fixed.png`, `evidencias/foton-fixed.png`,
   `evidencias/andromeda-desktop-fixed.png`, `evidencias/qs-new.log`,
   `evidencias/metrics-vm.txt`, `evidencias/wayfire-nested.log`
-- copias finales en `investigacion/`: `vm-110-fase4-final.txt`,
-  `vm-110-interaccion-resumen.txt`, `vm-110-desktop-final.png`,
-  `ui-25-escritorio.png`, `ui-25-archivos.png`, `ui-25-store.png`,
-  `ui-25-foton.png`, `ui-25-andromeda.png`, `hardware-coverage-2.7.txt`
-  (+ `.json`) y `quantum-ai-web-real.out`
+- las evidencias locales de la VM y de la auditoría no se incluyen en el
+  repositorio; quedan en la carpeta de salida (`evidencias/`).
 
 ## Notas de implementación
 
