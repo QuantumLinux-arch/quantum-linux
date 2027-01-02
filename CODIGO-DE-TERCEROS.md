@@ -308,6 +308,26 @@ Las fechas de Quantum son las que puso GitHub al recibir cada commit o paquete d
 - No se pudo averiguar el origen de los fondos Onda, Pulsar y Quásar de la ISO 3.0.
 - Esto es una revisión técnica, no un análisis legal.
 
+## Nota para Anura OS
+
+Al comparar el código aparecieron estos errores en AnuraOS. Son de su propio código, no de Quantum, y los dejamos aquí por si les sirven. Se encontraron leyendo el commit [`1789b72`](https://github.com/riiisitass/AnuraOS/commit/1789b7299a2d3fe2c361339333057921eeba304b), del 2 de enero de 2027, sin ejecutarlo: conviene probarlos antes de corregirlos.
+
+| Gravedad | Qué pasa | Dónde | Arreglo posible |
+|---|---|---|---|
+| **Alta** | El particionado manual permite cifrar el disco, pero el sistema instalado no puede abrirlo y no arranca | [`anura.conf:2`](https://github.com/riiisitass/AnuraOS/blob/1789b7299a2d3fe2c361339333057921eeba304b/pkgs/anura-settings/root/etc/mkinitcpio.conf.d/anura.conf#L2) y [`partition.conf:20-26`](https://github.com/riiisitass/AnuraOS/blob/1789b7299a2d3fe2c361339333057921eeba304b/pkgs/anura-installer/root/etc/calamares/modules/partition.conf#L20-L26) | Agregar el hook `encrypt` y la configuración de GRUB, u ocultar la opción |
+| **Alta** | El instalador de Windows vuelve a leer el modo y el disco después de confirmar. Si el diagnóstico termina con el aviso abierto, puede grabar en un USB que no se confirmó. Es poco probable | [`MainWindow.cs:1799`](https://github.com/riiisitass/AnuraOS/blob/1789b7299a2d3fe2c361339333057921eeba304b/win-installer/src/MainWindow.cs#L1799) y [`MainWindow.cs:1893`](https://github.com/riiisitass/AnuraOS/blob/1789b7299a2d3fe2c361339333057921eeba304b/win-installer/src/MainWindow.cs#L1893) | Guardar el modo y el disco antes del aviso y usar solo esos valores |
+| Media | La web promete «verificación automática de la ISO», pero solo se revisan los nombres de los archivos y un tamaño | [`IsoOps.cs:496`](https://github.com/riiisitass/AnuraOS/blob/1789b7299a2d3fe2c361339333057921eeba304b/win-installer/src/IsoOps.cs#L496) y [`index.html:394`](https://github.com/riiisitass/AnuraOS/blob/1789b7299a2d3fe2c361339333057921eeba304b/web/index.html#L394) | Comprobar la huella y la firma antes de usar la ISO |
+| Media | Si reducir `C:` tarda más de 3 minutos, se corta y no se intenta devolver el espacio | [`IsoOps.cs:850-860`](https://github.com/riiisitass/AnuraOS/blob/1789b7299a2d3fe2c361339333057921eeba304b/win-installer/src/IsoOps.cs#L850-L860) | Volver a medir `C:` y deshacer el cambio si llegó a reducirse |
+| Media | Al cancelar, `C:` también absorbe el espacio sin asignar que ya tuviera al lado | [`IsoOps.cs:923-930`](https://github.com/riiisitass/AnuraOS/blob/1789b7299a2d3fe2c361339333057921eeba304b/win-installer/src/IsoOps.cs#L923-L930) | Extender solo lo que se había reducido |
+| Media | Si el equipo no deja registrar el arranque y ya existe el de Windows, la instalación termina bien pero AnuraOS no aparece | [`anura-grub-install:97-98`](https://github.com/riiisitass/AnuraOS/blob/1789b7299a2d3fe2c361339333057921eeba304b/scripts/ribbit/anura-grub-install#L97-L98) | Avisar o devolver un error |
+| Media | Instalar en un segundo disco borra la entrada de arranque de otro AnuraOS que funciona | [`anura-grub-install:59-60`](https://github.com/riiisitass/AnuraOS/blob/1789b7299a2d3fe2c361339333057921eeba304b/scripts/ribbit/anura-grub-install#L59-L60) | Borrar la entrada solo si su partición ya no existe |
+| Media | Volver atrás no tiene en cuenta un `/boot` separado: el kernel y sus módulos pueden no coincidir | [`rollback.sh:44-57`](https://github.com/riiisitass/AnuraOS/blob/1789b7299a2d3fe2c361339333057921eeba304b/scripts/ribbit/lib/rollback.sh#L44-L57) | Detectarlo y avisar antes de empezar |
+| Media | «Salir» de una app puede cerrar a la fuerza otro programa si su orden termina en una ruta con el mismo nombre | [`AppProc.qml:53`](https://github.com/riiisitass/AnuraOS/blob/1789b7299a2d3fe2c361339333057921eeba304b/shell/services/AppProc.qml#L53) y [`AppProc.qml:96`](https://github.com/riiisitass/AnuraOS/blob/1789b7299a2d3fe2c361339333057921eeba304b/shell/services/AppProc.qml#L96) | Cerrar solo los procesos encontrados al principio |
+| Baja | Cambiar el nombre de un archivo del escritorio a `..` lo mueve a la carpeta personal | [`DesktopIcons.qml:339-342`](https://github.com/riiisitass/AnuraOS/blob/1789b7299a2d3fe2c361339333057921eeba304b/shell/modules/desktop/DesktopIcons.qml#L339-L342) | Rechazar `.` y `..` |
+| Baja | Hay un archivo compilado de Python en el repositorio, y también llega a los paquetes y a la ISO | [`main.cpython-314.pyc`](https://github.com/riiisitass/AnuraOS/blob/1789b7299a2d3fe2c361339333057921eeba304b/pkgs/anura-installer/root/usr/lib/calamares/modules/anuraapps/__pycache__/main.cpython-314.pyc) | Borrarlo y añadir `__pycache__/` al `.gitignore` |
+
+**Seguridad:** también hay varios fallos de seguridad, uno de gravedad alta. No se detallan aquí para no poner en riesgo a quienes usan AnuraOS antes de que haya un arreglo. Los detalles están disponibles en privado para su equipo.
+
 ## Textos de las licencias
 
 <details>
