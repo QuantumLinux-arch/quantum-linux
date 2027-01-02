@@ -4,7 +4,7 @@ Este archivo reúne las partes de este repositorio que vienen de otros proyectos
 
 - **Revisado:** commit `a1019b0967` de esta rama, el 1 de enero de 2027.
 - **Cómo:** se comparó línea por línea con el código público de cada proyecto, sin contar espacios ni líneas muy cortas. Los números de línea son de ese commit.
-- **Después de la revisión:** se quitaron el fondo `beako.jpg`, los logos de ejemplo, las portadas de juegos y el buscador de letras de Genius. También se agregaron las licencias que faltaban y se fechó el código que coincide con AnuraOS.
+- **Después de la revisión:** se quitaron el fondo `beako.jpg`, los logos de ejemplo, las portadas de juegos y el buscador de letras de Genius. También se agregaron las licencias que faltaban y se fechó el código que coincide con AnuraOS. Esa parte se volvió a revisar el 2 de enero, porque AnuraOS cambió su código.
 - **No cubre** los programas que se instalan como paquetes de Arch, CachyOS o Flathub: cada uno trae su licencia.
 
 ## Resumen
@@ -260,266 +260,44 @@ Los dos dibujos son de Beatrice, personaje de *Re:Zero*, obra publicada por KADO
 
 ## 10. Coincidencias con AnuraOS
 
-[AnuraOS](https://web.anuraos.workers.dev) es otra distro basada en Arch y CachyOS, con licencia GPL-3.0-or-later. Antes se llamaba RanitaxOS. Al comparar su código con el de este repositorio aparecen partes que coinciden. Las rutas y líneas de AnuraOS son de la copia revisada el 1 de enero de 2027.
+[AnuraOS](https://web.anuraos.workers.dev) es otra distro basada en Arch y CachyOS, con licencia GPL-3.0-or-later. Antes se llamaba RanitaxOS. Al comparar su código con el de este repositorio aparecen partes que coinciden. Las rutas y líneas de AnuraOS son de su commit [`b9d1a7e`](https://github.com/riiisitass/AnuraOS/commit/b9d1a7e29c520cc03fc169a32662cb281c3df796), del 2 de enero de 2027.
 
 > **De dónde viene.** Estas partes pasaron de Quantum a AnuraOS. Su primera versión, que se llamaba RanitaxOS, lo decía en su propio `CREDITOS.md`: «La interfaz de RanitaxOS es una copia adaptada de Quantum Shell», con el commit [`e59154a`](https://github.com/QuantumLinux-arch/quantum-linux/commit/e59154a). También nombraba la pantalla «Tus apps», su módulo de instalación y los perfiles. Está en la ISO [`ranitaxos-2026.12.09-v1.1`](https://sourceforge.net/projects/ranitaxos/files/), en `/usr/share/doc/ranitax-interfaz/`.
 >
-> **Licencia.** Quantum usa GPL-3.0-or-later, que permite hacerlo si se conservan los avisos y se indican los cambios. RanitaxOS daba el crédito. El 1 de enero de 2027, el repositorio de AnuraOS todavía tenía estas partes, pero no mencionaba a Quantum.
+> **Licencia.** Quantum usa GPL-3.0-or-later, que permite hacerlo si se conservan los avisos y se indican los cambios. RanitaxOS daba el crédito. El 2 de enero de 2027, AnuraOS ya había reescrito [el instalador de apps](#108-partes-que-anuraos-ya-reescribió). El resto seguía en su repositorio, sin mencionar a Quantum.
 
 Las fechas coinciden con eso. Todo aparece en Quantum entre tres y siete semanas antes:
 
 | Parte | En Quantum | En AnuraOS |
 |---|---|---|
-| Módulo que instala las apps | 30 oct 2026, [`461921e`](https://github.com/QuantumLinux-arch/quantum-linux/commit/461921e) | 21 dic 2026, [`ecfb1a2`](https://github.com/riiisitass/AnuraOS/commit/ecfb1a2) |
-| Pantalla para elegir apps y sus descripciones | 30 oct 2026, [`37e9a85`](https://github.com/QuantumLinux-arch/quantum-linux/commit/37e9a85) y [`8bd4910`](https://github.com/QuantumLinux-arch/quantum-linux/commit/8bd4910) | 12 dic 2026, [`62c23fb`](https://github.com/riiisitass/AnuraOS/commit/62c23fb) |
-| Estilos de sonido | 31 oct 2026, [`efb32cc`](https://github.com/QuantumLinux-arch/quantum-linux/commit/efb32cc) | 12 dic 2026, [`345e266`](https://github.com/riiisitass/AnuraOS/commit/345e266) |
-| Perfiles de uso | 13 nov 2026, paquete `quantum-shell-1.0.0-71` | 12 dic 2026, [`345e266`](https://github.com/riiisitass/AnuraOS/commit/345e266) |
-| Procesador, memoria y red | 30 oct 2026, [`37e9a85`](https://github.com/QuantumLinux-arch/quantum-linux/commit/37e9a85) | 12 dic 2026, [`a1ff778`](https://github.com/riiisitass/AnuraOS/commit/a1ff778) y siguientes |
-| Íconos del escritorio | 7 y 19 nov 2026, paquetes `quantum-shell` 51 y 84 | 15 dic 2026 |
-| Diseños de ventanas | 1 nov 2026, [`93089c5`](https://github.com/QuantumLinux-arch/quantum-linux/commit/93089c5) | 22 dic 2026, [`01eb04e`](https://github.com/riiisitass/AnuraOS/commit/01eb04e) |
+| Módulo que instala las apps | 30 oct 2026, [`461921e`](https://github.com/QuantumLinux-arch/quantum-linux/commit/461921e) | 21 dic 2026, [`5312acc`](https://github.com/riiisitass/AnuraOS/commit/5312accf32c39a41efdd83c68a27e0b846029e6b) |
+| Pantalla para elegir apps y sus descripciones | 30 oct 2026, [`37e9a85`](https://github.com/QuantumLinux-arch/quantum-linux/commit/37e9a85) y [`8bd4910`](https://github.com/QuantumLinux-arch/quantum-linux/commit/8bd4910) | 12 dic 2026, [`67a01d9`](https://github.com/riiisitass/AnuraOS/commit/67a01d9abd9c5c86cc2075a089d1b99e1de5f6fe) |
+| Estilos de sonido | 31 oct 2026, [`efb32cc`](https://github.com/QuantumLinux-arch/quantum-linux/commit/efb32cc) | 12 dic 2026, [`15ced65`](https://github.com/riiisitass/AnuraOS/commit/15ced65f499623b8806c833e6c5d1d386384d64e) |
+| Perfiles de uso | 13 nov 2026, paquete `quantum-shell-1.0.0-71` | 12 dic 2026, [`15ced65`](https://github.com/riiisitass/AnuraOS/commit/15ced65f499623b8806c833e6c5d1d386384d64e) |
+| Procesador, memoria y red | 30 oct 2026, [`37e9a85`](https://github.com/QuantumLinux-arch/quantum-linux/commit/37e9a85) | 12 dic 2026, [`2da36e3`](https://github.com/riiisitass/AnuraOS/commit/2da36e3c2d3cd5ece09635191b9798dd6abcd3d2) y [`99791fe`](https://github.com/riiisitass/AnuraOS/commit/99791fe3f5c1a61675e3eae763f5459638062d2b) |
+| Íconos del escritorio | 7 y 19 nov 2026, paquetes `quantum-shell` 51 y 84 | 15 dic 2026, [`9081764`](https://github.com/riiisitass/AnuraOS/commit/908176489646d8b81ccaf6fffc6ffd009ac46dd3) |
+| Diseños de ventanas | 1 nov 2026, [`93089c5`](https://github.com/QuantumLinux-arch/quantum-linux/commit/93089c5) | 22 dic 2026, [`c35d007`](https://github.com/riiisitass/AnuraOS/commit/c35d0076c816c251ccf8852af92248f3d6f90a3a) |
 
-De las 151 líneas de los bloques, 150 se pudieron fechar: **las 150 aparecen antes en Quantum**. La primera pantalla de apps de AnuraOS tiene 149 de sus 236 líneas iguales a la versión de Quantum del 30 de octubre, y 95 iguales a las de diciembre.
+La revisión del 1 de enero encontró 151 líneas, contando las que AnuraOS ya reescribió. De ellas, 150 se pudieron fechar, y **las 150 aparecen antes en Quantum**. La primera pantalla de apps de AnuraOS tiene 149 de sus 236 líneas iguales a la versión de Quantum del 30 de octubre, y 95 iguales a las de diciembre.
 
-Las fechas de Quantum son las que puso GitHub al recibir cada commit o paquete de [`quantum-repo`](https://github.com/QuantumLinux-arch/quantum-repo/releases). Las de AnuraOS son las de sus propios commits, que son anteriores a su publicación en GitHub el 20 de diciembre de 2026. Todas están en hora UTC.
+Las fechas de Quantum son las que puso GitHub al recibir cada commit o paquete de [`quantum-repo`](https://github.com/QuantumLinux-arch/quantum-repo/releases). Las de AnuraOS son las de sus propios commits, que puede fijar quien los crea. Todas están en hora UTC. El repositorio de AnuraOS se volvió a crear el 2 de enero de 2027 con el historial rehecho, así que los enlaces apuntan a los commits nuevos.
 
 | Parte | Nivel | Qué coincide |
 |---|---|---|
-| [10.1 Módulo que instala las apps](#101-módulo-que-instala-las-apps) | Fuerte | Funciones, variables, mensajes y comentarios |
-| [10.2 Pantalla para elegir apps](#102-pantalla-para-elegir-apps) | Fuerte | Lógica y 18 descripciones idénticas |
-| [10.3 Estilos de sonido](#103-estilos-de-sonido) | Fuerte | 8 estilos en el mismo orden, con textos casi iguales |
-| [10.4 Perfiles de uso](#104-perfiles-de-uso) | Media | Las mismas 3 opciones en el mismo orden |
-| [10.5 Procesador y memoria](#105-procesador-y-memoria) | Media | Mismos cálculos y nombres |
-| [10.6 Estado de la red](#106-estado-de-la-red) | Media | Mismas propiedades en el mismo orden |
-| [10.7 Íconos del escritorio](#107-íconos-del-escritorio) | Media | Mismo método para buscar una casilla libre |
-| [10.8 Diseños de ventanas](#108-diseños-de-ventanas) | Media | 5 de 6 diseños, en el mismo orden |
-| [10.9 Detalles sueltos](#109-detalles-sueltos) | Menor | Una animación y 3 nombres de archivo |
+| [10.1 Estilos de sonido](#101-estilos-de-sonido) | Fuerte | 8 estilos en el mismo orden, con textos casi iguales |
+| [10.2 Perfiles de uso](#102-perfiles-de-uso) | Media | Las mismas 3 opciones en el mismo orden |
+| [10.3 Procesador y memoria](#103-procesador-y-memoria) | Media | Mismos cálculos y nombres |
+| [10.4 Estado de la red](#104-estado-de-la-red) | Media | Mismas propiedades en el mismo orden |
+| [10.5 Íconos del escritorio](#105-íconos-del-escritorio) | Media | Mismo método para buscar una casilla libre |
+| [10.6 Diseños de ventanas](#106-diseños-de-ventanas) | Media | 5 de 6 diseños, en el mismo orden |
+| [10.7 Detalles sueltos](#107-detalles-sueltos) | Menor | Una animación y 3 nombres de archivo |
+| [10.8 Partes que AnuraOS ya reescribió](#108-partes-que-anuraos-ya-reescribió) | Resuelto casi todo | Instalador de apps |
 
-Los bloques muestran **el código de este repositorio** que coincide: 104 líneas idénticas y 47 casi iguales. El número es la línea, `=` marca una línea idéntica, `~` una casi igual y `…` un salto. El nivel es una valoración, no una medida exacta.
+Los bloques muestran **el código de este repositorio** que coincide: 9 líneas idénticas y 29 casi iguales. El número es la línea, `=` marca una línea idéntica, `~` una casi igual y `…` un salto. El nivel es una valoración, no una medida exacta.
 
-### 10.1 Módulo que instala las apps
+### 10.1 Estilos de sonido
 
-<details>
-<summary>Explicación del principio: 0 líneas idénticas y 7 casi iguales</summary>
-
-Quantum: [`main.py:2-11`](packages/quantum-calamares-config/files/modules/quantumapps/main.py#L2-L11) · AnuraOS: `pkgs/anura-installer/root/usr/lib/calamares/modules/anuraapps/main.py:2-9`
-
-```text
-   2 ~ """Instalador de Quantum Linux: instala las apps elegidas en el paso «Tus apps».
-   4 ~ Lee de Global Storage quantumApps (ids de Flathub separados por espacio),
-   5 ~ quantumAppNames (nombres separados por «;») y quantumAppsWhen (now | later | none).
-   6 ~ Con «now» instala cada app con el flatpak del sistema en vivo (que tiene internet)
-          …
-   8 ~ apuntando a /var/lib/flatpak del disco nuevo (FLATPAK_USER_DIR): así flatpak crea solo
-   9 ~ su repositorio, y el sistema instalado lo ve como instalación del sistema.
-  10 ~ Lo que falle, tarde demasiado o se haya pedido «later» queda en
-```
-
-</details>
-
-<details>
-<summary>Inicio y funciones cortas: 9 líneas idénticas y 0 casi iguales</summary>
-
-Quantum: [`main.py:25-39`](packages/quantum-calamares-config/files/modules/quantumapps/main.py#L25-L39) · AnuraOS: `pkgs/anura-installer/root/usr/lib/calamares/modules/anuraapps/main.py:20-39`
-
-```text
-  25 = PER_APP_TIMEOUT = 15 * 60      # segundos por app antes de dejarla para el primer inicio
-  26 = status = "Preparando tus apps"
-  29 = def pretty_name():
-  30 =     return "Instalando tus apps"
-  33 = def pretty_status_message():
-  34 =     return status
-  37 = def used_bytes(path):
-  38 =     st = os.statvfs(path)
-  39 =     return (st.f_blocks - st.f_bfree) * st.f_frsize
-```
-
-</details>
-
-<details>
-<summary>Función que instala una app: 28 líneas idénticas y 4 casi iguales</summary>
-
-Quantum: [`main.py:42-74`](packages/quantum-calamares-config/files/modules/quantumapps/main.py#L42-L74) · AnuraOS: `pkgs/anura-installer/root/usr/lib/calamares/modules/anuraapps/main.py:47-84`
-
-```text
-  42 = def install_one(app_id, env, k, total):
-  43 =     """Instala una app; devuelve True si quedó instalada."""
-  44 =     global status
-  45 =     cmd = ["flatpak", "install", "--user", "-y", "--noninteractive", "flathub", app_id]
-  46 =     p = subprocess.Popen(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-  47 =     start, buf, pct = time.time(), b"", 0
-  48 =     disk = env["FLATPAK_USER_DIR"]
-  49 =     base = used_bytes(disk)
-  50 =     while True:
-  51 ~         if time.time() - start > PER_APP_TIMEOUT:
-  52 =             p.kill()
-  53 ~             libcalamares.utils.warning(f"quantumapps: {app_id} tardó demasiado; queda para el primer inicio")
-  54 =             return False
-  55 =         r, _, _ = select.select([p.stdout], [], [], 1.0)
-  56 =         if r:
-  57 =             chunk = os.read(p.stdout.fileno(), 4096)
-  58 =             if not chunk:
-  59 =                 break
-  60 =             buf = (buf + chunk)[-2048:]
-  61 =             found = re.findall(rb"(\d{1,3})%", buf)
-  62 =             if found:
-  63 =                 pct = min(100, int(found[-1]))
-  64 =         elif p.poll() is not None:
-  65 =             break
-          …
-  67 =         mb = max(0, used_bytes(disk) - base) // (1024 * 1024)
-  68 =         extra = f" · {pct} %" if pct else (f" · {mb} MB descargados" if mb else "")
-  69 ~         status = f"Instalando {name} ({k + 1} de {total}){extra}"
-  70 =         libcalamares.job.setprogress((k + pct / 100.0) / total)
-  71 =     p.wait()
-  72 =     for line in buf.decode(errors="ignore").replace("\r", "\n").splitlines()[-6:]:
-  73 ~         libcalamares.utils.debug(f"quantumapps [{app_id}] {line}")
-  74 =     return p.returncode == 0
-```
-
-</details>
-
-<details>
-<summary>Función principal: 26 líneas idénticas y 5 casi iguales</summary>
-
-Quantum: [`main.py:155-200`](packages/quantum-calamares-config/files/modules/quantumapps/main.py#L155-L200) · AnuraOS: `pkgs/anura-installer/root/usr/lib/calamares/modules/anuraapps/main.py:101-148`
-
-```text
- 155 = def run():
- 156 =     global status
- 157 =     gs = libcalamares.globalstorage
- 158 ~     when = str(gs.value("quantumAppsWhen") or "none")
- 159 ~     ids = [i for i in str(gs.value("quantumApps") or "").split() if re.fullmatch(r"[A-Za-z0-9._-]+", i)]
- 160 ~     labels = str(gs.value("quantumAppNames") or "").split(";")
- 161 ~     names.update({i: (re.sub(r"[\t\r\n]+", " ", labels[k]).strip() if k < len(labels) and labels[k] else i)
-          …
- 163 =     root = gs.value("rootMountPoint")
-          …
- 172 =     pending = []
- 174 =     if when == "now":
- 175 =         env = dict(os.environ, FLATPAK_USER_DIR=os.path.join(root, "var/lib/flatpak"))
- 176 =         os.makedirs(env["FLATPAK_USER_DIR"], exist_ok=True)
- 177 =         status = "Conectando con Flathub"
- 178 =         libcalamares.job.setprogress(0.0)
- 179 =         subprocess.run(["flatpak", "remote-add", "--user", "--if-not-exists", "flathub",
- 180 =                         "https://dl.flathub.org/repo/flathub.flatpakrepo"], env=env,
- 181 =                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=120)
- 182 =         for k, app_id in enumerate(ids):
- 183 =             try:
- 184 =                 ok = install_one(app_id, env, k, len(ids))
- 185 =             except Exception as e:  # nunca romper la instalación por una app
- 186 ~                 libcalamares.utils.warning(f"quantumapps: {app_id}: {e}")
- 187 =                 ok = False
- 188 =             if not ok:
- 189 =                 pending.append(app_id)
- 190 =             libcalamares.job.setprogress((k + 1) / len(ids))
- 191 =     else:
- 192 =         pending = ids
- 194 =     if pending:
-          …
- 199 =     status = "Tus apps están listas" if not pending else "Algunas apps se instalarán al primer inicio"
- 200 =     return None
-```
-
-</details>
-
-### 10.2 Pantalla para elegir apps
-
-<details>
-<summary>Lista de apps elegidas: 4 líneas idénticas y 0 casi iguales</summary>
-
-Quantum: [`quantum-apps.qml:128-132`](packages/quantum-calamares-config/files/branding/quantum/quantum-apps.qml#L128-L132) · AnuraOS: `system/calamares/branding/anura-glass/tus-apps.qml:53-57`
-
-```text
- 128 =     readonly property var picked: {
- 129 =         const out = [];
- 130 =         for (const s of sections) for (const a of s.apps) if (!a.fixed && chosen[a.id]) out.push(a);
- 131 =         return out;
- 132 =     }
-```
-
-</details>
-
-<details>
-<summary>Marcar y desmarcar una app: 6 líneas idénticas y 0 casi iguales</summary>
-
-Quantum: [`quantum-apps.qml:136-142`](packages/quantum-calamares-config/files/branding/quantum/quantum-apps.qml#L136-L142) · AnuraOS: `system/calamares/branding/anura-glass/tus-apps.qml:58-64`
-
-```text
- 136 =     function toggle(sec, app) {
- 137 =         if (app.fixed) return;
- 138 =         const c = Object.assign({}, chosen);
- 139 =         if (sec.single && !c[app.id]) for (const a of sec.apps) delete c[a.id];
- 140 =         if (c[app.id]) delete c[app.id]; else c[app.id] = true;
- 141 =         chosen = c;
- 142 =     }
-```
-
-</details>
-
-<details>
-<summary>Comprobar si hay internet: 22 líneas idénticas y 2 casi iguales</summary>
-
-Quantum: [`quantum-apps.qml:99-126`](packages/quantum-calamares-config/files/branding/quantum/quantum-apps.qml#L99-L126) · AnuraOS: `system/calamares/branding/anura-glass/tus-apps.qml:73-103`
-
-```text
-  99 =     property var probeXhr: null
- 100 =     function probe() {
- 101 ~         if (probeXhr) return;                       // ya hay una prueba en curso
- 102 =         const x = new XMLHttpRequest();
- 103 =         probeXhr = x;
- 104 =         x.onreadystatechange = function () {
- 105 =             if (x.readyState !== XMLHttpRequest.DONE || page.probeXhr !== x) return;
- 106 =             page.probeXhr = null;
- 107 =             probeLimit.stop();
- 108 =             page.online = x.status > 0 && x.status < 500;
- 109 =         };
- 110 ~         x.open("HEAD", "https://archlinux.org/");
- 111 =         x.send();
- 112 =         probeLimit.restart();
- 113 =     }
- 114 =     Timer {
- 115 =         id: probeLimit
- 116 =         interval: 5000
- 117 =         onTriggered: {
- 118 =             const x = page.probeXhr;
- 119 =             page.probeXhr = null;
- 120 =             page.online = false;
- 121 =             if (x) x.abort();
- 122 =         }
- 123 =     }
- 124 =     Timer {
- 125 =         interval: 6000; repeat: true; triggeredOnStart: true; running: page.visible
- 126 =         onTriggered: page.probe()
-```
-
-</details>
-
-De las 22 apps que ofrecen los dos, 18 tienen la misma descripción, palabra por palabra:
-
-| App | Descripción | Línea en Quantum | Línea en AnuraOS |
-|---|---|---|---|
-| Google Chrome | «El de Google» | 24 | 19 |
-| Brave | «Bloquea anuncios» | 25 | 21 |
-| Vivaldi | «Muy personalizable» | 27 | 22 |
-| Chromium | «Chrome sin Google» | 29 | 23 |
-| LibreOffice | «La suite libre más completa» | 32 | 25 |
-| OnlyOffice | «Se ve como Microsoft Office» | 33 | 26 |
-| ProtonUp-Qt | «Más versiones de Proton» | 54 | 31 |
-| Discord | «Chat con tus amigos» | 55 | 34 |
-| Telegram | «Mensajería» | 56 | 35 |
-| Spotify | «Música» | 57 | 36 |
-| OBS Studio | «Graba y transmite» | 58 | 39 |
-| VLC | «Reproduce cualquier video» | 59 | 42 |
-| Dolphin | «Wii y GameCube» | 39 | 44 |
-| PCSX2 | «PlayStation 2» | 45 | 45 |
-| DuckStation | «PlayStation 1» | 47 | 46 |
-| PPSSPP | «PSP» | 48 | 47 |
-| melonDS | «Nintendo DS» | 43 | 48 |
-| RetroArch | «Todas las retro» | 50 | 49 |
-
-### 10.3 Estilos de sonido
-
-Quantum: [`Sounds.qml`](packages/quantum-shell/files/quantum/services/Sounds.qml) · AnuraOS: `shell/modules/setup/Setup.qml`. Los archivos de audio no son los mismos.
+Quantum: [`Sounds.qml`](packages/quantum-shell/files/quantum/services/Sounds.qml) · AnuraOS: [`Setup.qml:694-697`](https://github.com/riiisitass/AnuraOS/blob/b9d1a7e29c520cc03fc169a32662cb281c3df796/shell/modules/setup/Setup.qml#L694-L697). Los archivos de audio no son los mismos.
 
 | Quantum | Línea | AnuraOS | Línea |
 |---|---|---|---|
@@ -532,16 +310,16 @@ Quantum: [`Sounds.qml`](packages/quantum-shell/files/quantum/services/Sounds.qml
 | **Piano:** Notas de piano. | 25 | **Piano:** Notas de piano suaves. | 697 |
 | **Synthwave:** Ochentero y con energía. | 26 | **Synthwave:** Estilo ochentero y enérgico. | 697 |
 
-### 10.4 Perfiles de uso
+### 10.2 Perfiles de uso
 
-Los dos ofrecen **Trabajo y estudio**, **Gaming**, **Completo**, en ese orden. Quantum: [`Profiles.qml`](packages/quantum-shell/files/quantum/services/Profiles.qml), líneas 19, 24, 28. AnuraOS: `shell/modules/apps/Personalizar.qml`.
+Los dos ofrecen **Trabajo y estudio**, **Gaming**, **Completo**, en ese orden. Quantum: [`Profiles.qml`](packages/quantum-shell/files/quantum/services/Profiles.qml), líneas 19, 24, 28. AnuraOS: [`Personalizar.qml:1055`](https://github.com/riiisitass/AnuraOS/blob/b9d1a7e29c520cc03fc169a32662cb281c3df796/shell/modules/apps/Personalizar.qml#L1055).
 
-### 10.5 Procesador y memoria
+### 10.3 Procesador y memoria
 
 <details>
 <summary>Procesador: 1 línea idéntica y 7 casi iguales</summary>
 
-Quantum: [`SysInfo.qml:45-60`](packages/quantum-shell/files/quantum/services/SysInfo.qml#L45-L60) · AnuraOS: `shell/services/SystemStatus.qml:620-631`
+Quantum: [`SysInfo.qml:45-60`](packages/quantum-shell/files/quantum/services/SysInfo.qml#L45-L60) · AnuraOS: [`SystemStatus.qml:620-631`](https://github.com/riiisitass/AnuraOS/blob/b9d1a7e29c520cc03fc169a32662cb281c3df796/shell/services/SystemStatus.qml#L620-L631)
 
 ```text
   46 ~         path: "/proc/stat"
@@ -565,7 +343,7 @@ Quantum: [`SysInfo.qml:45-60`](packages/quantum-shell/files/quantum/services/Sys
 <details>
 <summary>Memoria: 1 línea idéntica y 4 casi iguales</summary>
 
-Quantum: [`SysInfo.qml:63-76`](packages/quantum-shell/files/quantum/services/SysInfo.qml#L63-L76) · AnuraOS: `shell/services/SystemStatus.qml:633-642`
+Quantum: [`SysInfo.qml:63-76`](packages/quantum-shell/files/quantum/services/SysInfo.qml#L63-L76) · AnuraOS: [`SystemStatus.qml:633-642`](https://github.com/riiisitass/AnuraOS/blob/b9d1a7e29c520cc03fc169a32662cb281c3df796/shell/services/SystemStatus.qml#L633-L642)
 
 ```text
   64 ~         path: "/proc/meminfo"
@@ -580,12 +358,12 @@ Quantum: [`SysInfo.qml:63-76`](packages/quantum-shell/files/quantum/services/Sys
 
 </details>
 
-### 10.6 Estado de la red
+### 10.4 Estado de la red
 
 <details>
 <summary>Estado de la red: 2 líneas idénticas y 4 casi iguales</summary>
 
-Quantum: [`Net.qml:15-21`](packages/quantum-shell/files/quantum/services/Net.qml#L15-L21) · AnuraOS: `shell/services/SystemStatus.qml:18-27`
+Quantum: [`Net.qml:15-21`](packages/quantum-shell/files/quantum/services/Net.qml#L15-L21) · AnuraOS: [`SystemStatus.qml:18-27`](https://github.com/riiisitass/AnuraOS/blob/b9d1a7e29c520cc03fc169a32662cb281c3df796/shell/services/SystemStatus.qml#L18-L27)
 
 ```text
   15 ~     readonly property var devices: Networking.devices.values
@@ -599,12 +377,12 @@ Quantum: [`Net.qml:15-21`](packages/quantum-shell/files/quantum/services/Net.qml
 
 </details>
 
-### 10.7 Íconos del escritorio
+### 10.5 Íconos del escritorio
 
 <details>
 <summary>Ubicar los íconos: 0 líneas idénticas y 3 casi iguales</summary>
 
-Quantum: [`Desktop.qml:68-82`](packages/quantum-shell/files/quantum/services/Desktop.qml#L68-L82) · AnuraOS: `shell/modules/desktop/DesktopIcons.qml:119-133`
+Quantum: [`Desktop.qml:68-82`](packages/quantum-shell/files/quantum/services/Desktop.qml#L68-L82) · AnuraOS: [`DesktopIcons.qml:120-135`](https://github.com/riiisitass/AnuraOS/blob/b9d1a7e29c520cc03fc169a32662cb281c3df796/shell/modules/desktop/DesktopIcons.qml#L120-L135)
 
 ```text
   73 =         }
@@ -621,7 +399,7 @@ Quantum: [`Desktop.qml:68-82`](packages/quantum-shell/files/quantum/services/Des
 <details>
 <summary>Mover íconos: 1 línea idéntica y 2 casi iguales</summary>
 
-Quantum: [`Desktop.qml:185-194`](packages/quantum-shell/files/quantum/services/Desktop.qml#L185-L194) · AnuraOS: `shell/modules/desktop/DesktopIcons.qml:149-164`
+Quantum: [`Desktop.qml:185-194`](packages/quantum-shell/files/quantum/services/Desktop.qml#L185-L194) · AnuraOS: [`DesktopIcons.qml:151-166`](https://github.com/riiisitass/AnuraOS/blob/b9d1a7e29c520cc03fc169a32662cb281c3df796/shell/modules/desktop/DesktopIcons.qml#L151-L166)
 
 ```text
  189 =         for (const n of names) {
@@ -634,12 +412,12 @@ Quantum: [`Desktop.qml:185-194`](packages/quantum-shell/files/quantum/services/D
 
 </details>
 
-### 10.8 Diseños de ventanas
+### 10.6 Diseños de ventanas
 
 <details>
 <summary>Diseños de ventanas: 1 línea idéntica y 6 casi iguales</summary>
 
-Quantum: [`SnapLayouts.qml:15-23`](packages/quantum-shell/files/quantum/modules/snap/SnapLayouts.qml#L15-L23) · AnuraOS: `shell/modules/popovers/SnapPicker.qml:27-35`
+Quantum: [`SnapLayouts.qml:15-23`](packages/quantum-shell/files/quantum/modules/snap/SnapLayouts.qml#L15-L23) · AnuraOS: [`SnapPicker.qml:27-35`](https://github.com/riiisitass/AnuraOS/blob/b9d1a7e29c520cc03fc169a32662cb281c3df796/shell/modules/popovers/SnapPicker.qml#L27-L35)
 
 ```text
   15 ~     // [fx, fy, fw, fh] en fracciones del área útil de la pantalla
@@ -655,12 +433,12 @@ Quantum: [`SnapLayouts.qml:15-23`](packages/quantum-shell/files/quantum/modules/
 
 </details>
 
-### 10.9 Detalles sueltos
+### 10.7 Detalles sueltos
 
 <details>
 <summary>Rebote del ícono al abrir una app: 3 líneas idénticas y 3 casi iguales</summary>
 
-Quantum: [`Taskbar.qml:138-145`](packages/quantum-shell/files/quantum/modules/bar/Taskbar.qml#L138-L145) · AnuraOS: `shell/modules/dock/Dock.qml:483-492`
+Quantum: [`Taskbar.qml:138-145`](packages/quantum-shell/files/quantum/modules/bar/Taskbar.qml#L138-L145) · AnuraOS: [`Dock.qml:483-492`](https://github.com/riiisitass/AnuraOS/blob/b9d1a7e29c520cc03fc169a32662cb281c3df796/shell/modules/dock/Dock.qml#L483-L492)
 
 ```text
  138 =                 // rebote mientras la app abre
@@ -675,13 +453,22 @@ Quantum: [`Taskbar.qml:138-145`](packages/quantum-shell/files/quantum/modules/ba
 
 </details>
 
-Estos archivos del modo en vivo se llaman igual en los dos. Quantum los borra en [`cleanup-live`](packages/quantum-settings/files/installer/cleanup-live) y AnuraOS en `pkgs/anura-installer/root/usr/lib/anura/installer/post-install`:
+Estos archivos del modo en vivo se llaman igual en los dos. Quantum los borra en [`cleanup-live`](packages/quantum-settings/files/installer/cleanup-live) y AnuraOS en [`post-install`](https://github.com/riiisitass/AnuraOS/blob/b9d1a7e29c520cc03fc169a32662cb281c3df796/pkgs/anura-installer/root/usr/lib/anura/installer/post-install#L12-L14):
 
 | Archivo | Línea en Quantum | Línea en AnuraOS |
 |---|---|---|
 | `10-liveuser` | 9 | 12 |
 | `49-liveuser.rules` | 11 | 13 |
 | `00-live-autologin.conf` | 10 | 14 |
+
+### 10.8 Partes que AnuraOS ya reescribió
+
+AnuraOS reescribió estos dos archivos el 2 de enero de 2027, en [`9aebd2f`](https://github.com/riiisitass/AnuraOS/commit/9aebd2fe1e02b164a5d4acc54abed24762bf05a5). De las 113 líneas que coincidían, 69 ya no están, 26 se parecen y 18 siguen igual. Casi todas esas 18 son genéricas, como `break` o `return False`.
+
+| Parte | En Quantum | AnuraOS antes | AnuraOS ahora | Qué queda |
+|---|---|---|---|---|
+| Módulo que instala las apps | [`main.py`](packages/quantum-calamares-config/files/modules/quantumapps/main.py) | [`ca935d6`](https://github.com/riiisitass/AnuraOS/blob/ca935d6941c89c2be1c1073d6bd6ed764317eff8/pkgs/anura-installer/root/usr/lib/calamares/modules/anuraapps/main.py) | [`main.py`](https://github.com/riiisitass/AnuraOS/blob/b9d1a7e29c520cc03fc169a32662cb281c3df796/pkgs/anura-installer/root/usr/lib/calamares/modules/anuraapps/main.py) | El mismo método y algunas líneas parecidas |
+| Pantalla para elegir apps | [`quantum-apps.qml`](packages/quantum-calamares-config/files/branding/quantum/quantum-apps.qml) | [`6f01ddd`](https://github.com/riiisitass/AnuraOS/blob/6f01ddd27b11bf2aca3c539b2719f3fc111bfe42/system/calamares/branding/anura-glass/tus-apps.qml) | [`tus-apps.qml`](https://github.com/riiisitass/AnuraOS/blob/b9d1a7e29c520cc03fc169a32662cb281c3df796/system/calamares/branding/anura-glass/tus-apps.qml) | 2 de las 18 descripciones idénticas: «PlayStation 2» y «Nintendo DS» |
 
 ## 11. Por aclarar
 
