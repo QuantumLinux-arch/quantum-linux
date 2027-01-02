@@ -4,7 +4,22 @@ post_install() {
   fi
 }
 
+_regen() {
+    t=$(mktemp /boot/grub/grub.cfg.XXXXXX) || return 0
+    # solo se usa si trae entradas de Linux (nunca se cambia un menú que funciona por uno que no arranca Quantum)
+    if grub-mkconfig -o "$t" >/dev/null 2>&1 && grep -q "linux.*/vmlinuz-" "$t"; then
+      mv -f "$t" /boot/grub/grub.cfg
+    else
+      rm -f "$t"; echo ":: No se pudo regenerar el menú de arranque: se dejó el actual"
+    fi
+}
+
 post_upgrade() {
+  # la 1.0.0-17 trajo un tema de GRUB que se retiró: se regenera grub.cfg con el tema de antes
+  if [ "$2" = "1.0.0-17" ] && [ -f /boot/grub/grub.cfg ] && command -v grub-mkconfig >/dev/null; then
+    echo ":: Restaurando el menú de arranque de Quantum…"
+    _regen
+  fi
   # El tema de arranque vive dentro del initramfs: al cambiarlo hay que regenerarlo
   # para que se vea la animación nueva (solo si el tema activo es el de Quantum).
   if command -v plymouth-set-default-theme >/dev/null \

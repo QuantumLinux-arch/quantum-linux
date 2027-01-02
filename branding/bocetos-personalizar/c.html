@@ -1,0 +1,35 @@
+<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><link rel="stylesheet" href="comun.css">
+<style>
+.win { flex-direction: column; padding: 30px 40px; }
+.hd { display: flex; align-items: center; gap: 14px; margin-bottom: 22px; }
+.logo { width: 46px; height: 46px; border-radius: 14px; background: var(--grad); display: grid; place-items: center; color: #fff; }
+.search { margin-left: auto; display: flex; align-items: center; gap: 10px; width: 330px; background: #110f1a; border: 1px solid var(--line); border-radius: 14px; padding: 11px 14px; color: var(--dim); font-size: 13px; }
+.hero { height: 220px; border-radius: 22px; position: relative; overflow: hidden; display: flex; align-items: flex-end; padding: 22px; margin-bottom: 20px; }
+.hero::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(10,8,18,.85), rgba(10,8,18,.1) 60%); }
+.hero > div { position: relative; z-index: 2; }
+.grid { display: grid; grid-template-columns: repeat(4,1fr); gap: 16px; }
+.tile { border-radius: 18px; background: var(--card); border: 1px solid var(--line); overflow: hidden; }
+.tile .th { height: 110px; position: relative; }
+.tile .tx { padding: 12px 14px 14px; } .tile .tx b { display: flex; align-items: center; gap: 8px; font-size: 14.5px; margin-bottom: 3px; }
+.tile .tx .i { color: var(--primary); font-size: 19px; }
+.badge { position: absolute; right: 10px; top: 10px; padding: 4px 9px; border-radius: 20px; background: rgba(0,0,0,.55); font-size: 11px; font-weight: 700; color: #fff; }
+.small2 { display: flex; gap: 10px; margin-top: 16px; }
+.small2 .tile { flex: 1; display: flex; align-items: center; gap: 12px; padding: 14px 16px; }
+</style></head><body>
+<div class="tag">Boceto C · <b>Mosaico visual</b> — portada</div>
+<div class="win">
+  <div class="hd"><div class="logo"><span class="i f" style="font-size:24px">palette</span></div><div><h1>Personalizar</h1><div class="muted">Elige qué quieres cambiar</div></div>
+    <div class="search"><span class="i">search</span>Buscar: «transparente», «reloj», «fondo»…</div></div>
+  <div class="mini hero"><div><div class="small" style="color:#cfc9ff;font-weight:700;letter-spacing:.6px">TU ESTILO ACTUAL</div><h1 style="font-size:30px;margin:4px 0 10px">Quantum</h1>
+    <div style="display:flex;gap:8px"><span class="btn pri"><span class="i">auto_awesome</span>Cambiar de estilo</span><span class="btn"><span class="i">ios_share</span>Compartir mi estilo</span></div></div></div>
+  <div class="grid">
+    <div class="tile"><div class="th mini" style="border-radius:0"><span class="badge">Aurora</span></div><div class="tx"><b><span class="i">wallpaper</span>Fondo y colores</b><span class="muted">Oscuro · acento violeta</span></div></div>
+    <div class="tile"><div class="th" style="background:linear-gradient(160deg,#2b2546,#15121f)"><div style="position:absolute;left:40px;right:40px;bottom:14px;height:22px;border-radius:9px;background:rgba(143,132,255,.35);border:1px solid rgba(255,255,255,.15)"></div><span class="badge">Nuevo</span></div><div class="tx"><b><span class="i">dock_to_bottom</span>Barra de tareas</b><span class="muted">Flotante · abajo · 70 %</span></div></div>
+    <div class="tile"><div class="th" style="background:linear-gradient(160deg,#1f3346,#15121f)"><div style="position:absolute;left:14px;top:14px;display:grid;grid-template-columns:repeat(2,26px);gap:10px"><i style="height:26px;border-radius:7px;background:#4fd8ff88"></i><i style="height:26px;border-radius:7px;background:#ffb04f88"></i><i style="height:26px;border-radius:7px;background:#b14dff88"></i></div></div><div class="tx"><b><span class="i">desktop_windows</span>Escritorio</b><span class="muted">Íconos visibles</span></div></div>
+    <div class="tile"><div class="th" style="background:linear-gradient(160deg,#2e2440,#15121f)"><div style="position:absolute;left:24px;top:22px;right:40px;bottom:-10px;border-radius:12px;background:#221d33;border:1px solid rgba(255,255,255,.12)"></div></div><div class="tx"><b><span class="i">web_asset</span>Ventanas</b><span class="muted">Esquinas suaves · animadas</span></div></div>
+    <div class="tile"><div class="th" style="background:linear-gradient(160deg,#3a2140,#15121f);display:grid;place-items:center"><span style="font-size:34px;font-weight:800">21:50</span></div><div class="tx"><b><span class="i">lock</span>Pantalla de bloqueo</b><span class="muted">Reloj, clima y música</span></div></div>
+    <div class="tile"><div class="th" style="background:linear-gradient(160deg,#203a33,#15121f);display:grid;place-items:center"><span class="i" style="font-size:44px;color:#6ee7a6">graphic_eq</span></div><div class="tx"><b><span class="i">music_note</span>Sonidos</b><span class="muted">Estilo Quantum</span></div></div>
+    <div class="tile"><div class="th" style="background:linear-gradient(160deg,#3d2c1a,#15121f);display:grid;place-items:center"><span class="i f" style="font-size:44px;color:#ffb35c">nights_stay</span></div><div class="tx"><b><span class="i">brightness_6</span>Pantalla</b><span class="muted">Luz nocturna desde las 21:00</span></div></div>
+    <div class="tile"><div class="th" style="background:linear-gradient(160deg,#252a40,#15121f);display:grid;place-items:center"><span class="i" style="font-size:44px;color:#9fb0ff">mouse</span></div><div class="tx"><b><span class="i">mouse</span>Mouse y touchpad</b><span class="muted">Velocidad normal</span></div></div>
+  </div>
+</div></body></html>

@@ -19,6 +19,12 @@ from PyQt6.QtGui import QFont, QFontDatabase, QGuiApplication, QIcon
 from PyQt6.QtQml import QQmlApplicationEngine
 
 from . import importer as I
+try:
+    from quantum_i18n import _
+except ImportError:          # sin el módulo de idiomas: en español
+    def _(s):
+        return s
+
 
 HERE = Path(__file__).resolve().parent
 EXE = Path(os.environ.get("QUANTUM_MIGRATE_EXE", "/usr/share/quantum/migrate/Pasar a Quantum.exe"))
@@ -286,7 +292,7 @@ class Migrate(QObject):
                 os.sync()
                 res = {"done": mount, "error": ""}
             except OSError as e:
-                res = {"done": "", "error": f"No se pudo copiar: {e.strerror or e}"}
+                res = {"done": "", "error": _("No se pudo copiar: {0}").format(e.strerror or e)}
             self._bg.emit("prep", res)
         threading.Thread(target=work, daemon=True).start()
 
@@ -313,6 +319,18 @@ def main():
     state = "preparar" if "--preparar" in sys.argv else os.environ.get("MIGRATE_STATE")
     m = Migrate(found, state)
     engine = QQmlApplicationEngine()
+    try:
+        import quantum_i18n
+        quantum_i18n.qml(engine)          # tr.t("…") en QML
+    except ImportError:
+        from PyQt6.QtCore import QObject, pyqtSlot
+
+        class _Tr(QObject):
+            @pyqtSlot(str, result=str)
+            def t(self, s):
+                return s
+        _tr = _Tr(engine)
+        engine.rootContext().setContextProperty("tr", _tr)
     engine.rootContext().setContextProperty("migrate", m)
     engine.rootContext().setContextProperty("store", m)      # Theme.qml lee store.colors
     engine.warnings.connect(lambda ws: [print("QML:", w.toString(), file=sys.stderr) for w in ws])

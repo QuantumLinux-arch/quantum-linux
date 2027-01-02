@@ -1,0 +1,29 @@
+# Maintainer: Quantum Linux <https://github.com/quantum-linux>
+
+pkgname=quantum-salud
+pkgver=1.0.0
+pkgrel=2
+pkgdesc="Quantum Salud: revisa el sistema y repara los problemas más comunes sin comandos"
+arch=('any')
+url="https://github.com/quantum-linux"
+license=('GPL-3.0-or-later')
+depends=('quantum-settings' 'python' 'python-pyqt6' 'qt6-declarative' 'qt6-svg' 'polkit' 'pacman-contrib' 'reflector'
+         'curl' 'libnotify' 'glib2' 'btrfs-progs')
+optdepends=('smartmontools: salud del disco (se instala solo al usarlo)'
+            'quantum-cronos: volver a un punto anterior')
+
+_src="$startdir/src"
+
+package() {
+  install -d "$pkgdir/usr/lib/quantum-salud"
+  cp -r "$_src/quantum_salud" "$pkgdir/usr/lib/quantum-salud/"
+  rm -rf "$pkgdir/usr/lib/quantum-salud/quantum_salud/__pycache__"
+  python -m compileall -q -o 0 -o 1 -s "$pkgdir" -p / "$pkgdir/usr/lib/quantum-salud"
+  install -Dm755 "$startdir/files/quantum-salud" "$pkgdir/usr/bin/quantum-salud"
+  install -Dm755 "$startdir/files/repair" "$pkgdir/usr/lib/quantum/repair"
+  install -Dm644 "$startdir/files/org.quantumlinux.salud.policy" "$pkgdir/usr/share/polkit-1/actions/org.quantumlinux.salud.policy"
+  install -Dm644 "$startdir/files/quantum-salud.desktop" "$pkgdir/usr/share/applications/quantum-salud.desktop"
+  install -Dm644 "$startdir/files/quantum-salud.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/quantum-salud.svg"
+  install -Dm644 "$startdir/files/quantum-salud-check.service" "$pkgdir/usr/lib/systemd/user/quantum-salud-check.service"
+  install -Dm644 "$startdir/files/quantum-salud-check.timer" "$pkgdir/usr/lib/systemd/user/quantum-salud-check.timer"
+}

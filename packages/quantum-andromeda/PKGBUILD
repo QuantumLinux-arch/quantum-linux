@@ -1,0 +1,26 @@
+# Maintainer: Quantum Linux <https://github.com/QuantumLinux-arch>
+
+pkgname=quantum-andromeda
+pkgver=1.0.0
+pkgrel=1
+pkgdesc="Andrómeda: apps y juegos de Android en Quantum Linux, fácil (Waydroid, sin Google)"
+arch=('any')
+url="https://quantumlinux-arch.github.io"
+license=('GPL-3.0-or-later')
+depends=('quantum-settings' 'quantum-store' 'python' 'python-pyqt6' 'qt6-declarative' 'qt6-svg'
+         'waydroid' 'waydroid-script-git' 'polkit')
+
+_src="$startdir/src"
+
+package() {
+  install -d "$pkgdir/usr/lib/quantum-andromeda"
+  cp -r "$_src/andromeda" "$pkgdir/usr/lib/quantum-andromeda/"
+  find "$pkgdir/usr/lib/quantum-andromeda" -name __pycache__ -prune -exec rm -rf {} +
+  # precompilado: abre más rápido (los usuarios no pueden escribir en /usr/lib)
+  python -m compileall -q -j 0 -o 0 -o 1 -s "$pkgdir" -p / "$pkgdir/usr/lib/quantum-andromeda"
+  install -Dm755 "$startdir/files/andromeda-setup" "$pkgdir/usr/lib/quantum-andromeda/andromeda-setup"
+  install -Dm755 "$startdir/files/andromeda" "$pkgdir/usr/bin/andromeda"
+  install -Dm644 "$startdir/files/andromeda.desktop" "$pkgdir/usr/share/applications/andromeda.desktop"
+  install -Dm644 "$startdir/files/andromeda.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/andromeda.svg"
+  install -Dm644 "$startdir/files/andromeda-symbolic.svg" "$pkgdir/usr/share/icons/hicolor/symbolic/apps/andromeda-symbolic.svg"
+}

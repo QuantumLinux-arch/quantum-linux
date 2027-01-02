@@ -22,6 +22,8 @@ PACKAGES=(
     aur/tela-icon-theme
     aur/colloid-icon-theme
     aur/candy-icons-git
+    aur/python-inquirerpy
+    aur/waydroid-script-git
     quantum-keyring
     quantum-branding
     quantum-settings
@@ -33,6 +35,7 @@ PACKAGES=(
     quantum-store
     quantum-files
     quantum-foton
+    quantum-andromeda
     quantum-calamares-config
 )
 

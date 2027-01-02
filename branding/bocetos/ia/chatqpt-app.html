@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<title>ChatQPT · boceto de la app de escritorio</title>
+<style>
+@font-face{font-family:Inter;src:url(fonts/inter.woff2) format('woff2');font-weight:100 900}
+@font-face{font-family:JB;src:url(fonts/jbmono.woff2) format('woff2')}
+@font-face{font-family:MS;src:url(fonts/ms.ttf)}
+:root{
+  --cel:#A9DCF7; --cel2:#D4EEFC; --oro:#E9C477; --oro2:#F6DFA6; --oro3:#C9973C;
+  --bg:#0C1019; --side:#0F1420; --card:#151B29; --card2:#1A2232; --line:rgba(169,220,247,.10);
+  --fg:#E9EEF6; --mut:#8C97AB; --mut2:#5E6A80;
+  --back:cubic-bezier(.34,1.56,.64,1); --out:cubic-bezier(.22,1,.36,1);
+}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{font-family:Inter,sans-serif;color:var(--fg);background:#05070D;overflow:hidden;
+  background:radial-gradient(1200px 700px at 20% 10%,#1b2340 0,transparent 60%),radial-gradient(900px 600px at 90% 90%,#2a2312 0,transparent 55%),#05070D;
+  display:grid;place-items:center}
+.ms{font-family:MS;font-weight:400;font-size:20px;line-height:1;font-feature-settings:'liga';-webkit-font-smoothing:antialiased;user-select:none}
+
+/* ---------- ventana (decoración de Quantum) ---------- */
+.win{width:1440px;height:900px;border-radius:16px;overflow:hidden;background:var(--bg);display:grid;grid-template-rows:40px 1fr;
+  box-shadow:0 40px 120px rgba(0,0,0,.6),0 0 0 1px rgba(255,255,255,.06);animation:abrir .6s var(--back) both}
+@keyframes abrir{from{opacity:0;transform:scale(.92) translateY(14px)}}
+.tb{display:flex;align-items:center;gap:10px;padding:0 0 0 16px;background:#0A0E16;border-bottom:1px solid var(--line);font-size:13px;color:var(--mut)}
+.tb img{width:18px;height:18px}
+.tb b{color:var(--fg);font-weight:600}
+.tb .sp{flex:1}
+.wb{width:46px;height:40px;display:grid;place-items:center;color:var(--mut);transition:background .15s}
+.wb:hover{background:rgba(255,255,255,.06)} .wb.x:hover{background:#E5484D;color:#fff}
+.main{display:grid;grid-template-columns:280px 1fr;min-height:0}
+
+/* ---------- barra lateral ---------- */
+.side{background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:14px 12px;gap:6px;min-height:0}
+.nuevo{display:flex;align-items:center;gap:10px;padding:11px 14px;border-radius:12px;font-weight:600;font-size:14px;cursor:pointer;
+  background:linear-gradient(var(--card2),var(--card2)) padding-box,linear-gradient(120deg,var(--cel),var(--oro)) border-box;border:1px solid transparent;
+  transition:transform .2s var(--back),box-shadow .2s}
+.nuevo:hover{transform:translateY(-1px);box-shadow:0 8px 24px rgba(169,220,247,.12)}
+.nuevo .ms{color:var(--cel)} .nuevo kbd{margin-left:auto;font:500 11px Inter;color:var(--mut2);border:1px solid var(--line);border-radius:6px;padding:2px 6px}
+.buscar{display:flex;align-items:center;gap:8px;padding:9px 12px;border-radius:10px;background:rgba(255,255,255,.03);color:var(--mut);font-size:13px;margin-bottom:6px}
+.grupo{font-size:11px;font-weight:600;letter-spacing:.04em;color:var(--mut2);padding:12px 10px 4px;text-transform:uppercase}
+.item{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;font-size:13.5px;color:#C8D1DF;cursor:pointer;transition:background .15s;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item .ms{font-size:18px;color:var(--mut2)}
+.item:hover{background:rgba(255,255,255,.04)}
+.item.on{background:rgba(169,220,247,.08);color:var(--fg)} .item.on .ms{color:var(--cel)}
+.side .sp{flex:1}
+.plan{border-radius:14px;padding:14px;background:linear-gradient(135deg,rgba(169,220,247,.08),rgba(233,196,119,.10));border:1px solid rgba(233,196,119,.18)}
+.plan .t{display:flex;align-items:center;gap:8px;font-weight:700;font-size:13.5px}
+.plan .t .ms{color:var(--oro);font-size:18px}
+.plan p{font-size:12px;color:var(--mut);margin-top:5px;line-height:1.45}
+.plan .tachado{text-decoration:line-through;color:var(--mut2)}
+.yo{display:flex;align-items:center;gap:10px;padding:10px 6px 2px;font-size:13px}
+.av{width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,#6A5CFF,#B14DFF);display:grid;place-items:center;font-weight:700;font-size:13px}
+.yo small{display:block;color:var(--mut2);font-size:11px}
+
+/* ---------- zona principal ---------- */
+.chat{display:grid;grid-template-rows:56px 1fr auto;min-height:0;position:relative}
+.cab{display:flex;align-items:center;gap:10px;padding:0 22px}
+.modelo{display:flex;align-items:center;gap:6px;padding:7px 10px;border-radius:10px;font-weight:600;font-size:15px;cursor:pointer;transition:background .15s;position:relative}
+.modelo:hover{background:rgba(255,255,255,.05)} .modelo .v{color:var(--oro);font-weight:700}
+.modelo>.ms{color:var(--mut);font-size:18px;transition:transform .25s var(--out)}
+.modelo.abierto>.ms{transform:rotate(180deg)}
+.menu{position:absolute;top:44px;left:0;width:300px;padding:6px;border-radius:14px;background:var(--card2);border:1px solid var(--line);box-shadow:0 18px 50px rgba(0,0,0,.5);
+  transform-origin:top left;transform:scale(.92);opacity:0;pointer-events:none;transition:transform .28s var(--back),opacity .18s;z-index:5;font-weight:400}
+.modelo.abierto .menu{transform:none;opacity:1;pointer-events:auto}
+.op{display:flex;gap:12px;padding:10px;border-radius:10px;align-items:flex-start}
+.op:hover{background:rgba(255,255,255,.04)} .op .ms{color:var(--cel);margin-top:1px}
+.op b{font-size:13.5px;display:block} .op span:not(.ms){font-size:12px;color:var(--mut)}
+.op.sel{background:rgba(169,220,247,.07)} .op .ok{margin-left:auto;color:var(--oro)}
+.cab .sp{flex:1}
+.pildora{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--mut);padding:6px 11px;border-radius:999px;border:1px solid var(--line)}
+.pildora .ms{font-size:15px;color:var(--cel)}
+.ib{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;color:var(--mut);cursor:pointer;transition:background .15s}
+.ib:hover{background:rgba(255,255,255,.05);color:var(--fg)}
+
+.cuerpo{overflow:hidden;position:relative}
+/* inicio */
+.inicio{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px;padding-bottom:40px;transition:opacity .35s,transform .45s var(--out)}
+.inicio.fuera{opacity:0;transform:translateY(-24px) scale(.98);pointer-events:none}
+.logo{width:120px;height:120px;position:relative;animation:pop .7s var(--back) .15s both}
+.logo svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.logo .oro{transform-origin:50% 50%;animation:girar 40s linear infinite}
+.logo .cel{transform-origin:50% 50%;animation:respirar 4.5s ease-in-out infinite}
+.logo .halo{position:absolute;inset:-30%;border-radius:50%;background:radial-gradient(circle,rgba(169,220,247,.22),transparent 62%);animation:respirar 4.5s ease-in-out infinite}
+@keyframes girar{to{transform:rotate(360deg)}}
+@keyframes respirar{50%{transform:scale(1.045)}}
+@keyframes pop{from{opacity:0;transform:scale(.6)}}
+.hola{font-size:34px;font-weight:700;letter-spacing:-.02em;animation:sube .6s var(--out) .3s both}
+.hola span{color:var(--cel)}
+.sub{color:var(--mut);font-size:15px;margin-top:-16px;animation:sube .6s var(--out) .4s both}
+@keyframes sube{from{opacity:0;transform:translateY(14px)}}
+.sug{display:grid;grid-template-columns:repeat(4,200px);gap:12px}
+.s{padding:16px;border-radius:16px;background:var(--card);border:1px solid var(--line);cursor:pointer;display:flex;flex-direction:column;gap:10px;
+  animation:pop .55s var(--back) both;transition:transform .25s var(--back),border-color .2s,background .2s}
+.s:nth-child(1){animation-delay:.5s}.s:nth-child(2){animation-delay:.58s}.s:nth-child(3){animation-delay:.66s}.s:nth-child(4){animation-delay:.74s}
+.s:hover{transform:translateY(-3px);border-color:rgba(169,220,247,.3);background:var(--card2)}
+.s .ic{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:rgba(169,220,247,.10);color:var(--cel)}
+.s:nth-child(even) .ic{background:rgba(233,196,119,.12);color:var(--oro)}
+.s b{font-size:14px} .s span:not(.ms){font-size:12.5px;color:var(--mut);line-height:1.4}
+
+/* conversación */
+.conv{position:absolute;inset:0;overflow:hidden;padding:18px 0 30px;opacity:0;transition:opacity .3s}
+.conv.dentro{opacity:1}
+.col{width:760px;margin:0 auto;display:flex;flex-direction:column;gap:22px}
+.yo-msg{align-self:flex-end;max-width:70%;padding:12px 16px;border-radius:18px 18px 6px 18px;background:var(--card2);font-size:15px;line-height:1.5;animation:sube .4s var(--out) both}
+.ia{display:grid;grid-template-columns:34px 1fr;gap:14px;animation:sube .4s var(--out) both}
+.mini{width:30px;height:30px;position:relative;margin-top:2px}
+.mini svg{width:100%;height:100%;overflow:visible}
+.mini .oro{transform-origin:50% 50%;animation:girar 14s linear infinite}
+.pensando .mini .oro{animation-duration:1.1s}
+.pensando .mini .cel{transform-origin:50% 50%;animation:latido .9s ease-in-out infinite}
+@keyframes latido{50%{transform:scale(.86)}}
+.estado{font-size:14px;color:var(--mut);display:flex;align-items:center;gap:8px;height:30px}
+.estado i{width:6px;height:6px;border-radius:50%;background:var(--cel);animation:punto 1.2s ease-in-out infinite}
+.estado i:nth-child(2){animation-delay:.15s;background:var(--cel2)}.estado i:nth-child(3){animation-delay:.3s;background:var(--oro)}
+@keyframes punto{0%,100%{opacity:.25;transform:translateY(0)}40%{opacity:1;transform:translateY(-3px)}}
+.txt{font-size:15px;line-height:1.65;color:#DCE3EE}
+.txt p+p{margin-top:10px}
+.txt b{color:#fff}
+.txt ul{margin:8px 0 0 0;padding-left:20px} .txt li{margin:3px 0}
+.txt li::marker{color:var(--oro)}
+.cursor{display:inline-block;width:8px;height:16px;border-radius:2px;background:var(--cel);vertical-align:-2px;margin-left:2px;animation:parpadeo 1s steps(1) infinite}
+@keyframes parpadeo{50%{opacity:0}}
+.palabra{animation:aparece .35s ease-out both}
+@keyframes aparece{from{opacity:0;filter:blur(3px)}}
+
+/* tarjeta de acción: ChatQPT hace cosas en tu PC (siempre con tu permiso) */
+.accion{margin-top:14px;border-radius:16px;padding:16px;display:grid;grid-template-columns:44px 1fr auto;gap:14px;align-items:center;
+  background:linear-gradient(var(--card),var(--card)) padding-box,linear-gradient(120deg,rgba(169,220,247,.5),rgba(233,196,119,.55)) border-box;border:1px solid transparent;
+  animation:pop .5s var(--back) both;transition:background .3s}
+.accion .ic{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;background:rgba(233,196,119,.14);color:var(--oro)}
+.accion .ic .ms{font-size:24px}
+.accion small{display:block;font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:var(--oro);font-weight:700;margin-bottom:3px}
+.accion b{font-size:15px} .accion span:not(.ms){display:block;font-size:12.5px;color:var(--mut);margin-top:3px}
+.bts{display:flex;gap:8px}
+.bt{padding:9px 16px;border-radius:10px;font-weight:600;font-size:13.5px;cursor:pointer;border:1px solid var(--line);color:var(--fg);background:transparent;font-family:Inter;transition:transform .2s var(--back),background .2s}
+.bt:hover{transform:translateY(-1px);background:rgba(255,255,255,.05)}
+.bt.pri{background:linear-gradient(120deg,var(--cel),var(--oro2));color:#0C1019;border:0}
+.bt.pri:active{transform:scale(.96)}
+.accion.hecha .ic{background:rgba(110,220,160,.14);color:#7EE0AE}
+.accion.hecha small{color:#7EE0AE}
+.check{animation:pop .45s var(--back) both}
+.herr{display:flex;gap:4px;margin-top:10px;opacity:0;transition:opacity .4s}
+.herr.ver{opacity:1}
+.herr .ib{width:30px;height:30px;border-radius:8px} .herr .ms{font-size:17px}
+
+/* ---------- caja de texto ---------- */
+.pie{padding:0 0 18px}
+.caja{width:760px;margin:0 auto;border-radius:22px;padding:14px 14px 10px 18px;background:var(--card);border:1px solid var(--line);transition:border-color .25s,box-shadow .25s;
+  animation:sube .6s var(--out) .55s both}
+.caja.foco{border-color:rgba(169,220,247,.35);box-shadow:0 0 0 4px rgba(169,220,247,.06),0 18px 50px rgba(0,0,0,.35)}
+.entrada{font-size:15px;color:var(--mut2);min-height:26px;padding-top:2px}
+.entrada.escrito{color:var(--fg)}
+.fila{display:flex;align-items:center;gap:6px;margin-top:8px}
+.chip{display:flex;align-items:center;gap:6px;padding:6px 11px;border-radius:999px;border:1px solid var(--line);font-size:12.5px;color:var(--mut);cursor:pointer;transition:all .2s}
+.chip .ms{font-size:16px}
+.chip:hover{color:var(--fg)}
+.chip.on{color:var(--oro);border-color:rgba(233,196,119,.4);background:rgba(233,196,119,.08)}
+.fila .sp{flex:1}
+.enviar{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,var(--cel),var(--oro));color:#0C1019;cursor:pointer;
+  transition:transform .25s var(--back),opacity .2s;opacity:.45}
+.enviar.listo{opacity:1} .enviar:hover{transform:scale(1.08)}
+.enviar .ms{font-weight:600}
+.nota{text-align:center;font-size:11.5px;color:var(--mut2);margin-top:9px}
+</style></head>
+<body>
+<!-- Boceto de ChatQPT (Quantum 3.0): la IA gratis de Quantum. Logo A: dos estrellas de Quantum (celeste adelante, dorada atrás).
+     Abre con #chat para ver la conversación de demostración (mensaje → piensa → respuesta → acción en el PC). -->
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <path id="estrella" d="M60,4 Q66.7,53.3 116,60 Q66.7,66.7 60,116 Q53.3,66.7 4,60 Q53.3,53.3 60,4 Z"/>
+  </defs>
+</svg>
+
+<div class="win">
+  <div class="tb">
+    <img src="logo-a.svg" alt=""><b>ChatQPT</b><span>· Gratis, de Quantum</span><span class="sp"></span>
+    <div class="wb"><span class="ms">remove</span></div><div class="wb"><span class="ms" style="font-size:16px">crop_square</span></div><div class="wb x"><span class="ms">close</span></div>
+  </div>
+  <div class="main">
+    <aside class="side">
+      <div class="nuevo"><span class="ms">edit_square</span>Nuevo chat<kbd>Ctrl N</kbd></div>
+      <div class="buscar"><span class="ms" style="font-size:18px">search</span>Buscar en tus chats</div>
+      <div class="grupo">Hoy</div>
+      <div class="item on" id="itemActual"><span class="ms">chat_bubble</span><span id="tituloActual">Nuevo chat</span></div>
+      <div class="item"><span class="ms">wifi</span>El Wi-Fi no me conecta</div>
+      <div class="item"><span class="ms">sports_esports</span>Instalar Minecraft</div>
+      <div class="grupo">Esta semana</div>
+      <div class="item"><span class="ms">school</span>Resumen: Revolución francesa</div>
+      <div class="item"><span class="ms">edit_note</span>Correo para pedir permiso</div>
+      <div class="item"><span class="ms">calculate</span>Ecuaciones de segundo grado</div>
+      <div class="item"><span class="ms">movie</span>Ideas para un video de TikTok</div>
+      <div class="sp"></div>
+      <div class="plan">
+        <div class="t"><span class="ms">workspace_premium</span>Tu plan: Gratis</div>
+        <p>Todo incluido, sin cuenta y sin límites. <span class="tachado">Mejorar a Plus por $20</span> Aquí no existe eso.</p>
+      </div>
+      <div class="yo"><div class="av">S</div><div>Sofía<small>Todo queda en tu PC</small></div></div>
+    </aside>
+
+    <section class="chat">
+      <div class="cab">
+        <div class="modelo" id="modelo">ChatQPT <span class="v">1</span><span class="ms">expand_more</span>
+          <div class="menu">
+            <div class="op sel"><span class="ms">bolt</span><div><b>Rápido</b><span>Responde al tiro. Para el día a día.</span></div><span class="ms ok">check</span></div>
+            <div class="op"><span class="ms">psychology</span><div><b>Pensar</b><span>Se toma su tiempo en tareas y problemas difíciles.</span></div></div>
+            <div class="op"><span class="ms">computer</span><div><b>Ayuda con Quantum</b><span>Conoce cada opción de tu escritorio y puede cambiarla.</span></div></div>
+          </div>
+        </div>
+        <span class="sp"></span>
+        <div class="pildora"><span class="ms">lock</span>Privado · funciona sin internet</div>
+        <div class="ib"><span class="ms">ios_share</span></div>
+        <div class="ib"><span class="ms">more_horiz</span></div>
+      </div>
+
+      <div class="cuerpo">
+        <div class="inicio" id="inicio">
+          <div class="logo"><div class="halo"></div>
+            <svg viewBox="0 0 120 120" class="oro"><use href="#estrella" fill="#E9C477" transform="rotate(45 60 60) translate(5.4 5.4) scale(.91)"/></svg>
+            <svg viewBox="0 0 120 120" class="cel"><use href="#estrella" fill="#A9DCF7"/></svg>
+          </div>
+          <div class="hola">Hola, <span>Sofía</span>. ¿En qué te ayudo?</div>
+          <div class="sub">Pregunta lo que quieras: tareas, ideas, tu PC o tus juegos. Gratis, siempre.</div>
+          <div class="sug">
+            <div class="s" data-demo><div class="ic"><span class="ms">nightlight</span></div><b>Cuida mi vista</b><span>La pantalla está muy azul de noche</span></div>
+            <div class="s"><div class="ic"><span class="ms">sports_esports</span></div><b>Instala un juego</b><span>Busca y prepara Minecraft para mí</span></div>
+            <div class="s"><div class="ic"><span class="ms">school</span></div><b>Explícame un tema</b><span>Como si tuviera 15 años, con ejemplos</span></div>
+            <div class="s"><div class="ic"><span class="ms">edit_note</span></div><b>Escribe por mí</b><span>Un correo, un resumen o un guion</span></div>
+          </div>
+        </div>
+        <div class="conv" id="conv"><div class="col" id="col"></div></div>
+      </div>
+
+      <div class="pie">
+        <div class="caja" id="caja">
+          <div class="entrada" id="entrada">Pregúntale a ChatQPT…</div>
+          <div class="fila">
+            <div class="ib" style="width:32px;height:32px"><span class="ms">add</span></div>
+            <div class="chip" id="chipPensar"><span class="ms">psychology</span>Pensar</div>
+            <div class="chip"><span class="ms">computer</span>Usar mi PC</div>
+            <span class="sp"></span>
+            <div class="ib" style="width:34px;height:34px"><span class="ms">mic</span></div>
+            <div class="enviar" id="enviar"><span class="ms">arrow_upward</span></div>
+          </div>
+        </div>
+        <div class="nota">ChatQPT puede equivocarse. Antes de cambiar algo en tu PC, siempre te pregunta.</div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<script>
+// ------- demostración: escribe → envía → piensa → responde palabra a palabra → propone una acción → la hace -------
+const $ = s => document.querySelector(s), esperar = ms => new Promise(r => setTimeout(r, ms));
+const MINI = `<div class="mini"><svg viewBox="0 0 120 120"><g class="oro"><use href="#estrella" fill="#E9C477" transform="rotate(45 60 60) translate(5.4 5.4) scale(.91)"/></g><g class="cel"><use href="#estrella" fill="#A9DCF7"/></g></svg></div>`;
+const PREGUNTA = "Mi pantalla está muy azul de noche y me cuesta dormir";
+const RESPUESTA = [
+  "La luz azul de la pantalla le dice a tu cuerpo que todavía es de día, así que cuesta más quedarse dormido. Quantum trae **Luz nocturna**, que vuelve los colores más cálidos cuando oscurece.",
+  "Te recomiendo esto:",
+  "• Encenderla todas las noches, de **20:00 a 07:00**.\n• Un tono de **4000 K**: se nota cálido, pero los colores no se ven raros.\n• Dejar de usar el PC unos 30 minutos antes de dormir, si puedes."
+];
+let corriendo = false;
+function md(t){ return t.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>"); }
+async function escribir(el, texto){ el.classList.add("escrito"); el.textContent = ""; for (const c of texto){ el.textContent += c; await esperar(22); } }
+async function stream(el, parrafos){
+  for (const p of parrafos){
+    const lista = p.startsWith("•");
+    const nodo = document.createElement(lista ? "ul" : "p"); el.appendChild(nodo);
+    const lineas = lista ? p.split("\n").map(l => l.replace(/^•\s*/, "")) : [p];
+    for (const l of lineas){
+      const destino = lista ? nodo.appendChild(document.createElement("li")) : nodo;
+      for (const w of md(l).split(/(\s+|<b>.*?<\/b>)/).filter(Boolean)){
+        const s = document.createElement("span"); s.className = "palabra"; s.innerHTML = w; destino.appendChild(s);
+        el.querySelector(".cursor")?.remove(); destino.insertAdjacentHTML("beforeend", '<span class="cursor"></span>');
+        await esperar(/\s/.test(w) ? 0 : 38);
+      }
+    }
+  }
+  el.querySelector(".cursor")?.remove();
+}
+async function demo(){
+  if (corriendo) return; corriendo = true;
+  const caja = $("#caja"), ent = $("#entrada"), env = $("#enviar"), col = $("#col");
+  caja.classList.add("foco"); await escribir(ent, PREGUNTA); env.classList.add("listo"); await esperar(350);
+  env.style.transform = "scale(.88)"; await esperar(120); env.style.transform = "";
+  ent.textContent = "Pregúntale a ChatQPT…"; ent.classList.remove("escrito"); env.classList.remove("listo"); caja.classList.remove("foco");
+  $("#inicio").classList.add("fuera"); $("#conv").classList.add("dentro"); $("#tituloActual").textContent = "Pantalla azul de noche";
+  col.insertAdjacentHTML("beforeend", `<div class="yo-msg">${PREGUNTA}</div>`); await esperar(300);
+  col.insertAdjacentHTML("beforeend", `<div class="ia pensando" id="r1">${MINI}<div><div class="estado">Pensando<i></i><i></i><i></i></div></div></div>`);
+  await esperar(1500);
+  const r = $("#r1"); r.classList.remove("pensando");
+  const cont = r.children[1]; cont.innerHTML = `<div class="txt"></div>`;
+  await stream(cont.firstChild, RESPUESTA);
+  cont.insertAdjacentHTML("beforeend", `<div class="accion" id="acc"><div class="ic"><span class="ms">nightlight</span></div>
+    <div><small>Puedo hacerlo por ti</small><b>Encender Luz nocturna</b><span>Todas las noches de 20:00 a 07:00 · tono cálido 4000 K</span></div>
+    <div class="bts"><button class="bt">Ahora no</button><button class="bt pri" id="hacer">Hacerlo</button></div></div>
+    <div class="herr"><div class="ib"><span class="ms">content_copy</span></div><div class="ib"><span class="ms">thumb_up</span></div><div class="ib"><span class="ms">thumb_down</span></div><div class="ib"><span class="ms">volume_up</span></div><div class="ib"><span class="ms">refresh</span></div></div>`);
+  await esperar(1300);
+  const b = $("#hacer"); b.style.transform = "scale(.94)"; await esperar(140);
+  const acc = $("#acc"); acc.classList.add("hecha");
+  acc.innerHTML = `<div class="ic check"><span class="ms">check_circle</span></div>
+    <div><small>Listo</small><b>Luz nocturna encendida</b><span>Se activa sola a las 20:00. La cambias en Personalizar → Pantalla.</span></div>
+    <div class="bts"><button class="bt">Deshacer</button></div>`;
+  await esperar(300); document.querySelector(".herr").classList.add("ver");
+}
+document.querySelector("[data-demo]").addEventListener("click", demo);
+$("#modelo").addEventListener("click", e => e.currentTarget.classList.toggle("abierto"));
+$("#chipPensar").addEventListener("click", e => e.currentTarget.classList.toggle("on"));
+if (location.hash === "#chat") setTimeout(demo, 1200);
+if (location.hash === "#modelos") setTimeout(() => $("#modelo").classList.add("abierto"), 900);
+</script>
+</body></html>

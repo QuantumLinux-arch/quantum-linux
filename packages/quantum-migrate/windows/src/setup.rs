@@ -5,10 +5,27 @@
 use serde_json::Value;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 pub const GB: u64 = 1_000_000_000;
 pub const MIN_QUANTUM: u64 = 30 * GB;          // menos que esto no alcanza para usar Quantum con comodidad
 pub const MIN_USB: u64 = 8 * GB;
+pub const ALIGN: u64 = 1 << 20;
+pub const PARTITION_MARGIN: u64 = 16 * ALIGN;
+
+pub fn partition_bytes(bytes: u64) -> u64 { bytes.div_ceil(ALIGN) * ALIGN }
+
+#[cfg(any(windows, test))]
+fn drive_root(letter: &str) -> Result<String, String> {
+    let letter = letter.trim();
+    if letter.len() == 1 && letter.as_bytes()[0].is_ascii_alphabetic() {
+        Ok(format!("{}:\\", letter.to_ascii_uppercase()))
+    } else {
+        Err("Windows no asignó una letra de unidad válida. Libera una letra y vuelve a intentarlo.".into())
+    }
+}
+pub enum TempStep { Check, Shrink, Create }
+
 pub const LATEST: &str = "https://quantumlinux-arch.github.io/descargas/latest.json";
 pub const SHIM_GUID: &str = "{605dab50-e046-4300-abb6-3dd810dd8b23}";
 pub const EFI_GLOBAL: &str = "{8be4df61-93ca-11d2-aa0d-00e098032b8c}";
@@ -32,6 +49,7 @@ pub struct PcInfo {
     pub bitlocker: bool,
     pub disks: Vec<Disk>,
     pub c_free: u64,          // espacio libre en C:
+    pub shrink_error: Option<String>,
     pub c_shrinkable: u64,    // cuánto se puede achicar C: como máximo
     pub unallocated: u64,     // espacio sin usar que ya tiene el disco de Windows
     pub ram: u64,
@@ -60,100 +78,234 @@ mod imp {
     use std::os::windows::process::CommandExt;
     const NO_WINDOW: u32 = 0x0800_0000;
 
-    /// Ejecuta PowerShell sin ventana; devuelve la salida o el error.
-    pub fn ps(script: &str) -> Result<String, String> {
-        log(&format!("ps: {}", script.lines().map(str::trim).collect::<Vec<_>>().join(" ").chars().take(160).collect::<String>()));
-        let out = std::process::Command::new("powershell")
-            .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command",
-                   &format!("$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; try {{ {script} }} catch {{ [Console]::Error.WriteLine($_.Exception.Message); exit 1 }}")])
-            .creation_flags(NO_WINDOW).output().map_err(|e| e.to_string())?;
-        if out.status.success() { Ok(String::from_utf8_lossy(&out.stdout).trim().to_string()) }
-        else { Err(String::from_utf8_lossy(&out.stderr).trim().lines().next().unwrap_or("error").to_string()) }
+    fn decode_output(bytes: &[u8], utf8: bool) -> String {
+        if utf8 || bytes.is_empty() { return String::from_utf8_lossy(bytes).into_owned(); }
+        use windows_sys::Win32::Globalization::{GetOEMCP, MultiByteToWideChar};
+        let cp = unsafe { GetOEMCP() };
+        let Ok(len) = i32::try_from(bytes.len()) else { return String::new(); };
+        let count = unsafe { MultiByteToWideChar(cp, 0, bytes.as_ptr(), len, std::ptr::null_mut(), 0) };
+        if count <= 0 { return String::from_utf8_lossy(bytes).into_owned(); }
+        let mut wide = vec![0u16; count as usize];
+        let written = unsafe { MultiByteToWideChar(cp, 0, bytes.as_ptr(), len, wide.as_mut_ptr(), count) };
+        String::from_utf16_lossy(&wide[..written as usize])
     }
 
-    fn json(script: &str) -> Value {
-        ps(&format!("{script} | ConvertTo-Json -Depth 4 -Compress")).ok()
-            .and_then(|s| serde_json::from_str(&s).ok()).unwrap_or(Value::Null)
-    }
-    fn list(v: Value) -> Vec<Value> { match v { Value::Array(a) => a, Value::Null => vec![], x => vec![x] } }
+    use std::process::{Command, Stdio};
+    use std::time::Instant;
 
-    pub fn pc_info() -> PcInfo {
-        let mut i = PcInfo::default();
+    fn command(program: &str, args: &[&str], operation: &str, timeout: Duration) -> Result<String, String> {
+        log(&format!("{operation}: iniciando {program} (límite {} s)", timeout.as_secs()));
+        let deadline = Instant::now() + timeout;
+        let mut directory = [0u16; 260];
+        let size = unsafe { windows_sys::Win32::System::SystemInformation::GetSystemDirectoryW(directory.as_mut_ptr(), directory.len() as u32) } as usize;
+        if size == 0 || size >= directory.len() { return Err("No se pudo localizar la carpeta de sistema de Windows.".into()); }
+        use std::os::windows::ffi::OsStringExt;
+        let directory = PathBuf::from(std::ffi::OsString::from_wide(&directory[..size]));
+        let path = if program == "powershell.exe" { directory.join(r"WindowsPowerShell\v1.0").join(program) } else { directory.join(program) };
+        let mut child = Command::new(path).args(args)
+            .creation_flags(NO_WINDOW).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped())
+            .spawn().map_err(|e| format!("No se pudo iniciar {program}: {e}"))?;
+
+        // Drena ambos canales a la vez. No espera indefinidamente si otro proceso hereda un canal.
+        fn drain(mut pipe: impl Read + Send + 'static, operation: &str, stream: &str, utf8: bool) -> std::sync::mpsc::Receiver<String> {
+            let (tx, rx) = std::sync::mpsc::channel();
+            let label = format!("{operation}, {stream}");
+            std::thread::spawn(move || {
+                let mut summary = String::new();
+                for line in std::io::BufRead::split(std::io::BufReader::new(&mut pipe), b'\n') {
+                    match line {
+                        Ok(line) => {
+                            let line = decode_output(&line, utf8);
+                            log(&format!("{label}: {}", line.trim_end()));
+                            // Conserva la salida estructurada y deja el resto en el archivo.
+                            if summary.len() < 1024 * 1024 {
+                                summary.push_str(line.trim_end());
+                                summary.push('\n');
+                            }
+                        }
+                        Err(e) => { log(&format!("{label}: {e}")); break; }
+                    }
+                }
+                let _ = tx.send(summary);
+            });
+            rx
+        }
+        let utf8 = program == "powershell.exe";
+        let stdout = drain(child.stdout.take().unwrap(), operation, "salida", utf8);
+        let stderr = drain(child.stderr.take().unwrap(), operation, "errores", utf8);
+        let status = loop {
+            match child.try_wait() {
+                Ok(Some(status)) => break status,
+                Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(100)),
+                result => {
+                    let stopped = child.kill();
+                    log(&format!("{operation}: espera {result:?}, terminar {program}: {stopped:?}"));
+                    let stop_deadline = Instant::now() + Duration::from_secs(2);
+                    loop {
+                        match child.try_wait() {
+                            Ok(None) if Instant::now() < stop_deadline => std::thread::sleep(Duration::from_millis(50)),
+                            exit => { log(&format!("{operation}: estado final de {program}: {exit:?}")); break; }
+                        }
+                    }
+                    return Err(match result {
+                        Err(e) => format!("Error al esperar a {program}: {e}"),
+                        _ => format!("{program} superó el límite de {} segundos. Windows puede seguir procesando la operación.", timeout.as_secs()),
+                    });
+                }
+            }
+        };
+        log(&format!("{operation}: código de salida {status}"));
+        let read = |r: std::sync::mpsc::Receiver<String>| r.recv_timeout(deadline.saturating_duration_since(Instant::now()))
+            .map_err(|_| format!("{program} terminó, pero Windows no cerró su canal de salida a tiempo."));
+        let out = read(stdout)?;
+        let err = read(stderr)?;
+        if status.success() { return Ok(out.trim().to_string()); }
+        let message = err.lines().rev().find(|l| !l.trim().is_empty())
+            .or_else(|| out.lines().rev().find(|l| !l.trim().is_empty()))
+            .unwrap_or("Windows no devolvió un mensaje.");
+        Err(format!("{program} ({}): {}", status.code().unwrap_or(-1), message.trim().chars().take(320).collect::<String>()))
+    }
+
+    fn ps_for(operation: &str, timeout: Duration, script: &str) -> Result<String, String> {
+        let script = format!("[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); \
+            $ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; \
+            try {{ {script} }} catch {{ [Console]::Error.WriteLine($_.Exception.Message); exit 1 }}");
+        command("powershell.exe", &["-NoProfile", "-NonInteractive", "-Command", &script], operation, timeout)
+    }
+
+    fn ps(operation: &str, script: &str) -> Result<String, String> {
+        ps_for(operation, Duration::from_secs(60), script)
+    }
+
+    fn ps_path(path: &Path) -> String { path.to_string_lossy().replace('\'', "''") }
+
+    const ADMIN: &str = r#"
+        $principal = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
+        if (!$principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+            throw 'Abre Instalar Quantum como administrador y acepta el permiso de Windows.'
+        }
+    "#;
+    const BITLOCKER: &str = r#"
+        function Read-Protection {
+            try {
+                $volume = Get-CimInstance -Namespace 'root/CIMV2/Security/MicrosoftVolumeEncryption' -ClassName Win32_EncryptableVolume -Filter "DriveLetter = 'C:'"
+            } catch [Microsoft.Management.Infrastructure.CimException] {
+                if ($_.Exception.NativeErrorCode -in @('InvalidNamespace', 'InvalidClass')) { return $null }
+                throw
+            }
+            if ($null -ne $volume) {
+                $state = Invoke-CimMethod -InputObject $volume -MethodName GetProtectionStatus
+                if ($state.ReturnValue -ne 0 -or $state.ProtectionStatus -notin @(0, 1)) {
+                    throw ('Windows no pudo confirmar el estado de BitLocker (código {0}).' -f $state.ReturnValue)
+                }
+                return $state.ProtectionStatus
+            }
+            return 0
+        }
+    "#;
+    pub fn pc_info() -> Result<PcInfo, String> {
         let mut ft = 0i32;
-        unsafe { windows_sys::Win32::System::SystemInformation::GetFirmwareType(&mut ft as *mut i32 as _); }
-        i.uefi = ft == 2; // FirmwareTypeUefi
-        // todo en una sola llamada: PowerShell tarda en arrancar
-        let v = json(r#"$c = Get-Partition -DriveLetter C
-            $sb = $false; try { $sb = Confirm-SecureBootUEFI } catch {}
-            $bl = $false; try { $bl = (Get-BitLockerVolume -MountPoint C:).ProtectionStatus -eq 'On' } catch {}
-            $min = $c.Size; try { $min = (Get-PartitionSupportedSize -DriveLetter C).SizeMin } catch {}
-            [pscustomobject]@{
-              sb = $sb; bl = $bl; sys = $c.DiskNumber; size = $c.Size; min = $min
+        if unsafe { windows_sys::Win32::System::SystemInformation::GetFirmwareType(&mut ft as *mut i32 as _) } == 0 {
+            return Err(format!("Windows no pudo indicar el modo de arranque: {}", std::io::Error::last_os_error()));
+        }
+        let raw = ps("Revisar tu PC", &format!(r#"{ADMIN}
+            {BITLOCKER}
+            if ($env:SystemDrive -ne 'C:') {{ throw 'Este instalador requiere que Windows esté en la unidad C:.' }}
+            $c = Get-Partition -DriveLetter C
+            $sb = $false
+            if ({uefi}) {{
+                try {{ $sb = Confirm-SecureBootUEFI }}
+                catch {{ [Console]::Error.WriteLine("Secure Boot: $($_.Exception.Message)") }}
+            }}
+            $bl = Read-Protection
+            $min = $null; $shrinkError = $null
+            try {{ $min = (Get-PartitionSupportedSize -DriveLetter C).SizeMin }}
+            catch {{ $shrinkError = $_.Exception.Message }}
+            [pscustomobject]@{{
+              sb = $sb; bl = $bl; sys = $c.DiskNumber; size = $c.Size; min = $min; shrinkError = $shrinkError
               free = (Get-Volume -DriveLetter C).SizeRemaining
               unalloc = (Get-Disk -Number $c.DiskNumber).LargestFreeExtent
               ram = (Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory
-              disks = @(Get-Disk | Select Number,FriendlyName,Size,SerialNumber,@{n='Bus';e={"$($_.BusType)"}},@{n='Style';e={"$($_.PartitionStyle)"}})
-            }"#);
-        let n = |k: &str| v[k].as_u64().unwrap_or(0);
-        i.secureboot = v["sb"].as_bool().unwrap_or(false);
-        i.bitlocker = v["bl"].as_bool().unwrap_or(false);
-        i.c_free = n("free");
-        i.c_shrinkable = n("size").saturating_sub(n("min"));
-        i.unallocated = n("unalloc");
-        i.ram = n("ram");
-        let sysnum = v["sys"].as_u64();
-        for d in list(v["disks"].clone()) {
-            let num = d["Number"].as_u64().unwrap_or(0);
-            i.disks.push(Disk {
-                number: num as u32, name: d["FriendlyName"].as_str().unwrap_or("").trim().to_string(),
-                size: d["Size"].as_u64().unwrap_or(0), serial: d["SerialNumber"].as_str().unwrap_or("").trim().to_string(),
-                system: Some(num) == sysnum, usb: d["Bus"].as_str() == Some("USB"), gpt: d["Style"].as_str() == Some("GPT"),
-            });
-        }
-        log(&format!("pc: {i:?}"));
-        i
+              disks = @(Get-Disk | Select-Object Number,FriendlyName,Size,SerialNumber,
+                @{{n='Bus';e={{"$($_.BusType)"}}}},@{{n='Style';e={{"$($_.PartitionStyle)"}}}})
+            }} | ConvertTo-Json -Depth 4 -Compress"#, uefi = if ft == 2 { "$true" } else { "$false" }))?;
+        parse_pc_info(ft == 2, &raw)
     }
 
     /// Borra el pendrive y crea QUANTUMINST (FAT32, para arrancar) y QUANTUMDATA (exFAT, tus cosas).
     /// Devuelve las letras de las dos particiones.
-    pub fn prepare_usb(d: &Disk) -> Result<(String, Option<String>), String> {
+    pub fn prepare_usb(d: &Disk, iso: &Path) -> Result<(String, Option<String>), String> {
         // seguro: solo discos USB que no tengan Windows
-        let chk = ps(&format!("$d=Get-Disk -Number {}; \"$($d.BusType)|$($d.IsBoot)|$($d.IsSystem)|$($d.Size)\"", d.number))?;
+        let chk = ps("Identificar el pendrive", &format!("$d=Get-Disk -Number {}; \"$($d.BusType)|$($d.IsBoot)|$($d.IsSystem)|$($d.Size)|$($d.SerialNumber)\"", d.number))?;
         let p: Vec<&str> = chk.split('|').collect();
-        if p.len() < 4 || p[0] != "USB" || p[1] == "True" || p[2] == "True" || p[3].parse::<u64>().ok() != Some(d.size) {
+        if p.len() != 5 || p[0] != "USB" || p[1] == "True" || p[2] == "True" || p[3].parse::<u64>().ok() != Some(d.size)
+            || (!d.serial.is_empty() && p[4].trim() != d.serial) {
             return Err("Por seguridad no toqué ese disco: no parece ser el pendrive elegido".into());
+        }
+        let letters = ps("Comprobar el origen del instalador", &format!(
+            r#"
+                $disk = Get-Disk -Number {}
+                if ($disk.PartitionStyle -ne 'RAW') {{
+                    @(Get-Partition -DiskNumber $disk.Number | Where-Object {{ $_.DriveLetter -match '^[A-Z]$' }} |
+                        ForEach-Object {{ [string]$_.DriveLetter }}) -join ','
+                }}
+            "#, d.number
+        ))?;
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        if [iso, exe.as_path()].into_iter().any(|path| {
+            use std::path::{Component, Prefix};
+            let drive = match path.components().next() {
+                Some(Component::Prefix(prefix)) => match prefix.kind() {
+                    Prefix::Disk(letter) | Prefix::VerbatimDisk(letter) => Some(letter),
+                    _ => None,
+                },
+                _ => None,
+            };
+            drive.is_some_and(|drive| letters.bytes().any(|b| b.eq_ignore_ascii_case(&drive)))
+        }) {
+            return Err("El instalador o el ISO está en el pendrive elegido. Muévelo a otro disco antes de preparar el pendrive.".into());
         }
         let boot = 7_500u64; // MB
         let data = d.size / 1_000_000 > boot + 1_200;
         // diskpart maneja mejor los pendrives que los comandos de PowerShell
         let mut dp = format!("select disk {}\nclean\nconvert gpt\ncreate partition primary size={boot}\nformat fs=fat32 quick label=QUANTUMINST\nassign\n", d.number);
         if data { dp += "create partition primary\nformat fs=exfat quick label=QUANTUMDATA\nassign\n"; }
-        let f = std::env::temp_dir().join("quantum-diskpart.txt");
+        let f = std::env::temp_dir().join(format!("quantum-diskpart-{}.txt", std::process::id()));
         std::fs::write(&f, dp).map_err(|e| e.to_string())?;
-        let out = std::process::Command::new("diskpart").args(["/s", &f.to_string_lossy()]).creation_flags(NO_WINDOW).output().map_err(|e| e.to_string())?;
-        log(&format!("diskpart: {}", String::from_utf8_lossy(&out.stdout).lines().filter(|l| !l.trim().is_empty()).last().unwrap_or("")));
-        std::thread::sleep(std::time::Duration::from_secs(3));
-        let r = ps(&format!(r#"$v = Get-Partition -DiskNumber {} | Get-Volume
-            $a = ($v | ? FileSystemLabel -eq 'QUANTUMINST' | ? FileSystem -eq 'FAT32').DriveLetter
-            $b = ($v | ? FileSystemLabel -eq 'QUANTUMDATA').DriveLetter
+        let result = command("diskpart.exe", &["/s", &f.to_string_lossy()], "Preparar el pendrive", Duration::from_secs(300));
+        let _ = std::fs::remove_file(&f);
+        result?;
+        let r = ps("Verificar las unidades del pendrive", &format!(r#"
+            $v = Get-Partition -DiskNumber {} | Where-Object {{ $_.DriveLetter -match '^[A-Z]$' }} | Get-Volume
+            $a = ($v | Where-Object {{ $_.FileSystemLabel -eq 'QUANTUMINST' -and $_.FileSystem -eq 'FAT32' }}).DriveLetter
+            $b = ($v | Where-Object {{ $_.FileSystemLabel -eq 'QUANTUMDATA' -and $_.FileSystem -eq 'exFAT' }}).DriveLetter
             "$a|$b""#, d.number))?;
-        let mut it = r.lines().last().unwrap_or("").split('|');
-        let a = it.next().unwrap_or("").to_string();
-        let b = it.next().unwrap_or("").to_string();
-        if a.is_empty() { return Err("No se pudo preparar el pendrive. Prueba con otro o en otro puerto USB.".into()); }
-        Ok((format!("{a}:\\"), if b.is_empty() { None } else { Some(format!("{b}:\\")) }))
+        let (a, b) = r.split_once('|').ok_or("Windows no confirmó los volúmenes del pendrive.")?;
+        let a = drive_root(a)?;
+        let b = if data { Some(drive_root(b)?) } else { None };
+        Ok((a, b))
     }
 
-    pub fn mount_iso(iso: &Path) -> Result<PathBuf, String> {
-        let l = ps(&format!("(Mount-DiskImage -ImagePath '{}' -PassThru | Get-Volume).DriveLetter", iso.display()))?;
-        Ok(PathBuf::from(format!("{}:\\", l.trim())))
+    pub fn mount_iso(iso: &Path) -> Result<(PathBuf, bool), String> {
+        let r = ps("Montar el ISO", &format!(r#"
+            $image = Get-DiskImage -ImagePath '{0}'
+            $mounted = !$image.Attached
+            if ($mounted) {{ $image = Mount-DiskImage -ImagePath '{0}' -PassThru }}
+            $letter = ($image | Get-Volume).DriveLetter
+            "$letter|$([int]$mounted)"
+        "#, ps_path(iso)))?;
+        let (letter, mounted) = r.split_once('|').ok_or("Windows no indicó la unidad del ISO.")?;
+        Ok((PathBuf::from(drive_root(letter)?), mounted == "1"))
     }
-    pub fn unmount_iso(iso: &Path) { let _ = ps(&format!("Dismount-DiskImage -ImagePath '{}' | Out-Null", iso.display())); }
+
+    pub fn unmount_iso(iso: &Path) -> Result<(), String> {
+        ps("Desmontar el ISO", &format!("Dismount-DiskImage -ImagePath '{}' | Out-Null", ps_path(iso))).map(|_| ())
+    }
 
     /// Llave propia de este PC para el arranque seguro (se crea en Windows y Quantum la usa después).
     pub fn machine_key(dir: &Path, computer: &str) -> Result<Vec<u8>, String> {
         let pfx = dir.join("MOK.pfx"); let cer = dir.join("MOK.cer");
-        ps(&format!(r#"
+        ps("Crear la llave del equipo", &format!(r#"
             $c = New-SelfSignedCertificate -Subject 'CN=Quantum Linux - {computer}, O=Quantum Linux' -Type CodeSigningCert `
                  -KeyAlgorithm RSA -KeyLength 2048 -KeyExportPolicy Exportable -HashAlgorithm SHA256 `
                  -CertStoreLocation Cert:\CurrentUser\My -NotAfter (Get-Date).AddYears(20)
@@ -167,21 +319,64 @@ mod imp {
     /// Hace que Windows deje achicar más el disco: apaga la hibernación (su archivo no se puede
     /// mover) y junta el espacio libre al principio del disco (desfragmentar «consolidando»).
     pub fn make_room() -> Result<(), String> {
-        let _ = ps("powercfg /h off");
-        ps("defrag C: /X /U | Out-Null").map(|_| ())
+        command("powercfg.exe", &["/h", "off"], "Apagar la hibernación", Duration::from_secs(30))?;
+        command("defrag.exe", &["C:", "/X", "/U"], "Consolidar el espacio libre de C:", Duration::from_secs(900)).map(|_| ())
+            .map_err(|e| format!("La hibernación ya se apagó. {e}"))
     }
 
-    pub fn suspend_bitlocker() -> Result<(), String> {
-        ps("Suspend-BitLocker -MountPoint C: -RebootCount 3 | Out-Null").map(|_| ())
+    // Devuelve si la protección estaba activa y la pausó este instalador.
+    pub fn suspend_bitlocker() -> Result<bool, String> {
+        let raw = ps("Comprobar y pausar BitLocker", &format!(r#"{BITLOCKER}
+            $state = Read-Protection
+            if ($null -eq $state) {{
+                if (Get-Command Get-BitLockerVolume -ErrorAction SilentlyContinue) {{
+                    $state = [int](Get-BitLockerVolume -MountPoint C:).ProtectionStatus
+                }} else {{
+                    throw 'Windows no pudo comprobar BitLocker. Revisa el cifrado de la unidad C: antes de continuar.'
+                }}
+            }}
+            if ($state -eq 0) {{ '0' }}
+            elseif ($state -eq 1) {{
+                if (Get-Command Suspend-BitLocker -ErrorAction SilentlyContinue) {{
+                    Suspend-BitLocker -MountPoint C: -RebootCount 3 | Out-Null
+                    $after = [int](Get-BitLockerVolume -MountPoint C:).ProtectionStatus
+                }} else {{
+                    $volume = Get-CimInstance -Namespace 'root/CIMV2/Security/MicrosoftVolumeEncryption' -ClassName Win32_EncryptableVolume -Filter "DriveLetter = 'C:'"
+                    $result = Invoke-CimMethod -InputObject $volume -MethodName DisableKeyProtectors -Arguments @{{ DisableCount = [uint32]3 }}
+                    if ($result.ReturnValue -ne 0) {{ throw ('Windows no pudo pausar BitLocker (código {{0}}).' -f $result.ReturnValue) }}
+                    $after = Read-Protection
+                }}
+                if ($after -ne 0) {{ throw 'Windows no confirmó la pausa de BitLocker.' }}
+                '1'
+            }} else {{ throw 'Windows no pudo comprobar si BitLocker está activo.' }}
+        "#))?;
+        match raw.as_str() { "0" => Ok(false), "1" => Ok(true), _ => Err("Windows no confirmó el estado de BitLocker.".into()) }
     }
 
-    /// Achica C: para dejar `bytes` libres al final del disco.
-    pub fn shrink_c(bytes: u64) -> Result<(), String> {
-        ps(&format!("$p=Get-Partition -DriveLetter C; Resize-Partition -DriveLetter C -Size ($p.Size - {bytes})")).map(|_| ())
+    /// Reduce C: en su posición actual. Una partición de recuperación posterior no se mueve.
+    pub fn shrink_c(bytes: u64, keep: u64) -> Result<(), String> {
+        let bytes = partition_bytes(bytes);
+        ps_for("Achicar C:", Duration::from_secs(300), &format!(r#"
+            $p = Get-Partition -DriveLetter C
+            $d = Get-Disk -Number $p.DiskNumber
+            $v = Get-Volume -DriveLetter C
+            if ($d.PartitionStyle -ne 'GPT') {{ throw 'C: está en un disco MBR. Deja el particionado para el instalador de Quantum.' }}
+            if ($v.FileSystem -ne 'NTFS') {{ throw 'Windows solo puede achicar la unidad C: de este instalador si usa NTFS.' }}
+            $limit = Get-PartitionSupportedSize -DriveLetter C
+            if (!$limit.SizeMin) {{ throw 'Windows no informó el tamaño mínimo de C:.' }}
+            $max = $p.Size - $limit.SizeMin
+            if ($max -lt {bytes}) {{
+                throw ('Windows solo puede achicar C: {{0}} GB. El archivo de paginación, la hibernación o los puntos de restauración pueden limitar el espacio.' -f [math]::Round($max / 1000000000, 1))
+            }}
+            if ($v.SizeRemaining -lt ({bytes} + {keep})) {{ throw 'Ya no queda suficiente espacio libre en C: para hacer el cambio y conservar espacio para Windows.' }}
+            $target = [uint64]($p.Size - {bytes})
+            [Console]::Error.WriteLine("Disco $($p.DiskNumber), partición $($p.PartitionNumber), C: $($p.Size) -> $target bytes")
+            Resize-Partition -DriveLetter C -Size $target -Confirm:$false
+            if ((Get-Partition -DriveLetter C).Size -gt $target) {{ throw 'Windows no confirmó la reducción de C:.' }}
+        "#)).map(|_| ())
     }
 
     fn privilege() {
-        let _ = ps("");
         // SeSystemEnvironmentPrivilege: necesario para escribir variables del firmware
         use windows_sys::Win32::Foundation::*;
         use windows_sys::Win32::Security::*;
@@ -219,57 +414,206 @@ mod imp {
 
     /// Partición QUANTUMINST: (número, inicio en sectores, tamaño en sectores, GUID de la partición)
     pub fn usb_partition(letter: &str) -> Result<(u32, u64, u64, String), String> {
-        let l = letter.trim_end_matches(['\\', ':']);
-        let r = ps(&format!(r#"$p=Get-Partition -DriveLetter {l}; $s=(Get-Disk -Number $p.DiskNumber).LogicalSectorSize; "$($p.PartitionNumber)|$($p.Offset/$s)|$($p.Size/$s)|$($p.Guid)""#))?;
-        let p: Vec<&str> = r.split('|').collect();
-        if p.len() < 4 { return Err("No pude leer la partición del pendrive".into()); }
-        Ok((p[0].parse().unwrap_or(1), p[1].parse().unwrap_or(0), p[2].parse().unwrap_or(0), p[3].trim_matches(['{', '}']).to_string()))
+        let root = drive_root(letter.trim_end_matches(['\\', ':']))?;
+        let l = &root[..1];
+        let r = ps("Leer la partición de arranque", &format!(r#"
+            $p = Get-Partition -DriveLetter {l}
+            $d = Get-Disk -Number $p.DiskNumber
+            if ($d.PartitionStyle -ne 'GPT' -or ($p | Get-Volume).FileSystemLabel -ne 'QUANTUMINST') {{
+                throw 'La unidad ya no corresponde a la partición GPT QUANTUMINST.'
+            }}
+            $s = $d.LogicalSectorSize
+            [pscustomobject]@{{ number = $p.PartitionNumber; start = [uint64]($p.Offset/$s);
+                size = [uint64]($p.Size/$s); guid = $p.Guid }} | ConvertTo-Json -Compress
+        "#))?;
+        parse_boot_partition(&r)
     }
 
-    pub fn reboot() { let _ = std::process::Command::new("shutdown").args(["/r", "/t", "3"]).creation_flags(NO_WINDOW).spawn(); }
+    pub fn reboot() -> Result<(), String> {
+        command("shutdown.exe", &["/r", "/t", "3"], "Reiniciar Windows", Duration::from_secs(20)).map(|_| ())
+    }
+
+    /// Crea el medio temporal en un hueco existente o inmediatamente después de C:.
+    pub fn make_temp_partition(bytes: u64, use_unallocated: bool, step: &dyn Fn(TempStep) -> Result<(), String>) -> Result<String, String> {
+        let bytes = partition_bytes(bytes);
+        step(TempStep::Check)?;
+        ps("Comprobar el espacio temporal", r#"
+            $c = Get-Partition -DriveLetter C
+            $disk = Get-Disk -Number $c.DiskNumber
+            if ($disk.PartitionStyle -ne 'GPT') { throw 'La instalación sin pendrive requiere que C: esté en un disco GPT.' }
+            if (@(Get-Volume -FileSystemLabel QUANTUMINST -ErrorAction SilentlyContinue |
+                Get-Partition | Where-Object DiskNumber -eq $c.DiskNumber).Count -gt 0) {
+                throw 'Ya existe una partición QUANTUMINST en el disco de Windows. Revisa el intento anterior en Administración de discos.'
+            }
+            $used = [IO.DriveInfo]::GetDrives() | ForEach-Object { $_.Name.Substring(0, 1) }
+            if (!(68..90 | Where-Object { [string][char]$_ -notin $used })) {
+                throw 'Todas las letras de unidad están ocupadas. Libera una letra entre D: y Z:.'
+            }
+        "#)?;
+        if !use_unallocated {
+            step(TempStep::Shrink)?;
+            shrink_c(bytes + PARTITION_MARGIN, 5 * GB)?;
+        }
+        step(TempStep::Create)?;
+        let placement = if use_unallocated {
+            format!("if ((Get-Disk -Number $c.DiskNumber).LargestFreeExtent -lt ({bytes} + {ALIGN})) {{ throw 'El espacio sin asignar ya no alcanza para la partición temporal.' }}")
+        } else {
+            format!(r#"$off = [uint64]([math]::Ceiling(($c.Offset + $c.Size) / {ALIGN}) * {ALIGN})
+                $next = Get-Partition -DiskNumber $c.DiskNumber | Where-Object Offset -gt $c.Offset | Sort-Object Offset | Select-Object -First 1
+                if ($next -and ($off + {bytes}) -gt $next.Offset) {{ throw 'El espacio entre C: y la siguiente partición no alcanza.' }}
+                $params.Offset = $off"#)
+        };
+        let letter = ps_for("Crear y formatear QUANTUMINST", Duration::from_secs(180), &format!(r#"
+            $c = Get-Partition -DriveLetter C
+            if ((Get-Disk -Number $c.DiskNumber).PartitionStyle -ne 'GPT') {{ throw 'La instalación sin pendrive requiere GPT.' }}
+            $params = @{{ DiskNumber = $c.DiskNumber; Size = [uint64]{bytes}; AssignDriveLetter = $true }}
+            {placement}
+            $p = New-Partition @params
+            [Console]::Error.WriteLine("QUANTUMINST: disco $($p.DiskNumber), partición $($p.PartitionNumber), GUID $($p.Guid), inicio $($p.Offset), tamaño $($p.Size) bytes")
+            $letter = (Get-Partition -DiskNumber $p.DiskNumber -PartitionNumber $p.PartitionNumber).DriveLetter
+            if ($letter -notmatch '^[D-Z]$') {{ throw 'Windows no asignó una letra libre a la partición temporal.' }}
+            $p | Format-Volume -FileSystem FAT32 -NewFileSystemLabel QUANTUMINST -Force -Confirm:$false | Out-Null
+            $letter
+        "#))?;
+        drive_root(&letter)
+    }
+
+    /// Quita la letra de la partición temporal para que no aparezca en el Explorador.
+    pub fn hide_partition(letter: &str) -> Result<(), String> {
+        let l = letter.trim_end_matches(['\\', ':']);
+        ps("Ocultar la letra de QUANTUMINST", &format!("$p=Get-Partition -DriveLetter {l}; if (($p | Get-Volume).FileSystemLabel -ne 'QUANTUMINST') {{ throw 'La letra ya no corresponde a QUANTUMINST.' }}; Remove-PartitionAccessPath -DiskNumber $p.DiskNumber -PartitionNumber $p.PartitionNumber -AccessPath '{l}:\\'")).map(|_| ())
+    }
+
+    pub fn disable_fast_startup() -> Result<(), String> {
+        ps("Desactivar el inicio rápido", r"Set-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Power' -Name HiberbootEnabled -Value 0 -Type DWord").map(|_| ())
+    }
+
 }
 
 // ======================================================= Linux (para desarrollar)
 #[cfg(not(windows))]
 mod imp {
     use super::*;
-    pub fn ps(_s: &str) -> Result<String, String> { Ok(String::new()) }
-    pub fn pc_info() -> PcInfo {
+    pub fn pc_info() -> Result<PcInfo, String> {
         std::thread::sleep(std::time::Duration::from_millis(600));
-        PcInfo { uefi: true, secureboot: true, bitlocker: false, c_free: 180 * GB, c_shrinkable: std::env::var("PAQ_SHRINK_GB").ok().and_then(|v| v.parse().ok()).unwrap_or(200) * GB, ram: 16 * GB, unallocated: 0,
+        Ok(PcInfo { shrink_error: None, uefi: true, secureboot: true, bitlocker: false, c_free: 180 * GB, c_shrinkable: std::env::var("PAQ_SHRINK_GB").ok().and_then(|v| v.parse().ok()).unwrap_or(200) * GB, ram: 16 * GB, unallocated: 0,
             disks: vec![
                 Disk { number: 0, name: "Samsung SSD 970 EVO".into(), size: 512 * GB, serial: "S4EVNX0N".into(), system: true, usb: false, gpt: true },
                 Disk { number: 1, name: "Kingston DataTraveler".into(), size: 32 * GB, serial: "".into(), system: false, usb: true, gpt: false },
-            ] }
+            ] })
     }
     fn fake() -> PathBuf { PathBuf::from(std::env::var("PAQ_FAKE_USB").unwrap_or("/tmp/paq-usb".into())) }
-    pub fn prepare_usb(_d: &Disk) -> Result<(String, Option<String>), String> {
+    pub fn prepare_usb(_d: &Disk, _iso: &Path) -> Result<(String, Option<String>), String> {
         std::thread::sleep(std::time::Duration::from_secs(2));
         let a = fake().join("QUANTUMINST"); let b = fake().join("QUANTUMDATA");
         let _ = std::fs::create_dir_all(&a); let _ = std::fs::create_dir_all(&b);
         Ok((a.to_string_lossy().to_string(), Some(b.to_string_lossy().to_string())))
     }
-    pub fn mount_iso(_iso: &Path) -> Result<PathBuf, String> {
-        Ok(PathBuf::from(std::env::var("PAQ_FAKE_ISO_DIR").unwrap_or("/tmp/paq-iso".into())))
+    pub fn mount_iso(_iso: &Path) -> Result<(PathBuf, bool), String> {
+        Ok((PathBuf::from(std::env::var("PAQ_FAKE_ISO_DIR").unwrap_or("/tmp/paq-iso".into())), true))
     }
-    pub fn unmount_iso(_iso: &Path) {}
+    pub fn unmount_iso(_iso: &Path) -> Result<(), String> { Ok(()) }
     pub fn machine_key(dir: &Path, _c: &str) -> Result<Vec<u8>, String> { let _ = std::fs::write(dir.join("MOK.cer"), b"x"); Ok(b"x".to_vec()) }
-    pub fn suspend_bitlocker() -> Result<(), String> { Ok(()) }
+    pub fn suspend_bitlocker() -> Result<bool, String> { Ok(false) }
     pub fn make_room() -> Result<(), String> { std::thread::sleep(std::time::Duration::from_secs(4)); Ok(()) }
-    pub fn shrink_c(_b: u64) -> Result<(), String> { std::thread::sleep(std::time::Duration::from_secs(3)); Ok(()) }
-    pub fn set_var(_n: &str, _g: &str, _d: &[u8], _a: u32) -> Result<(), String> { Ok(()) }
-    pub fn get_var(_n: &str, _g: &str) -> Option<Vec<u8>> { None }
+    pub fn shrink_c(_b: u64, _keep: u64) -> Result<(), String> { std::thread::sleep(std::time::Duration::from_secs(3)); Ok(()) }
+    // variables del firmware simuladas (en memoria) para probar el flujo completo
+    static VARS: std::sync::Mutex<Vec<(String, Vec<u8>)>> = std::sync::Mutex::new(Vec::new());
+    pub fn set_var(n: &str, g: &str, d: &[u8], _a: u32) -> Result<(), String> {
+        let k = format!("{n}{g}"); let mut v = VARS.lock().unwrap(); v.retain(|(x, _)| *x != k); v.push((k, d.to_vec())); Ok(())
+    }
+    pub fn get_var(n: &str, g: &str) -> Option<Vec<u8>> { let k = format!("{n}{g}"); VARS.lock().unwrap().iter().find(|(x, _)| *x == k).map(|(_, d)| d.clone()) }
     pub fn usb_partition(_l: &str) -> Result<(u32, u64, u64, String), String> { Ok((1, 2048, 15_000_000, "8f9a6a3e-0000-4000-8000-000000000001".into())) }
-    pub fn reboot() {}
+    pub fn reboot() -> Result<(), String> { Ok(()) }
+    pub fn make_temp_partition(_b: u64, use_unallocated: bool, step: &dyn Fn(TempStep) -> Result<(), String>) -> Result<String, String> {
+        step(TempStep::Check)?;
+        if !use_unallocated { step(TempStep::Shrink)?; }
+        step(TempStep::Create)?;
+        std::thread::sleep(std::time::Duration::from_secs(2));
+        let a = fake().join("QUANTUMINST"); let _ = std::fs::create_dir_all(&a);
+        Ok(a.to_string_lossy().to_string())
+    }
+    pub fn hide_partition(_l: &str) -> Result<(), String> { Ok(()) }
+    pub fn disable_fast_startup() -> Result<(), String> { Ok(()) }
 }
 
 pub use imp::*;
 
 // ============================================================ común
 
+#[cfg(any(windows, test))]
+#[derive(serde::Deserialize)]
+struct WindowsDisk {
+    #[serde(rename = "Number")]
+    number: u32,
+    #[serde(rename = "FriendlyName")]
+    name: Option<String>,
+    #[serde(rename = "Size")]
+    size: u64,
+    #[serde(rename = "SerialNumber")]
+    serial: Option<String>,
+    #[serde(rename = "Bus")]
+    bus: String,
+    #[serde(rename = "Style")]
+    style: String,
+}
+
+#[cfg(any(windows, test))]
+#[derive(serde::Deserialize)]
+struct WindowsPc {
+    sb: bool,
+    bl: Option<u8>,
+    sys: u32,
+    size: u64,
+    min: Option<u64>,
+    #[serde(rename = "shrinkError")]
+    shrink_error: Option<String>,
+    free: u64,
+    unalloc: u64,
+    ram: u64,
+    disks: Vec<WindowsDisk>,
+}
+
+#[cfg(any(windows, test))]
+fn parse_pc_info(uefi: bool, raw: &str) -> Result<PcInfo, String> {
+    let p: WindowsPc = serde_json::from_str(raw).map_err(|e| format!("Windows devolvió datos de disco incompletos o inválidos: {e}"))?;
+    if !p.disks.iter().any(|d| d.number == p.sys) || p.size == 0 {
+        return Err("Windows no identificó el disco de la unidad C:.".into());
+    }
+    if p.min.is_some_and(|min| min == 0 || min > p.size) {
+        return Err("Windows informó un límite inválido para achicar C:.".into());
+    }
+    let disks = p.disks.into_iter().map(|d| Disk {
+        number: d.number, name: d.name.unwrap_or_default().trim().to_string(), size: d.size,
+        serial: d.serial.unwrap_or_default().trim().to_string(), system: p.sys == d.number,
+        usb: d.bus == "USB", gpt: d.style == "GPT",
+    }).collect();
+    Ok(PcInfo {
+        uefi, secureboot: p.sb, bitlocker: p.bl == Some(1), disks, c_free: p.free,
+        c_shrinkable: p.min.map_or(0, |min| p.size - min),
+        shrink_error: p.shrink_error.or_else(|| p.min.is_none().then(|| "Windows no informó el límite para achicar C:.".into())),
+        unallocated: p.unalloc, ram: p.ram,
+    })
+}
+
+#[cfg(any(windows, test))]
+fn parse_boot_partition(raw: &str) -> Result<(u32, u64, u64, String), String> {
+    #[derive(serde::Deserialize)]
+    struct Partition { number: u32, start: u64, size: u64, guid: String }
+    let p: Partition = serde_json::from_str(raw).map_err(|e| format!("Windows devolvió datos de arranque inválidos: {e}"))?;
+    let guid = p.guid.trim_matches(['{', '}']);
+    let shape = guid.split('-').map(str::len).eq([8, 4, 4, 4, 12]);
+    if p.number == 0 || p.start == 0 || p.size == 0 || !shape || !guid.bytes().all(|b| b == b'-' || b.is_ascii_hexdigit()) {
+        return Err("Windows no confirmó los datos de la partición de arranque.".into());
+    }
+    Ok((p.number, p.start, p.size, guid.into()))
+}
+
 /// Registro para diagnosticar fallos: %TEMP%\instalar-quantum.log
+pub fn log_path() -> PathBuf { std::env::temp_dir().join("instalar-quantum.log") }
+
 pub fn log(msg: &str) {
-    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(std::env::temp_dir().join("instalar-quantum.log")) {
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(log_path()) {
         let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
         let _ = writeln!(f, "[{t}] {msg}");
     }
@@ -280,14 +624,15 @@ pub fn latest() -> Result<Latest, String> {
     let url = std::env::var("QUANTUM_LATEST").unwrap_or(LATEST.into());
     let v: Value = ureq::get(&url).timeout(std::time::Duration::from_secs(20)).call().map_err(|e| e.to_string())?
         .into_json().map_err(|e| e.to_string())?;
-    Ok(Latest { version: v["version"].as_str().unwrap_or("").into(), url: v["url"].as_str().unwrap_or("").into(),
+    let version = v["version"].as_str().filter(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_')))
+        .ok_or("La página de Quantum no devolvió un nombre de versión válido.")?;
+    Ok(Latest { version: version.into(), url: v["url"].as_str().unwrap_or("").into(),
                 sha256: v["sha256"].as_str().unwrap_or("").to_lowercase(), size: v["size"].as_u64().unwrap_or(0) })
 }
 
 /// Descarga el ISO (sigue si quedó a medias) verificando el SHA256. `prog(hecho, total)`.
-pub fn download(l: &Latest, dst: &Path, cancel: &std::sync::atomic::AtomicBool, prog: &dyn Fn(u64, u64), status: &dyn Fn(&str)) -> Result<(), String> {
+pub fn download(l: &Latest, dst: &Path, check: &dyn Fn() -> Result<(), String>, prog: &dyn Fn(u64, u64), status: &dyn Fn(&str)) -> Result<(), String> {
     use sha2::{Digest, Sha256};
-    use std::sync::atomic::Ordering;
     if let Some(p) = dst.parent() { let _ = std::fs::create_dir_all(p); }
     let mut have = std::fs::metadata(dst).map(|m| m.len()).unwrap_or(0);
     let resumed = have > 0;
@@ -298,13 +643,14 @@ pub fn download(l: &Latest, dst: &Path, cancel: &std::sync::atomic::AtomicBool, 
         let mut buf = vec![0u8; 1 << 20];
         let mut done = 0u64;
         loop {
+            check()?;
             let n = f.read(&mut buf).map_err(|e| e.to_string())?; if n == 0 { break; }
             hasher.update(&buf[..n]); done += n as u64;
             if done % (64 << 20) < n as u64 { status(&format!("Revisando lo que ya se descargó… {} %", (done * 100 / have.max(1)))); }
         }
     }
     if l.size == 0 || have < l.size {
-        let agent = ureq::AgentBuilder::new().timeout_connect(std::time::Duration::from_secs(30)).build();
+        let agent = ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(30)).timeout_read(Duration::from_secs(45)).timeout_write(Duration::from_secs(45)).build();
         let mut req = agent.get(&l.url);
         if have > 0 { req = req.set("Range", &format!("bytes={have}-")); }
         let resp = req.call().map_err(|e| format!("No se pudo descargar: {e}"))?;
@@ -314,9 +660,10 @@ pub fn download(l: &Latest, dst: &Path, cancel: &std::sync::atomic::AtomicBool, 
         let mut r = resp.into_reader();
         let mut buf = vec![0u8; 1 << 20];
         loop {
-            if cancel.load(Ordering::Relaxed) { return Err("Cancelado".into()); }
+            check()?;
             let n = r.read(&mut buf).map_err(|e| format!("Se cortó la descarga: {e}"))?;
             if n == 0 { break; }
+            check()?;
             out.write_all(&buf[..n]).map_err(|e| e.to_string())?;
             hasher.update(&buf[..n]);
             have += n as u64;
@@ -327,32 +674,54 @@ pub fn download(l: &Latest, dst: &Path, cancel: &std::sync::atomic::AtomicBool, 
     if !l.sha256.is_empty() && got != l.sha256 {
         let _ = std::fs::remove_file(dst);
         // lo que había de antes era de otra versión: se descarga de cero una vez
-        if resumed { return download(l, dst, cancel, prog, status); }
+        if resumed { return download(l, dst, check, prog, status); }
         return Err("El archivo descargado está dañado (el SHA256 no coincide). Vuelve a intentarlo.".into());
     }
     Ok(())
 }
 
 /// Copia una carpeta completa con avance.
-pub fn copy_tree(src: &Path, dst: &Path, prog: &dyn Fn(u64, u64)) -> Result<(), String> {
-    let files: Vec<_> = walkdir::WalkDir::new(src).into_iter().flatten().filter(|e| e.file_type().is_file()).collect();
-    let total: u64 = files.iter().filter_map(|e| e.metadata().ok()).map(|m| m.len()).sum();
+pub fn copy_tree(src: &Path, dst: &Path, check: &dyn Fn() -> Result<(), String>, prog: &dyn Fn(u64, u64)) -> Result<(), String> {
+    let mut files = Vec::new();
+    let mut total = 0u64;
+    for entry in walkdir::WalkDir::new(src) {
+        check()?;
+        let entry = entry.map_err(|e| e.to_string())?;
+        if entry.file_type().is_file() {
+            let size = entry.metadata().map_err(|e| e.to_string())?.len();
+            if size >= 1 << 32 {
+                return Err(format!("{} supera el límite de 4 GB por archivo de FAT32.", entry.path().display()));
+            }
+            total += size;
+            files.push(entry);
+        }
+    }
+    if !src.join("EFI").join("BOOT").join("BOOTX64.EFI").is_file() || total == 0 {
+        return Err("El ISO no contiene un instalador de arranque UEFI válido.".into());
+    }
     let mut done = 0u64;
     let mut buf = vec![0u8; 4 << 20];
     for e in files {
-        let rel = e.path().strip_prefix(src).unwrap();
+        check()?;
+        let rel = e.path().strip_prefix(src).map_err(|e| e.to_string())?;
         let to = dst.join(rel);
         if let Some(p) = to.parent() { std::fs::create_dir_all(p).map_err(|e| e.to_string())?; }
         let mut i = std::fs::File::open(e.path()).map_err(|e| e.to_string())?;
+        check()?;
         let mut o = std::fs::File::create(&to).map_err(|e| format!("{}: {e}", to.display()))?;
         loop {
+            check()?;
             let n = i.read(&mut buf).map_err(|e| e.to_string())?;
             if n == 0 { break; }
+            check()?;
             o.write_all(&buf[..n]).map_err(|e| e.to_string())?;
             done += n as u64;
             prog(done, total);
         }
+        check()?;
+        o.sync_all().map_err(|e| format!("{}: {e}", to.display()))?;
     }
+    log(&format!("ISO copiado: {done} bytes en {}", dst.display()));
     Ok(())
 }
 
@@ -406,14 +775,14 @@ pub fn boot_next_usb(letter: &str) -> Result<(), String> {
     opt.extend_from_slice(&dp);
     // se reutiliza la entrada de una instalación anterior; si no hay, el primer número libre desde 0x0F00
     let ours = |n: &u16| get_var(&format!("Boot{n:04X}"), EFI_GLOBAL).is_some_and(|v| v.len() > 6 && v[6..].starts_with(&desc[..desc.len() - 2]));
-    let n = (0x0F00u16..0x0FFF).find(ours)
+    let old = get_var("BootOrder", EFI_GLOBAL).unwrap_or_default();
+    let n = old.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).find(ours)
         .or_else(|| (0x0F00u16..0x0FFF).find(|n| get_var(&format!("Boot{n:04X}"), EFI_GLOBAL).is_none()))
-        .unwrap_or(0x0F00);
+        .ok_or("El firmware no tiene una entrada libre para el arranque de Quantum.")?;
     set_var(&format!("Boot{n:04X}"), EFI_GLOBAL, &opt, 7)?;
     set_var("BootNext", EFI_GLOBAL, &n.to_le_bytes(), 7)?;
     // también primera en el orden: tras registrar la llave, MokManager reinicia y BootNext ya se usó.
     // Quantum la borra al terminar de instalarse.
-    let old = get_var("BootOrder", EFI_GLOBAL).unwrap_or_default();
     let mut order: Vec<u8> = n.to_le_bytes().to_vec();
     for c in old.chunks_exact(2) { if u16::from_le_bytes([c[0], c[1]]) != n { order.extend_from_slice(c); } }
     log(&format!("BootOrder: Boot{n:04X} primero"));
@@ -460,5 +829,60 @@ pub fn tz_linux(win: &str) -> &'static str {
 pub fn kb_linux(klid: &str) -> &'static str {
     match klid.to_lowercase().as_str() {
         "0000080a" => "latam", "0000040a" | "00000c0a" => "es", "00000416" => "br", "00000809" => "gb", _ => "us",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pc_json() -> Value {
+        serde_json::json!({
+            "sb": true, "bl": 1, "sys": 2, "size": 100 * GB, "min": 60 * GB,
+            "shrinkError": null, "free": 55 * GB, "unalloc": 6 * GB, "ram": 16 * GB,
+            "disks": [{"Number": 2, "FriendlyName": "Disque système", "SerialNumber": null,
+                       "Size": 128 * GB, "Bus": "NVMe", "Style": "GPT"}]
+        })
+    }
+
+    #[test]
+    fn parses_windows_bytes_without_localized_text() {
+        let pc = parse_pc_info(true, &pc_json().to_string()).unwrap();
+        assert!(pc.bitlocker);
+        assert_eq!(pc.c_shrinkable, 40 * GB);
+        assert_eq!(pc.unallocated, 6 * GB);
+        assert!(pc.system_disk().unwrap().gpt);
+    }
+
+    #[test]
+    fn preserves_failed_shrink_query_and_rejects_invalid_sizes() {
+        let mut raw = pc_json();
+        raw["min"] = Value::Null;
+        raw["shrinkError"] = "Accès refusé".into();
+        let pc = parse_pc_info(true, &raw.to_string()).unwrap();
+        assert_eq!(pc.c_shrinkable, 0);
+        assert_eq!(pc.shrink_error.as_deref(), Some("Accès refusé"));
+        raw["min"] = (101 * GB).into();
+        assert!(parse_pc_info(true, &raw.to_string()).is_err());
+        assert!(parse_pc_info(true, "{}").is_err());
+    }
+
+    #[test]
+    fn validates_drive_letters_and_uefi_geometry() {
+        assert_eq!(drive_root(" q ").unwrap(), "Q:\\");
+        for bad in ["", "Q R", "QM", "1", "É"] { assert!(drive_root(bad).is_err()); }
+        let guid = "8f9a6a3e-0000-4000-8000-000000000001";
+        let mut part = serde_json::json!({"number": 4, "start": 958259200u64, "size": 9766912, "guid": format!("{{{guid}}}")});
+        assert_eq!(parse_boot_partition(&part.to_string()).unwrap(), (4, 958259200, 9766912, guid.into()));
+        part["guid"] = "no-guid".into();
+        assert!(parse_boot_partition(&part.to_string()).is_err());
+    }
+
+    #[test]
+    fn rounds_capacity_up_to_partition_alignment() {
+        assert_eq!(partition_bytes(ALIGN), ALIGN);
+        assert_eq!(partition_bytes(ALIGN + 1), 2 * ALIGN);
+        assert_eq!(partition_bytes(5 * GB) % ALIGN, 0);
+        assert!(partition_bytes(5 * GB) >= 5 * GB);
     }
 }

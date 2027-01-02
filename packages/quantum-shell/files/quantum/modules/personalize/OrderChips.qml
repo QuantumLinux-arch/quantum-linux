@@ -10,17 +10,18 @@ Item {
 
     Layout.fillWidth: true
     readonly property var info: ({
-        start: { t: "Inicio", i: "grid_view", f: "showStart" },
-        search: { t: "Buscar", i: "search", f: "showSearch" },
-        quarki: { t: "Quarki", i: "smart_toy", f: "showQuarki" },
-        apps: { t: "Tus apps", i: "apps", f: "" },
-        weather: { t: "Clima", i: "partly_cloudy_day", f: "showWeather" },
-        sysmon: { t: "Uso del PC", i: "memory", f: "showSysmon" },
-        tray: { t: "Bandeja y estado", i: "wifi", f: "showTray", single: true },
-        clock: { t: "Reloj", i: "schedule", f: "showClock", single: true },
-        desktop: { t: "Ver escritorio", i: "select_window_2", f: "showDesktop" }
+        start: { t: I18n.t("Inicio"), i: "grid_view", f: "showStart" },
+        search: { t: I18n.t("Buscar"), i: "search", f: "showSearch" },
+        quarki: { t: I18n.t("Shade"), i: "auto_awesome", f: "showQuarki" },
+        apps: { t: I18n.t("Tus apps"), i: "apps", f: "" },
+        weather: { t: I18n.t("Clima"), i: "partly_cloudy_day", f: "showWeather" },
+        sysmon: { t: I18n.t("Uso del PC"), i: "memory", f: "showSysmon" },
+        perf: { t: I18n.t("Rendimiento"), i: "bolt", f: "showPerf" },
+        tray: { t: I18n.t("Bandeja y estado"), i: "wifi", f: "showTray", single: true },
+        clock: { t: I18n.t("Reloj"), i: "schedule", f: "showClock", single: true },
+        desktop: { t: I18n.t("Ver escritorio"), i: "select_window_2", f: "showDesktop" }
     })
-    readonly property var allIds: ["start", "search", "quarki", "apps", "weather", "sysmon", "tray", "clock", "desktop"]
+    readonly property var allIds: ["start", "search", "quarki", "apps", "weather", "sysmon", "perf", "tray", "clock", "desktop"]
     readonly property var order: {
         const o = (Settings.dock.order ?? []).filter(id => allIds.includes(id));
         for (const id of allIds) if (!o.includes(id)) o.push(id);
@@ -63,7 +64,7 @@ Item {
             readonly property bool on: oc.isOn(modelData)
             readonly property bool dragging: oc.dragFrom === index
             // en el modo de dos barras, la bandeja y el reloj están en la barra de arriba
-            readonly property bool elsewhere: (it.single ?? false) && !oc.single
+            readonly property bool elsewhere: ((it.single ?? false) && !oc.single) || (Serp.on && (modelData === "start" || modelData === "search"))
             readonly property point home: oc.slot(oc.shown.indexOf(modelData))
             x: dragging ? oc.dragPos.x : home.x
             y: dragging ? oc.dragPos.y : home.y
@@ -90,7 +91,7 @@ Item {
                     spacing: 0
                     Txt { Layout.fillWidth: true; text: chip.it.t; font.weight: Font.DemiBold; elide: Text.ElideRight
                           color: chip.on ? Theme.fg : Theme.fgMuted }
-                    Txt { visible: chip.elsewhere; text: "En la barra de arriba"; font.pixelSize: Theme.textSmall - 1; color: Theme.fgMuted }
+                    Txt { visible: chip.elsewhere; text: I18n.t("En la barra de arriba"); font.pixelSize: Theme.textSmall - 1; color: Theme.fgMuted }
                 }
                 Icon {
                     visible: chip.modelData !== "apps"

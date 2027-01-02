@@ -11,7 +11,7 @@ Window {
     minimumWidth: 920
     minimumHeight: 640
     visible: true
-    title: "Ayuda y sugerencias"
+    title: tr.t("Ayuda y sugerencias")
     color: theme.bg
 
     Theme { id: theme }
@@ -24,8 +24,8 @@ Window {
     property string preview: ""              // "" | info | logs
     readonly property bool ready: titleF.input.text.trim().length >= 3 && bodyF.input.text.trim().length >= 10 && area !== ""
     readonly property var areas: problem
-        ? ["Escritorio", "Apps", "Juegos", "Internet y Wi-Fi", "Instalación", "Otra cosa"]
-        : ["Escritorio", "Apps", "Juegos", "Diseño", "Nueva función", "Otra cosa"]
+        ? [tr.t("Escritorio"), tr.t("Apps"), tr.t("Juegos"), tr.t("Internet y Wi-Fi"), tr.t("Instalación"), tr.t("Otra cosa")]
+        : [tr.t("Escritorio"), tr.t("Apps"), tr.t("Juegos"), tr.t("Diseño"), tr.t("Nueva función"), tr.t("Otra cosa")]
     onKindChanged: area = ""
 
     component Grad: Gradient {
@@ -90,15 +90,15 @@ Window {
                     Image { source: assetsDir + "/quantum-ayuda.svg"; sourceSize: Qt.size(96, 96); Layout.preferredWidth: 48; Layout.preferredHeight: 48 }
                     ColumnLayout {
                         spacing: 0
-                        T { text: "Ayuda y sugerencias"; font.pixelSize: 22; font.weight: Font.Black }
-                        T { text: "Lo lee quien hace Quantum"; color: theme.muted; font.pixelSize: 13 }
+                        T { text: tr.t("Ayuda y sugerencias"); font.pixelSize: 22; font.weight: Font.Black }
+                        T { text: tr.t("Lo lee quien hace Quantum"); color: theme.muted; font.pixelSize: 13 }
                     }
                 }
                 Item { implicitHeight: 6 }
                 Repeater {
                     model: [
-                        { k: "problema", icon: "build", t: "Algo no funciona", d: "Cuéntanos qué pasó y lo arreglamos.", c: "#4FD8FF" },
-                        { k: "sugerencia", icon: "lightbulb", t: "Tengo una idea", d: "Funciones, diseño o lo que se te ocurra.", c: "#B14DFF" },
+                        { k: "problema", icon: "build", t: tr.t("Algo no funciona"), d: tr.t("Cuéntanos qué pasó y lo arreglamos."), c: "#4FD8FF" },
+                        { k: "sugerencia", icon: "lightbulb", t: tr.t("Tengo una idea"), d: tr.t("Funciones, diseño o lo que se te ocurra."), c: "#B14DFF" },
                     ]
                     Rectangle {
                         id: choice
@@ -147,11 +147,11 @@ Window {
                         RowLayout {
                             spacing: 8
                             Sym { text: "shield_lock"; size: 20; fill: 1; color: theme.cyan }
-                            T { text: "Tu privacidad"; font.weight: Font.Bold }
+                            T { text: tr.t("Tu privacidad"); font.weight: Font.Bold }
                         }
                         T {
                             Layout.fillWidth: true
-                            text: "Nunca se envía tu nombre, tus archivos ni tus contraseñas. Antes de enviar ves todo lo que va y puedes quitarlo."
+                            text: tr.t("Nunca se envía tu nombre, tus archivos ni tus contraseñas. Antes de enviar ves todo lo que va y puedes quitarlo.")
                             color: theme.muted; font.pixelSize: 12; wrapMode: Text.WordWrap; elide: Text.ElideNone
                         }
                     }
@@ -164,9 +164,9 @@ Window {
                     Row {
                         anchors.centerIn: parent; spacing: 8
                         Sym { anchors.verticalCenter: parent.verticalCenter; text: "forum"; size: 19; color: theme.accent }
-                        T { anchors.verticalCenter: parent.verticalCenter; text: "Preguntar en el Discord"; font.weight: Font.DemiBold }
+                        T { anchors.verticalCenter: parent.verticalCenter; text: tr.t("Preguntar en el Discord"); font.weight: Font.DemiBold }
                     }
-                    MouseArea { id: dcArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ayuda.openUrl("https://discord.gg/qWmEb9xHkZ") }
+                    MouseArea { id: dcArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ayuda.openUrl("https://discord.gg/cKzypYQsM") }
                 }
             }
         }
@@ -199,13 +199,13 @@ Window {
                         Sym { text: "sentiment_dissatisfied"; size: 26; fill: 1; color: theme.danger }
                         T {
                             Layout.fillWidth: true
-                            text: "El escritorio se cerró hace un momento. Si nos cuentas qué estabas haciendo, nos ayudas mucho a arreglarlo."
+                            text: tr.t("El escritorio se cerró hace un momento. Si nos cuentas qué estabas haciendo, nos ayudas mucho a arreglarlo.")
                             wrapMode: Text.WordWrap; elide: Text.ElideNone
                         }
                     }
                 }
 
-                T { text: win.problem ? "¿Qué no funciona?" : "¿Cuál es tu idea?"; font.pixelSize: 28; font.weight: Font.Black }
+                T { text: win.problem ? tr.t("¿Qué no funciona?") : tr.t("¿Cuál es tu idea?"); font.pixelSize: 28; font.weight: Font.Black }
 
                 // área
                 Flow {
@@ -232,24 +232,24 @@ Window {
                     id: titleF
                     Layout.fillWidth: true
                     implicitHeight: 50
-                    hint: win.problem ? "En pocas palabras (por ejemplo: «El Wi-Fi se desconecta»)" : "En pocas palabras (por ejemplo: «Un modo oscuro para Archivos»)"
+                    hint: win.problem ? tr.t("En pocas palabras (por ejemplo: «El Wi-Fi se desconecta»)") : tr.t("En pocas palabras (por ejemplo: «Un modo oscuro para Archivos»)")
                 }
                 Field {
                     id: bodyF
                     Layout.fillWidth: true
                     implicitHeight: 118
                     multi: true
-                    hint: win.problem ? "¿Qué estabas haciendo? ¿Qué esperabas que pasara y qué pasó?" : "Cuéntanos tu idea con todo el detalle que quieras."
+                    hint: win.problem ? tr.t("¿Qué estabas haciendo? ¿Qué esperabas que pasara y qué pasó?") : tr.t("Cuéntanos tu idea con todo el detalle que quieras.")
                 }
                 Field {
                     id: contactF
                     Layout.fillWidth: true
                     implicitHeight: 50
-                    hint: "Tu correo o usuario de Discord (opcional, para responderte)"
+                    hint: tr.t("Tu correo o usuario de Discord (opcional, para responderte)")
                 }
 
                 // qué se envía
-                T { Layout.topMargin: 6; text: "Qué se envía"; font.pixelSize: 17; font.weight: Font.Bold }
+                T { Layout.topMargin: 6; text: tr.t("Qué se envía"); font.pixelSize: 17; font.weight: Font.Bold }
                 Rectangle {
                     Layout.fillWidth: true
                     implicitHeight: sendCol.implicitHeight + 16
@@ -262,9 +262,9 @@ Window {
                         spacing: 0
                         Repeater {
                             model: [
-                                { id: "text", icon: "edit_note", t: "Tu mensaje", d: "Lo que escribiste arriba", fixed: true },
-                                { id: "info", icon: "computer", t: "Datos del PC", d: "Versión de Quantum, procesador, gráfica y memoria" },
-                                { id: "logs", icon: "receipt_long", t: "Registros del error", d: "Los últimos avisos del sistema, sin tu nombre ni tus redes", onlyProblem: true },
+                                { id: "text", icon: "edit_note", t: tr.t("Tu mensaje"), d: tr.t("Lo que escribiste arriba"), fixed: true },
+                                { id: "info", icon: "computer", t: tr.t("Datos del PC"), d: tr.t("Versión de Quantum, procesador, gráfica y memoria") },
+                                { id: "logs", icon: "receipt_long", t: tr.t("Registros del error"), d: tr.t("Los últimos avisos del sistema, sin tu nombre ni tus redes"), onlyProblem: true },
                             ]
                             RowLayout {
                                 id: row
@@ -318,7 +318,7 @@ Window {
                         id: sendRow
                         anchors.centerIn: parent; spacing: 8
                         Sym { anchors.verticalCenter: parent.verticalCenter; text: "send"; size: 20; fill: 1; color: "white" }
-                        T { anchors.verticalCenter: parent.verticalCenter; text: win.problem ? "Enviar reporte" : "Enviar idea"; font.pixelSize: 16; font.weight: Font.Bold; color: "white" }
+                        T { anchors.verticalCenter: parent.verticalCenter; text: win.problem ? tr.t("Enviar reporte") : tr.t("Enviar idea"); font.pixelSize: 16; font.weight: Font.Bold; color: "white" }
                     }
                     MouseArea {
                         id: sendArea
@@ -331,7 +331,7 @@ Window {
                 T {
                     Layout.alignment: Qt.AlignRight
                     visible: !win.ready
-                    text: win.area === "" ? "Elige de qué se trata para poder enviar" : "Escribe un poco más para poder enviar"
+                    text: win.area === "" ? tr.t("Elige de qué se trata para poder enviar") : tr.t("Escribe un poco más para poder enviar")
                     color: theme.muted; font.pixelSize: 12
                 }
             }
@@ -357,7 +357,7 @@ Window {
                 anchors.fill: parent; anchors.margins: 24
                 spacing: 12
                 RowLayout {
-                    T { Layout.fillWidth: true; text: win.preview === "info" ? "Datos del PC" : "Registros del error"; font.pixelSize: 20; font.weight: Font.Black }
+                    T { Layout.fillWidth: true; text: win.preview === "info" ? tr.t("Datos del PC") : tr.t("Registros del error"); font.pixelSize: 20; font.weight: Font.Black }
                     Rectangle {
                         implicitWidth: 36; implicitHeight: 36; radius: 18
                         color: closeArea.containsMouse ? theme.cardHi : "transparent"
@@ -458,8 +458,8 @@ Window {
             }
             T {
                 Layout.alignment: Qt.AlignHCenter
-                text: ayuda.state === "sending" ? "Enviando…" : ayuda.state === "sent" ? "Gracias, ya nos llegó"
-                    : ayuda.state === "queued" ? "Quedó guardado" : "No se pudo enviar"
+                text: ayuda.state === "sending" ? tr.t("Enviando…") : ayuda.state === "sent" ? tr.t("Gracias, ya nos llegó")
+                    : ayuda.state === "queued" ? tr.t("Quedó guardado") : tr.t("No se pudo enviar")
                 font.pixelSize: 30; font.weight: Font.Black
             }
             T {
@@ -468,9 +468,9 @@ Window {
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap; elide: Text.ElideNone
                 color: theme.muted
-                text: ayuda.state === "sent" ? (win.problem ? "Lo vamos a revisar. Si dejaste tu contacto, te avisamos cuando esté arreglado."
-                                                              : "Cada idea ayuda a decidir qué llega en la próxima versión de Quantum.")
-                    : ayuda.state === "queued" ? "No hay internet ahora. Se enviará solo la próxima vez que abras esta ventana con internet."
+                text: ayuda.state === "sent" ? (win.problem ? tr.t("Lo vamos a revisar. Si dejaste tu contacto, te avisamos cuando esté arreglado.")
+                                                              : tr.t("Cada idea ayuda a decidir qué llega en la próxima versión de Quantum."))
+                    : ayuda.state === "queued" ? tr.t("No hay internet ahora. Se enviará solo la próxima vez que abras esta ventana con internet.")
                     : ayuda.message
             }
             Rectangle {
@@ -480,7 +480,7 @@ Window {
                 implicitWidth: 160; implicitHeight: 46; radius: 23
                 color: doneArea.containsMouse ? theme.cardHi : theme.card
                 border.width: 1; border.color: theme.line
-                T { anchors.centerIn: parent; text: ayuda.state === "error" || ayuda.state === "limit" ? "Volver" : "Cerrar"; font.weight: Font.DemiBold }
+                T { anchors.centerIn: parent; text: ayuda.state === "error" || ayuda.state === "limit" ? tr.t("Volver") : tr.t("Cerrar"); font.weight: Font.DemiBold }
                 MouseArea {
                     id: doneArea
                     anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor

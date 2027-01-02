@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+                              "https://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <vendor>Quantum Linux</vendor>
+  <action id="cl.quantumlinux.avatar">
+    <description>Cambiar tu foto en la pantalla de inicio de sesión</description>
+    <message>Cambiar tu foto en la pantalla de inicio de sesión</message>
+    <message xml:lang="en">Change your photo on the sign-in screen</message>
+    <message xml:lang="pt">Alterar sua foto na tela de login</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/quantum/quantum-avatar-sistema</annotate>
+  </action>
+</policyconfig>

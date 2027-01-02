@@ -22,7 +22,7 @@ font="$DEV/.local/share/fonts/MaterialSymbolsRounded.ttf"
 
 D="$ROOT/packages/quantum-desktop/files"
 ln -sfn "$ROOT/packages/quantum-shell/files/quantum" "$DEV/.config/quickshell/quantum"
-for b in quantum-theme quantum-screenshot; do ln -sf "$D/bin/$b" "$DEV/bin/$b"; done
+for b in quantum-theme quantum-screenshot quantum-wf; do ln -sf "$D/bin/$b" "$DEV/bin/$b"; done
 ln -sf "$D/share/palette.json" "$SHARE/palette.json"
 ln -sfn "$D/wayfire" "$SHARE/wayfire"
 [[ -f "$DEV/.config/quantum/settings.json" ]] || cat > "$DEV/.config/quantum/settings.json" <<JSON

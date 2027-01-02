@@ -12,15 +12,21 @@ import os
 import re
 import subprocess
 import sys
+try:
+    from quantum_i18n import _
+except ImportError:          # sin el módulo de idiomas: en español
+    def _(s):
+        return s
+
 
 VARIANTS = {
-    "open": {"name": "el oficial de código abierto", "aur": False,
+    "open": {"name": _("el oficial de código abierto"), "aur": False,
              "pkgs": ["nvidia-open-dkms", "nvidia-utils", "lib32-nvidia-utils", "nvidia-settings"]},
-    "580xx": {"name": "versión 580, para GTX 900 y 1000", "aur": True,
+    "580xx": {"name": _("versión 580, para GTX 900 y 1000"), "aur": True,
               "pkgs": ["nvidia-580xx-dkms", "nvidia-580xx-utils", "lib32-nvidia-580xx-utils"]},
-    "470xx": {"name": "versión 470, para GTX 600 y 700", "aur": True,
+    "470xx": {"name": _("versión 470, para GTX 600 y 700"), "aur": True,
               "pkgs": ["nvidia-470xx-dkms", "nvidia-470xx-utils", "lib32-nvidia-470xx-utils"]},
-    "390xx": {"name": "versión 390, para tarjetas muy antiguas", "aur": True,
+    "390xx": {"name": _("versión 390, para tarjetas muy antiguas"), "aur": True,
               "pkgs": ["nvidia-390xx-dkms", "nvidia-390xx-utils", "lib32-nvidia-390xx-utils"]},
 }
 
@@ -47,7 +53,7 @@ def gpus():
     out = []
     if demo:
         vid, dev = demo.split()[0].split(":")
-        out.append({"vendor": vid, "device": dev, "name": "NVIDIA GeForce RTX 3070 (demostración)",
+        out.append({"vendor": vid, "device": dev, "name": _("NVIDIA GeForce RTX 3070 (demostración)"),
                     "driver": demo.split()[1] if " " in demo else "nouveau"})
     else:
         block = None

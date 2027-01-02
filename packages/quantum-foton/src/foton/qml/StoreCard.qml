@@ -10,14 +10,14 @@ Item {
     height: 346
 
     opacity: 0
-    transform: Translate { id: tr; y: 18 }
+    transform: Translate { id: slide; y: 18 }
     Component.onCompleted: appear.start()
     SequentialAnimation {
         id: appear
         PauseAnimation { duration: Math.min(card.order, 14) * 30 }
         ParallelAnimation {
             NumberAnimation { target: card; property: "opacity"; to: 1; duration: 300; easing.type: Easing.OutCubic }
-            NumberAnimation { target: tr; property: "y"; to: 0; duration: 380; easing.type: Easing.OutCubic }
+            NumberAnimation { target: slide; property: "y"; to: 0; duration: 380; easing.type: Easing.OutCubic }
         }
     }
 
@@ -64,7 +64,7 @@ Item {
                 anchors.centerIn: parent
                 spacing: 4
                 Sym { text: card.g.kind === "steam" ? "cloud" : "deployed_code"; size: 13; fill: 1; color: "white"; anchors.verticalCenter: parent.verticalCenter }
-                T { text: card.g.kind === "steam" ? "Steam" : "Linux"; color: "white"; font.pixelSize: 11; font.weight: Font.Bold; anchors.verticalCenter: parent.verticalCenter }
+                T { text: card.g.kind === "steam" ? tr.t("Steam") : tr.t("Linux"); color: "white"; font.pixelSize: 11; font.weight: Font.Bold; anchors.verticalCenter: parent.verticalCenter }
             }
         }
         // PC modesta
@@ -92,7 +92,7 @@ Item {
                 spacing: 6
                 Sym { text: card.g.installed ? "check_circle" : "downloading"; size: 17; fill: 1; color: card.g.installed ? "#4ADE80" : "white"; anchors.verticalCenter: parent.verticalCenter }
                 T {
-                    text: card.g.installed ? "Instalado" : "Instalando " + Math.round(card.g.progress * 100) + " %"
+                    text: card.g.installed ? tr.t("Instalado") : tr.t("Instalando ") + Math.round(card.g.progress * 100) + " %"
                     color: "white"; font.pixelSize: 12; font.weight: Font.Bold; anchors.verticalCenter: parent.verticalCenter
                 }
             }
@@ -103,7 +103,7 @@ Item {
         width: parent.width
         spacing: 2
         T { width: parent.width; text: card.g.name; font.pixelSize: 14; font.weight: Font.DemiBold }
-        T { width: parent.width; text: card.g.genre + " · Gratis"; font.pixelSize: 12; color: theme.muted }
+        T { width: parent.width; text: card.g.genre + tr.t(" · Gratis"); font.pixelSize: 12; color: theme.muted }
     }
 
     MouseArea {

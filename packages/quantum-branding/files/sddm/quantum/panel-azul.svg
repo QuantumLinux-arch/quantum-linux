@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="2100" height="1200" viewBox="-48 -60 2100 1200">
+  <defs>
+    <path id="panel" d="M 12,-60 C 37,118 -3,141 22,300 C 53,495 -65,618 -32,818 C -9,958 -14,1020 -12,1140 H 2052 V -60 Z"/>
+    <linearGradient id="azul" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="720" y2="1080">
+      <stop stop-color="#C3DBFA"/>
+      <stop offset=".55" stop-color="#A9CCF7"/>
+      <stop offset="1" stop-color="#8DB9F2"/>
+    </linearGradient>
+    <radialGradient id="luz" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(437 258) scale(645 635)">
+      <stop stop-color="white" stop-opacity=".62"/>
+      <stop offset=".42" stop-color="white" stop-opacity=".27"/>
+      <stop offset="1" stop-color="white" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="luz-inferior" xlink:href="#luz" gradientTransform="translate(727 955) scale(570 560)"/>
+  </defs>
+  <use xlink:href="#panel" fill="url(#azul)"/>
+  <use xlink:href="#panel" fill="url(#luz)"/>
+  <use xlink:href="#panel" fill="url(#luz-inferior)" opacity=".64"/>
+  <path d="M 12,-60 C 37,118 -3,141 22,300 C 53,495 -65,618 -32,818 C -9,958 -14,1020 -12,1140" fill="none" stroke="white" stroke-opacity=".75" stroke-width="2"/>
+</svg>

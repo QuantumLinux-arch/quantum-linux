@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Quantum Link
+GenericName=Tu celular en el PC
+Comment=Conecta tu celular: notificaciones, archivos, portapapeles y más
+Comment[pt_BR]=Conecte seu celular: notificações, arquivos, área de transferência e mais
+Exec=quantum-link
+Icon=quantum-link
+Categories=Utility;Network;
+Keywords=celular;teléfono;android;iphone;vínculo móvil;phone link;kde connect;enviar;notificaciones;
+StartupWMClass=quantum-link

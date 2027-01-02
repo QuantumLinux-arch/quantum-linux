@@ -10,30 +10,43 @@ import qs.components
 // Fondo de pantalla en cada monitor. Al cambiarlo, el nuevo se revela con un
 // círculo que crece desde el centro, con un anillo de luz en el borde.
 Variants {
-    model: Quickshell.screens
+    model: Wm.screens
 
     PanelWindow {
         id: win
 
         required property ShellScreen modelData
+        // Con un juego o un video a pantalla completa en esta pantalla, la sesión no se bloquea ni se apaga
+        // por inactividad (jugando con control no hay teclado ni mouse: hypridle bloqueaba a los 10 minutos).
+        IdleInhibitor {
+            window: win
+            enabled: (Wm.active?.fullscreen ?? false) && Wm.fullscreenOn(win.screen)
+        }
         // «quantum:live» = fondo vivo (el átomo de Quantum animado); si no, una imagen
         readonly property bool live: Settings.appearance.wallpaper === "quantum:live"
         // la imagen que revela el círculo (en los fondos animados, un cuadro fijo del video)
         readonly property string source: !live && Settings.appearance.wallpaper ? Settings.stillUrl(Settings.appearance.wallpaper) : ""
         // Fondos animados (video o GIF): se pausan con juegos o videos a pantalla completa,
-        // el Modo juego, la batería baja o la pantalla bloqueada
+        // el Modo juego, con batería, sin gráfica real o con la pantalla bloqueada
         readonly property string wall: Settings.appearance.wallpaper
         readonly property bool anim: Settings.isAnimated(wall)
         readonly property var battery: UPower.displayDevice
-        readonly property bool lowBattery: (battery?.isLaptopBattery ?? false) && (battery?.percentage ?? 1) < 0.2
-                                           && battery?.state !== UPowerDeviceState.Charging
-        readonly property bool paused: Shell.gameMode || (Wm.active?.fullscreen ?? false) || lowBattery || Shell.locked
+        // con batería (portátil desenchufado) el video queda quieto: es el mismo cuadro, sin gastar
+        readonly property bool onBattery: (battery?.isLaptopBattery ?? false) && UPower.onBattery
+        // sin gráfica real (VM, PC sin driver) cada cuadro lo dibuja el procesador: casi 2 núcleos ocupados
+        readonly property bool softwareGl: !!Quickshell.env("QUANTUM_SOFTWARE_GL")
+        // también se pausa detrás de una ventana maximizada (no se ve y ahorra CPU: el video cuesta ~9 % de un núcleo)
+        readonly property bool covered: !!Wm.active && !Wm.active.minimized && ((Wm.active.fullscreen ?? false) || (Wm.active.maximized ?? false))
+        readonly property bool paused: Shell.gameMode || covered || onBattery || softwareGl || Shell.locked
         // radio del círculo que revela el fondo nuevo
         property real radius: 0
         readonly property real maxRadius: Math.hypot(width, height) / 2 + 40
         property bool revealing: false
 
-        screen: modelData
+        // Variants difiere la destrucción hasta el final del evento.
+        readonly property bool hasOutput: Wm.screens.includes(modelData)
+        screen: hasOutput ? modelData : null
+        visible: hasOutput
         WlrLayershell.layer: WlrLayer.Background
         WlrLayershell.namespace: "quantum-background"
         exclusionMode: ExclusionMode.Ignore
@@ -59,40 +72,64 @@ Variants {
         // el fondo actual
         Wall { id: under; visible: !win.live }
 
-        // el fondo animado, encima del cuadro fijo (aparece con un fundido cuando ya corre)
-        Loader {
-            id: animLayer
-            anchors.fill: parent
-            active: win.anim && !win.live
-            sourceComponent: !win.anim ? null : Settings.isVideo(win.wall) ? videoC : gifC
-            property bool ready: false
-            opacity: ready && !win.revealing ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: 450 } }
-            onSourceComponentChanged: ready = false
-            onActiveChanged: ready = false
+        // el fondo animado, encima del cuadro fijo (aparece con un fundido cuando ya corre).
+        // Se crea un reproductor NUEVO por cada fondo (Repeater con la ruta como modelo): antes se reutilizaba
+        // el mismo y, si el anterior estaba en pausa (ventana maximizada, Modo juego…) o el cambio de archivo
+        // lo detenía, el nuevo nunca arrancaba y solo se veía la imagen fija.
+        Repeater {
+            id: animRep
+            model: win.anim && !win.live ? [win.wall] : []
+            Loader {
+                id: animLayer
+                required property string modelData
+                anchors.fill: parent
+                sourceComponent: Settings.isVideo(modelData) ? videoC : gifC
+                property bool ready: false
+                property int tries: 0
+                opacity: ready && !win.revealing ? 1 : 0
+                Behavior on opacity { NumberAnimation { duration: 450 } }
+                // si el reproductor falla (archivo aún copiándose, decodificador ocupado…), se reintenta hasta 2 veces
+                function retry(): void {
+                    if (tries >= 2) return;
+                    tries++; ready = false; active = false; retryT.restart();
+                }
+                Timer { id: retryT; interval: 1200; onTriggered: animLayer.active = true }
+            }
+        }
+        // ruta → URL de archivo (los nombres con #, % o ? rompían «file://» + ruta)
+        function fileUrl(p: string): string {
+            return "file://" + p.replace(/%/g, "%25").replace(/#/g, "%23").replace(/\?/g, "%3F");
         }
         Component {
             id: videoC
             Video {
-                source: "file://" + win.wall
+                id: vid
+                readonly property var host: parent
+                source: win.fileUrl(host.modelData)
                 fillMode: VideoOutput.PreserveAspectCrop
                 loops: MediaPlayer.Infinite
                 muted: true
-                autoPlay: true
+                autoPlay: false
                 readonly property bool hold: win.paused
                 onHoldChanged: hold ? pause() : play()
-                onPlaybackStateChanged: if (playbackState === MediaPlayer.PlayingState) animLayer.ready = true
-                onSourceChanged: animLayer.ready = false
+                // arranca explícitamente al crearse (y se pausa enseguida si no se ve: así queda el primer cuadro listo)
+                Component.onCompleted: { play(); if (hold) Qt.callLater(pause); }
+                onPlaybackStateChanged: if (playbackState === MediaPlayer.PlayingState) host.ready = true
+                onErrorOccurred: if (host && typeof host.retry === "function") host.retry()
             }
         }
         Component {
             id: gifC
             AnimatedImage {
-                source: /\.gif$/i.test(win.wall) ? "file://" + win.wall : ""
+                readonly property var host: parent
+                source: win.fileUrl(host.modelData)
                 fillMode: Image.PreserveAspectCrop
                 cache: false
                 playing: !win.paused
-                onStatusChanged: animLayer.ready = status === Image.Ready
+                onStatusChanged: {
+                    if (status === Image.Ready) host.ready = true;
+                    else if (status === Image.Error && host && typeof host.retry === "function") host.retry();
+                }
             }
         }
 
@@ -128,11 +165,13 @@ Variants {
             }
         }
 
+        // la máscara y el efecto solo existen mientras se revela un fondo nuevo: antes la capa (una imagen del
+        // tamaño de la pantalla, ~8 MB por monitor) quedaba en memoria todo el tiempo
         Item {
             id: mask
             anchors.fill: parent
             visible: false
-            layer.enabled: true
+            layer.enabled: win.revealing
             Rectangle {
                 x: parent.width / 2 - win.radius
                 y: parent.height / 2 - win.radius
@@ -142,14 +181,16 @@ Variants {
                 color: "white"
             }
         }
-        MultiEffect {
+        Loader {
             anchors.fill: parent
-            visible: win.revealing && !win.live
-            source: over
-            maskEnabled: true
-            maskSource: mask
-            maskThresholdMin: 0.5
-            maskSpreadAtMin: 0.2
+            active: win.revealing && !win.live
+            sourceComponent: MultiEffect {
+                source: over
+                maskEnabled: true
+                maskSource: mask
+                maskThresholdMin: 0.5
+                maskSpreadAtMin: 0.2
+            }
         }
         // anillo de luz con los colores de Quantum en el borde del círculo
         Rectangle {
@@ -218,6 +259,18 @@ Variants {
             }
         }
 
+        // Nieve de Navidad: sobre el fondo y detrás de todo; se pausa igual que los fondos animados
+        LazyLoader {
+            active: (Settings.appearance.snow ?? "season") !== "off" && !win.softwareGl
+            Snow {
+                parent: win.contentItem
+                anchors.fill: parent
+                z: 5
+                // cuesta ~25 % de un núcleo entre el shell y Wayfire: solo cae con el escritorio a la vista
+                paused: win.paused || (!!Wm.active && !Wm.active.minimized)
+            }
+        }
+
         // Fondo vivo: se pausa con juegos, ventanas a pantalla completa o maximizadas,
         // el modo juego o la pantalla bloqueada, para no gastar batería ni gráfica.
         LazyLoader {
@@ -226,7 +279,7 @@ Variants {
                 parent: win.contentItem
                 anchors.fill: parent
                 running: !Shell.gameMode && !(Wm.active?.fullscreen ?? false) && !(Wm.active?.maximized ?? false)
-                         && Settings.windows.animations !== "none"
+                         && Settings.windows.animations !== "none" && !win.onBattery && !Shell.locked
             }
         }
     }

@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Actualizaciones
+Name[en]=Updates
+GenericName=Actualizar el sistema
+GenericName[en]=Update the system
+Comment=Pon Quantum al día: el sistema, las apps y las novedades de Quantum
+Comment[en]=Keep Quantum up to date: the system, your apps and what's new
+Exec=quantum-actualizaciones
+Icon=quantum-actualizaciones
+Terminal=false
+StartupWMClass=quantum-actualizaciones
+Categories=System;Settings;PackageManager;
+Keywords=actualizar;actualizaciones;update;upgrade;pacman;sistema;novedades;

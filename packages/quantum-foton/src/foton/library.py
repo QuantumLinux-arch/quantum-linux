@@ -15,6 +15,12 @@ import time
 import urllib.parse
 import urllib.request
 from pathlib import Path
+try:
+    from quantum_i18n import _
+except ImportError:          # sin el módulo de idiomas: en español
+    def _(s):
+        return s
+
 
 HOME = Path.home()
 DATA = Path(os.environ.get("XDG_DATA_HOME", HOME / ".local" / "share"))
@@ -160,16 +166,15 @@ def heroic_games():
                     continue
                 url = f"heroic://launch?appName={g['app_name']}&runner={runner}"
                 launch = (["flatpak", "run", "com.heroicgameslauncher.hgl", url] if flatpak else ["xdg-open", url])
-                out.append(game(label, g["app_name"], g.get("title") or g["app_name"], launch,
-                                cover=g.get("art_cover") or g.get("art_square") or "",
-                                hero=g.get("art_background") or g.get("art_cover") or "",
-                                icon="heroic"))
+                entry = game(label, g["app_name"], g.get("title") or g["app_name"], launch,
+                             cover=g.get("art_cover") or g.get("art_square") or "",
+                             hero=g.get("art_background") or g.get("art_cover") or "",
+                             icon="heroic")
+                out.append(entry)
         if out:
             break
     return out
 
-
-# ------------------------------------------------------- juegos del sistema
 
 def desktop_dirs():
     dirs = [DATA] + [Path(d) for d in os.environ.get("XDG_DATA_DIRS", "/usr/local/share:/usr/share").split(":") if d]
@@ -204,7 +209,8 @@ def desktop_games():
             if "steam://" in exec_ or "heroic://" in exec_:
                 continue  # ya aparecen como juegos de Steam / Heroic
             name = e.get("Name[es]") or e.get("Name") or did
-            out.append(game("local", did, name, ["gtk-launch", did], icon=e.get("Icon", "")))
+            entry = game("local", did, name, ["gtk-launch", did], icon=e.get("Icon", ""))
+            out.append(entry)
     return out
 
 
@@ -234,7 +240,7 @@ def roblox_launch():
 
 def roblox_game(installed):
     c = next((x for x in catalog() if x["ref"] == SOBER), {})
-    g = game("foton", SOBER, "Roblox", roblox_launch(), cover=c.get("cover", ""), hero=c.get("hero", ""), icon=SOBER)
+    g = game("foton", SOBER, _("Roblox"), roblox_launch(), cover=c.get("cover", ""), hero=c.get("hero", ""), icon=SOBER)
     g.update(installed=installed, roblox=True)
     return g
 
@@ -262,6 +268,160 @@ def set_potato(on):
     cfg["fflags"] = flags
     SOBER_CONFIG.parent.mkdir(parents=True, exist_ok=True)
     SOBER_CONFIG.write_text(json.dumps(cfg, indent=4))
+    set_roblox_quality(on)
+
+
+# Roblox ignora muchas fast flags desde 2025 (reporte #25: «gráficos papa no hace diferencia»). Por eso también se
+# baja su propia calidad gráfica guardada (la del menú de Roblox) al mínimo; al desactivarlo se restaura la que había.
+SOBER_ROOT = Path.home() / ".var/app" / SOBER
+QUALITY_BACKUP = STATE / "foton-roblox-quality.json"
+QUALITY_TOKENS = ("SavedQualityLevel", "GraphicsQualityLevel")
+
+
+def roblox_settings_files():
+    return list(SOBER_ROOT.rglob("GlobalBasicSettings_*.xml")) if SOBER_ROOT.is_dir() else []
+
+
+def set_roblox_quality(on):
+    try:
+        backup = json.loads(QUALITY_BACKUP.read_text())
+    except (OSError, ValueError):
+        backup = {}
+    for f in roblox_settings_files():
+        try:
+            xml = f.read_text(errors="ignore")
+        except OSError:
+            continue
+        for tok in QUALITY_TOKENS:
+            rx = re.compile(r'(<(?:token|int) name="%s">)(\d+)(</(?:token|int)>)' % tok)
+            m = rx.search(xml)
+            if not m:
+                continue
+            if on:
+                backup.setdefault(str(f), {}).setdefault(tok, m.group(2))
+                xml = rx.sub(lambda mm: mm.group(1) + "1" + mm.group(3), xml, count=1)
+            else:
+                old = (backup.get(str(f)) or {}).get(tok)
+                if old is not None:
+                    xml = rx.sub(lambda mm: mm.group(1) + old + mm.group(3), xml, count=1)
+        try:
+            f.write_text(xml)
+        except OSError:
+            pass
+    if not on:
+        backup = {}
+    QUALITY_BACKUP.parent.mkdir(parents=True, exist_ok=True)
+    QUALITY_BACKUP.write_text(json.dumps(backup))
+
+
+def roblox_running():
+    return subprocess.run(["pgrep", "-f", "[s]ober"], capture_output=True).returncode == 0
+
+
+# ------------------------------------------------- personalización de la biblioteca
+# Por juego: nombre, portada y fondo propios, favorito y oculto. Y las preferencias de la biblioteca (vista,
+# tamaño, orden, modo minimalista). Todo en ~/.local/state/quantum/foton-custom.json; las imágenes elegidas
+# del PC se copian a ~/.local/share/quantum/foton/art para que no se pierdan si borras el original.
+CUSTOM = STATE / "foton-custom.json"
+ART_DIR = FOTON_DATA / "art"
+PREFS_DEFAULT = {"view": "grid", "size": "m", "sort": "recent", "minimal": False, "showHidden": False}
+
+
+def load_custom():
+    try:
+        d = json.loads(CUSTOM.read_text())
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def save_custom(d):
+    CUSTOM.parent.mkdir(parents=True, exist_ok=True)
+    tmp = CUSTOM.with_suffix(".tmp")
+    tmp.write_text(json.dumps(d, ensure_ascii=False, indent=1))
+    tmp.replace(CUSTOM)
+
+
+def prefs():
+    return {**PREFS_DEFAULT, **(load_custom().get("_prefs") or {})}
+
+
+def set_pref(name, value):
+    if name not in PREFS_DEFAULT:
+        return
+    d = load_custom()
+    d.setdefault("_prefs", {})[name] = value
+    save_custom(d)
+
+
+def keep_image(src, key, kind):
+    """Copia una imagen elegida del PC a la carpeta de Fotón y devuelve su file://."""
+    p = Path(src[7:] if src.startswith("file://") else src)
+    if not p.is_file():
+        return ""
+    ART_DIR.mkdir(parents=True, exist_ok=True)
+    dst = ART_DIR / f"{slug(key)}-{kind}{p.suffix.lower() or '.png'}"
+    for old in ART_DIR.glob(f"{slug(key)}-{kind}.*"):
+        old.unlink(missing_ok=True)
+    shutil.copyfile(p, dst)
+    return file_url(dst) + f"?v={int(time.time())}"        # ?v= para que QML no use la imagen vieja en caché
+
+
+def set_custom(key, changes):
+    """changes: name, cover, hero (texto; "" = volver al original), fav, hidden (bool)."""
+    d = load_custom()
+    c = dict(d.get(key) or {})
+    for k, v in changes.items():
+        if k in ("cover", "hero") and isinstance(v, str) and v.startswith("file://") and str(ART_DIR) not in v:
+            v = keep_image(v, key, k) or v                  # imagen del PC: se guarda una copia
+        if k in ("name", "cover", "hero") and (v is None or v == ""):
+            c.pop(k, None)
+        elif k in ("fav", "hidden") and not v:
+            c.pop(k, None)
+        elif k in ("name", "cover", "hero", "fav", "hidden"):
+            c[k] = v.strip() if isinstance(v, str) else bool(v)
+    if c:
+        d[key] = c
+    else:
+        d.pop(key, None)
+    save_custom(d)
+
+
+def reset_custom(key):
+    d = load_custom()
+    d.pop(key, None)
+    save_custom(d)
+    for old in ART_DIR.glob(f"{slug(key)}-*.*") if ART_DIR.is_dir() else []:
+        old.unlink(missing_ok=True)
+
+
+def apply_custom(games):
+    d = load_custom()
+    for g in games:
+        g["origName"], g["origCover"], g["origHero"] = g["name"], g.get("cover", ""), g.get("hero", "")
+        c = d.get(g["key"]) or {}
+        if c.get("name"): g["name"] = c["name"]
+        if c.get("cover"): g["cover"] = c["cover"]
+        if c.get("hero"): g["hero"] = c["hero"]
+        g["fav"] = bool(c.get("fav"))
+        g["hidden"] = bool(c.get("hidden"))
+        g["custom"] = bool(c.get("name") or c.get("cover") or c.get("hero"))
+    return games
+
+
+def art_search(term):
+    """Portadas de Steam para un nombre (hasta 8 resultados): [{id, name, cover, hero}]. Sin cuenta ni clave."""
+    term = term.strip()
+    if not term:
+        return []
+    q = urllib.parse.quote(term)
+    req = urllib.request.Request(f"https://store.steampowered.com/api/storesearch/?term={q}&l=spanish&cc=US",
+                                 headers={"User-Agent": UA})
+    with urllib.request.urlopen(req, timeout=12) as r:
+        items = json.load(r).get("items") or []
+    return [{"id": str(it["id"]), "name": it.get("name", ""),
+             "cover": f"{STEAM_CDN}/{it['id']}/library_600x900.jpg",
+             "hero": f"{STEAM_CDN}/{it['id']}/library_hero.jpg"} for it in items[:8] if it.get("id")]
 
 
 def all_games(lookup=False):
@@ -273,7 +433,8 @@ def all_games(lookup=False):
         g["lastPlayed"] = max(g["lastPlayed"], h.get(g["key"], 0))
         c = art.get(g["id"]) if g["source"] == "local" else None
         if c:
-            g.update(name=c["name"], cover=c["cover"], hero=c["hero"], source="foton", key="foton:" + g["id"])
+            g.update(name=c["name"], cover=c["cover"], hero=c["hero"], source="foton", key="foton:" + g["id"],
+                     desc=c.get("desc", ""), genre=c.get("genre", ""))
     # Roblox: siempre en la biblioteca, y al abrirlo se actualiza Sober
     rob = next((g for g in games if g["id"] == SOBER), None)
     if rob:
@@ -282,6 +443,7 @@ def all_games(lookup=False):
         rg = roblox_game(False)
         rg["lastPlayed"] = h.get(rg["key"], 0)
         games.append(rg)
+    apply_custom(games)
     games.sort(key=lambda g: (-g["lastPlayed"], g["name"].lower()))
     return games
 

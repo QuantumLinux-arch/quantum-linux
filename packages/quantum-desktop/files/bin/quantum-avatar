@@ -1,0 +1,79 @@
+#!/usr/bin/python3
+import fcntl
+import io
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+from PIL import Image, ImageOps
+
+
+def error(code, message):
+    print(message, file=sys.stderr)
+    return code
+
+
+def prepare(path):
+    with Image.open(path, formats=["PNG", "JPEG", "WEBP"]) as image:
+        image = ImageOps.exif_transpose(image).convert("RGBA")
+        image = ImageOps.fit(image, (512, 512), method=Image.Resampling.LANCZOS)
+        image.info.clear()
+        with io.BytesIO() as png:
+            image.save(png, format="PNG")
+            return png.getvalue()
+
+
+def update(face, png):
+    """Cambia ~/.face y después la copia que ve la pantalla de inicio de sesión.
+    Si la copia del sistema falla, la foto igual queda en el escritorio (se avisa con el código 5)."""
+    if png is None:
+        face.unlink(missing_ok=True)
+    else:
+        with tempfile.NamedTemporaryFile(dir=face.parent, prefix=".quantum-avatar-", delete=False) as output:
+            pending = Path(output.name)
+            try:
+                output.write(png)
+                output.flush()
+                os.fchmod(output.fileno(), 0o644)
+                os.replace(pending, face)
+            finally:
+                pending.unlink(missing_ok=True)
+
+    command = ["pkexec", "/usr/lib/quantum/quantum-avatar-sistema"] + (["--clear"] if png is None else [])
+    try:
+        return subprocess.run(command, input=png or b"", stderr=subprocess.DEVNULL, timeout=60).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def main(args):
+    if len(args) == 2 and args[0] == "set":
+        try:
+            png = prepare(args[1])
+        except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
+            return error(3, "No se pudo leer esa imagen")
+    elif args == ["clear"]:
+        png = None
+    else:
+        return error(2, "Uso: quantum-avatar set RUTA o quantum-avatar clear")
+
+    home = Path.home()
+    try:
+        # Serializa los cambios de la misma cuenta, incluso desde otra sesión.
+        home_fd = os.open(home, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            fcntl.flock(home_fd, fcntl.LOCK_EX)
+            synced = update(home / ".face", png)
+        finally:
+            os.close(home_fd)
+    except OSError:
+        return error(4, "No se pudo actualizar la foto de perfil")
+    if not synced:
+        return error(5, "No se pudo actualizar la foto de inicio de sesión")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

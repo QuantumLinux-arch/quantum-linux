@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Instalar sin pendrive · boceto</title>
+<style>
+@font-face{font-family:Manrope;src:url(/home/telmop/dev/GHE/estilo-nimbus/fonts/manrope.woff2) format('woff2');font-weight:200 800}
+@font-face{font-family:Inter;src:url(/home/telmop/dev/GHE/estilo-nimbus/fonts/inter.woff2) format('woff2');font-weight:100 900}
+@font-face{font-family:JBM;src:url(/home/telmop/dev/GHE/estilo-nimbus/fonts/jbmono.woff2) format('woff2');font-weight:100 800}
+:root{--night:#0b0f14;--night-2:#0e1317;--panel:#151c1f;--panel-2:#1e2729;--panel-3:#263133;--line:#263234;--line-2:#33413f;
+--mint:#5ce1b9;--mint-2:#8aeccd;--mint-ink:#0f1a17;--mint-soft:rgba(92,225,185,.12);--fg:#e8f0ee;--fg-2:#c3d0cc;--muted:#8b9c97;
+--danger:#ff6b6b;--danger-soft:rgba(255,107,107,.12);--warn:#ffc76b;--warn-soft:rgba(255,199,107,.12);--violet:#7b5cff}
+*{box-sizing:border-box;margin:0;padding:0}
+body{width:1920px;background:#06080b;color:var(--fg);font:14px/1.45 Inter;padding:40px 48px 60px}
+h1{font:800 44px Manrope;letter-spacing:-.01em}
+.lead{color:var(--muted);font-size:17px;margin-top:6px;max-width:1300px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:48px;margin-top:34px}
+.coltitle{display:flex;align-items:center;gap:14px;font:800 26px Manrope;margin-bottom:18px}
+.coltitle small{font:600 12px Inter;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+.steplabel{font:500 12.5px JBM;color:var(--muted);margin:26px 0 10px}
+.steplabel b{color:var(--mint);font-weight:500}
+/* ventanas */
+.os{border-radius:12px;overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.6);border:1px solid rgba(255,255,255,.08)}
+.wtb{height:34px;display:flex;align-items:center;background:#1b1f24;font:400 12.5px 'Segoe UI',Inter;color:#cfd6d4;padding-left:12px;gap:8px}
+.wtb .sp{flex:1}.wtb .wb{width:46px;height:34px;display:grid;place-items:center;color:#cfd6d4;font-size:13px}
+.ltb{height:44px;display:flex;align-items:center;justify-content:center;background:#1a1d21;font:700 13.5px Inter;color:#e6e6e6;position:relative}
+.ltb .x{position:absolute;right:12px;width:24px;height:24px;border-radius:50%;background:#2c3035;display:grid;place-items:center;font-size:12px}
+.app{height:600px;background:var(--night);background-image:radial-gradient(70% 55% at 50% 115%,rgba(123,92,255,.20),transparent 70%);position:relative;padding:18px;display:flex;flex-direction:column;gap:16px;overflow:hidden}
+.stars{position:absolute;inset:0;pointer-events:none}
+.top{display:flex;justify-content:space-between;align-items:center;position:relative}
+.pill{background:var(--panel);border-radius:18px;padding:7px;display:flex;align-items:center;gap:6px}
+.brand{padding-right:16px;gap:10px}.brand .lg{width:36px;height:36px;border-radius:11px;background:var(--mint);display:grid;place-items:center}
+.brand b{font:700 16px Manrope;display:block}.brand small{font-size:11.5px;color:var(--muted)}
+.steps{gap:2px;position:relative}
+.st{font:600 12.5px Inter;color:var(--muted);padding:8px 12px;border-radius:12px;position:relative;z-index:1;display:flex;gap:6px;align-items:center}
+.st.on{color:var(--mint-ink);background:var(--mint);box-shadow:0 6px 22px rgba(92,225,185,.25)}
+.st.ok{color:var(--fg-2)}
+.st .n{font:500 11px JBM;opacity:.8}
+.body{flex:1;position:relative;display:flex;flex-direction:column;gap:14px}
+.t1{font:800 32px Manrope;letter-spacing:-.01em}.t2{color:var(--muted);font-size:14px;margin-top:-6px}
+.cards{display:grid;grid-template-columns:1.25fr 1fr;gap:14px}
+.ac{background:var(--panel);border-radius:24px;padding:20px;position:relative;border:2px solid transparent;display:flex;flex-direction:column;gap:10px}
+.ac.sel{border-color:var(--mint);box-shadow:0 12px 40px rgba(92,225,185,.12)}
+.ac .ib{width:42px;height:42px;border-radius:12px;background:var(--mint-soft);display:grid;place-items:center}
+.ac.sel .ib{background:var(--mint)}
+.ac .ib svg{width:22px;height:22px;stroke:var(--mint)}.ac.sel .ib svg{stroke:var(--mint-ink)}
+.ac h3{font:700 19px Manrope}.ac p{color:var(--muted);font-size:13px}
+.ac ul{list-style:none;display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--fg-2)}
+.ac li{display:flex;gap:8px;align-items:center}.ac li svg{width:15px;height:15px;stroke:var(--mint);flex:none}
+.tag{position:absolute;right:16px;top:16px;font:600 11px Inter;letter-spacing:.07em;text-transform:uppercase;background:var(--mint);color:var(--mint-ink);border-radius:999px;padding:5px 10px}
+.radio{position:absolute;right:18px;bottom:18px;width:22px;height:22px;border-radius:50%;border:2px solid var(--line-2)}
+.ac.sel .radio{border-color:var(--mint);background:radial-gradient(circle,var(--mint) 45%,transparent 50%)}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.sp2{display:inline-flex;align-items:center;gap:7px;border-radius:999px;padding:6px 12px;font:600 12.5px Inter}
+.sp2 svg{width:14px;height:14px}
+.okp{background:var(--mint-soft);color:var(--mint)}.okp svg{stroke:var(--mint)}
+.wrp{background:var(--warn-soft);color:var(--warn)}.wrp svg{stroke:var(--warn)}
+.foot{display:flex;justify-content:space-between;align-items:center;position:relative}
+.btn{font:600 13.5px Inter;padding:10px 18px;border-radius:13px;background:var(--panel-2);color:var(--fg)}
+.btn.p{background:var(--mint);color:var(--mint-ink);box-shadow:0 8px 26px rgba(92,225,185,.28)}
+.btn.g{background:none;color:var(--muted)}
+.mono{font-family:JBM;font-weight:500}
+svg.i{fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+/* disco */
+.disk{background:var(--panel);border-radius:24px;padding:20px;display:flex;flex-direction:column;gap:14px}
+.dbar{display:flex;height:64px;border-radius:16px;overflow:hidden;gap:3px}
+.seg{display:flex;flex-direction:column;justify-content:center;padding:0 14px;font:700 14px Manrope;color:var(--fg)}
+.seg small{font:500 11.5px JBM;color:var(--muted)}
+.seg.win{background:#24324a;flex:5}.seg.q{background:var(--mint);color:var(--mint-ink);flex:2.2}.seg.q small{color:#1d4a3c}
+.seg.tmp{flex:.75;background:repeating-linear-gradient(135deg,#2a2440 0 7px,#211c33 7px 14px);border:1px dashed #7b5cff}
+.seg.lin{background:#3a2a1c;flex:5}
+.legend{display:flex;gap:18px;font-size:12.5px;color:var(--muted)}.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.slider{height:8px;border-radius:4px;background:var(--panel-3);position:relative}.slider>b{position:absolute;left:0;top:0;bottom:0;width:62%;border-radius:4px;background:var(--mint)}
+.slider>i{position:absolute;left:62%;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;background:var(--fg);box-shadow:0 2px 10px rgba(0,0,0,.5)}
+.kv{display:grid;grid-template-columns:1fr auto;gap:8px 20px;font-size:13px}.kv span{color:var(--muted)}.kv b{font-weight:600}
+.callout{background:var(--panel-2);border-radius:20px;padding:14px 16px;display:flex;gap:14px;align-items:center}
+.callout .t{font:700 15px Manrope}.callout .d{font-size:12.5px;color:var(--muted)}
+/* sello */
+.seal{position:relative;display:grid;place-items:center;flex:none}
+.seal>svg.b{position:absolute;inset:0;width:100%;height:100%}
+.seal>svg.i{position:relative;width:52%;height:52%;stroke:var(--mint-ink);stroke-width:2.4}
+/* trabajo */
+.work{display:flex;gap:22px;align-items:center}
+.list{display:flex;flex-direction:column;gap:9px;flex:1}
+.row{display:flex;align-items:center;gap:12px;background:var(--panel);border-radius:14px;padding:11px 14px;font-size:13.5px}
+.row .c{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;flex:none;background:var(--panel-3)}
+.row .c svg{width:14px;height:14px;stroke:var(--mint-ink);stroke-width:3}
+.row.done .c{background:var(--mint)}.row.now{outline:1px solid rgba(92,225,185,.4)}
+.row.now .c{background:none;border:2px solid var(--mint);border-top-color:transparent}
+.row .r{margin-left:auto;font:500 12px JBM;color:var(--muted)}.row.now .r{color:var(--mint)}
+.pbar{height:10px;border-radius:5px;background:var(--panel-3);overflow:hidden}.pbar>i{display:block;height:100%;width:58%;background:linear-gradient(90deg,var(--mint),var(--mint-2));border-radius:5px;box-shadow:0 0 18px rgba(92,225,185,.5)}
+.big{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:14px}
+.notes{margin-top:30px;display:grid;grid-template-columns:1fr 1fr;gap:48px}
+.note{background:var(--panel);border-radius:24px;padding:22px 26px;font-size:14.5px;color:var(--fg-2)}
+.note h4{font:700 18px Manrope;color:var(--fg);margin-bottom:10px}
+.note ol{padding-left:20px;display:flex;flex-direction:column;gap:6px}
+.note b{color:var(--mint);font-weight:600}
+</style></head><body>
+<h1>Instalar Quantum sin pendrive</h1>
+<div class="lead">Boceto con el estilo Nimbus. El instalador crea un espacio temporal de 5 GB, copia ahí el instalador de Quantum y deja el PC listo para arrancar desde ese espacio. Al reiniciar sigue Calamares, el proceso normal (idioma, cuenta, dónde instalar), y al terminar el espacio temporal se borra solo. Mismo programa en Windows (.exe) y en Linux (AppImage: un solo archivo que funciona en Arch, Debian y el resto).</div>
+<div class="cols" id="cols"></div>
+<div class="notes">
+ <div class="note"><h4>Qué hace por dentro en Windows</h4><ol>
+  <li>Revisa el PC: UEFI, arranque seguro, BitLocker y espacio libre (como ya hace <b>Instalar-Quantum.exe</b>).</li>
+  <li>Descarga la ISO de <b>latest.json</b> y revisa su SHA-256.</li>
+  <li>Achica C: (5 GB del instalador más el espacio para Quantum) y crea una partición <b>FAT32 de 5 GB</b>.</li>
+  <li>Monta la ISO y copia su contenido a la partición. El arranque la encuentra sola por el archivo <b>.uuid</b> de la ISO (archisosearchuuid).</li>
+  <li>Registra la llave de arranque seguro (shim + MOK, ya hecho) y una entrada de arranque <b>BootNext</b> que apunta a la partición (como <b>boot_next_usb</b>, pero con la partición del disco).</li>
+  <li>Pausa BitLocker por un reinicio y reinicia.</li></ol></div>
+ <div class="note"><h4>Qué hace por dentro en Linux</h4><ol>
+  <li>Detecta la distro, el gestor de arranque (GRUB o systemd-boot) y el espacio libre.</li>
+  <li>Si hay espacio sin usar en el disco, crea ahí la partición de 5 GB igual que en Windows.</li>
+  <li>Si no lo hay (la raíz ext4 no se puede achicar con el sistema encendido), guarda la ISO como <b>archivo</b> y agrega una entrada de arranque que la abre directamente (<b>img_dev / img_loop</b> de archiso), sin particionar.</li>
+  <li>Con <b>efibootmgr --bootnext</b> (o grub-reboot) arranca una sola vez el instalador.</li>
+  <li>El sistema en vivo arranca con <b>copytoram</b>, así Calamares puede borrar ese espacio y usarlo para Quantum.</li></ol></div>
+</div>
+<script>
+const I={check:'<path d="M20 6 9 17l-5-5"/>',usb:'<path d="M10 7V3h4v4"/><rect x="7" y="7" width="10" height="14" rx="2"/>',hd:'<path d="M22 12H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/><path d="M6 16h.01"/><path d="M10 16h.01"/>',
+ shield:'<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
+ lock:'<rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',cpu:'<rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/>',
+ trash:'<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',power:'<path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/>',
+ dl:'<path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/>',file:'<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/>'};
+const ic=(n,c='')=>`<svg class="i ${c}" viewBox="0 0 24 24">${I[n]}</svg>`;
+function burst(c='#5ce1b9'){const p=[];for(let i=0;i<24;i++){const r=i%2?44:50,a=Math.PI*i/12-Math.PI/2;p.push((50+r*Math.cos(a)).toFixed(2)+','+(50+r*Math.sin(a)).toFixed(2));}
+ return `<svg class="b" viewBox="0 0 100 100"><polygon points="${p.join(' ')}" fill="${c}" stroke="${c}" stroke-width="5" stroke-linejoin="round"/></svg>`;}
+const seal=(n,s)=>`<div class="seal" style="width:${s}px;height:${s}px">${burst()}${ic(n)}</div>`;
+const atom=`<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#0f1a17" stroke-width="1.8"><ellipse cx="12" cy="12" rx="10" ry="4"/><ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(60 12 12)"/><ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(-60 12 12)"/><circle cx="12" cy="12" r="1.8" fill="#0f1a17"/></svg>`;
+const STEPS=['Inicio','Cómo','Espacio','Preparar'];
+function frame(os,step,sub,inner,foot){
+ const tb=os==='win'?`<div class="wtb"><span style="width:16px;height:16px;border-radius:4px;background:#5ce1b9;display:inline-block"></span>Instalar Quantum<span class="sp"></span><span class="wb">—</span><span class="wb">▢</span><span class="wb">✕</span></div>`
+  :`<div class="ltb">Instalar Quantum<span class="x">✕</span></div>`;
+ const st=STEPS.map((s,i)=>`<span class="st ${i===step?'on':i<step?'ok':''}"><span class="n">${i+1}</span>${s}</span>`).join('');
+ return `<div class="os">${tb}<div class="app"><canvas class="stars"></canvas>
+  <div class="top"><div class="pill brand"><span class="lg">${atom}</span><div><b>Quantum Linux</b><small>${sub}</small></div></div><div class="pill steps">${st}</div></div>
+  <div class="body">${inner}</div><div class="foot">${foot}</div></div></div>`;}
+const foot=(next,back=true,extra='')=>`<span>${back?'<span class="btn g">Atrás</span>':''}</span><span style="display:flex;gap:8px">${extra}<span class="btn p">${next}</span></span>`;
+const chk=t=>`<li>${ic('check')}${t}</li>`;
+
+function col(os){
+ const W=os==='win',sub=W?'Instalador para Windows':'Instalador para Linux';
+ const s=[];
+ // 1 — cómo instalar
+ s.push(['2 · Cómo', frame(os,1,sub,`
+  <div class="t1">¿Cómo quieres instalar Quantum?</div><div class="t2">${W?'Tu PC cumple todo para instalar sin pendrive.':'Detectamos Ubuntu 24.04 con GRUB en modo UEFI.'}</div>
+  <div class="cards">
+   <div class="ac sel"><span class="tag">Recomendado</span><span class="ib">${ic('hd')}</span><h3>Sin pendrive</h3><p>Usamos un espacio de tu disco como si fuera el pendrive.</p>
+    <ul>${chk('Ocupa 5 GB solo mientras instalas')}${chk('Se borra solo al terminar')}${chk(W?'Windows queda igual que antes':'Tu Linux actual queda igual')}</ul><span class="radio"></span></div>
+   <div class="ac"><span class="ib">${ic('usb')}</span><h3>Con un pendrive</h3><p>De 8 GB o más. Sirve también para instalar en otro PC.</p>
+    <ul>${chk('Se borra todo lo del pendrive')}</ul><span class="radio"></span></div>
+  </div>
+  <div class="chips">${W?`<span class="sp2 okp">${ic('cpu')}UEFI</span><span class="sp2 okp">${ic('shield')}Arranque seguro: lo preparamos</span><span class="sp2 wrp">${ic('lock')}BitLocker: se pausa por un reinicio</span>`
+   :`<span class="sp2 okp">${ic('cpu')}UEFI</span><span class="sp2 okp">${ic('hd')}82 GB sin usar en el disco</span><span class="sp2 okp">${ic('shield')}Arranque seguro: lo preparamos</span>`}</div>`,foot('Siguiente'))]);
+ // 2 — espacio
+ s.push(['3 · Espacio', frame(os,2,sub,`
+  <div class="t1">${W?'Hagamos espacio en tu disco':'Elige cuánto espacio darle a Quantum'}</div><div class="t2">${W?'Achicamos Windows sin borrar tus archivos. Ese espacio queda libre para elegirlo en el instalador.':'Usamos el espacio sin usar; tu Linux actual no se toca.'}</div>
+  <div class="disk">
+   <div class="dbar"><div class="seg ${W?'win':'lin'}">${W?'Windows (C:)':'Ubuntu'}<small>${W?'412 GB · 168 GB libres':'230 GB'}</small></div><div class="seg q">Quantum<small>80 GB</small></div><div class="seg tmp">Instalador<small>5 GB</small></div></div>
+   <div class="legend"><span><i style="background:${W?'#24324a':'#3a2a1c'}"></i>${W?'Windows':'Tu Linux'}</span><span><i style="background:#5ce1b9"></i>Quantum</span><span><i style="background:#2a2440;border:1px dashed #7b5cff"></i>Instalador temporal (se borra al terminar)</span></div>
+   <div style="display:flex;align-items:center;gap:16px"><span style="font:600 13px Inter;color:var(--muted)">Espacio para Quantum</span><div class="slider" style="flex:1"><b></b><i></i></div><span class="mono" style="color:var(--mint)">80 GB</span></div>
+  </div>
+  <div class="callout">${seal(W?'lock':'file',42)}<div><div class="t">${W?'Tus archivos no se tocan':'Sin espacio libre, usamos un archivo'}</div><div class="d">${W?'Recomendamos un respaldo igual. Si algo sale mal, Windows sigue arrancando como siempre.':'Si el disco no tiene espacio sin usar, el instalador se guarda como archivo en /boot y no se crea ninguna partición.'}</div></div></div>`,foot('Siguiente'))]);
+ // 3 — preparando
+ const rows=[['Descargando Quantum 2.0','3,8 GB',1],['Revisando la descarga','SHA-256',1],[W?'Achicando Windows':'Creando el espacio temporal',W?'85 GB':'5 GB',1],['Copiando el instalador','2,1 / 3,8 GB',2],
+  [W?'Preparando el arranque seguro':'Agregando la entrada de arranque','',0]];
+ s.push(['4 · Preparar', frame(os,3,sub,`
+  <div class="t1">Preparando todo</div><div class="t2">Puedes seguir usando tu PC mientras tanto.</div>
+  <div class="work">${seal('dl',120)}<div class="list">${rows.map(([a,b,k])=>`<div class="row ${k===1?'done':k===2?'now':''}"><span class="c">${k===1?ic('check'):''}</span>${a}<span class="r">${k===1?'listo':b}</span></div>`).join('')}</div></div>
+  <div class="pbar"><i></i></div><div style="display:flex;justify-content:space-between;font:500 12.5px JBM;color:var(--muted)"><span>copiando airootfs.sfs</span><span style="color:var(--mint)">58 % · faltan ~4 min</span></div>`,
+  `<span></span><span class="btn">Cancelar</span>`)]);
+ // 4 — listo
+ s.push(['Listo', frame(os,3,sub,`
+  <div class="big">${seal('power',150)}<div class="t1" style="font-size:36px">Todo listo para instalar</div>
+   <div class="t2" style="margin:0;max-width:560px;font-size:15px">Al reiniciar se abre el instalador de siempre: ahí eliges idioma, cuenta y dónde instalar (el espacio que dejamos libre).${W?' Si te pide registrar una llave, elige «Enroll MOK» y escribe tu contraseña.':''}</div>
+   <div class="chips" style="justify-content:center">${W?'<span class="sp2 okp">'+ic('shield')+'Llave: la contraseña de tu cuenta</span>':''}<span class="sp2 okp">${ic('trash')}El espacio temporal se borra al terminar</span></div></div>`,
+  foot('Reiniciar ahora',false,'<span class="btn">Reiniciar más tarde</span>'))]);
+ return `<div><div class="coltitle">${W?'Windows':'Linux'} <small>${W?'Instalar-Quantum.exe':'Instalar-Quantum.AppImage · Arch, Debian…'}</small></div>${s.map(([l,h])=>`<div class="steplabel">paso <b>${l}</b></div>${h}`).join('')}</div>`;}
+document.getElementById('cols').innerHTML=col('win')+col('lin');
+// estrellas que titilan (fijas para el boceto)
+document.querySelectorAll('canvas.stars').forEach((cv,k)=>{cv.width=cv.offsetWidth;cv.height=cv.offsetHeight;const c=cv.getContext('2d');let s=7+k;const r=()=>(s=(s*16807)%2147483647)/2147483647;
+ for(let i=0;i<70;i++){const q=r();c.fillStyle=q<.75?`rgba(232,240,238,${.1+r()*.4})`:q<.9?'rgba(92,225,185,.5)':'rgba(123,92,255,.6)';c.beginPath();c.arc(r()*cv.width,r()*cv.height,.5+r()*1.4,0,6.3);c.fill();}});
+</script></body></html>

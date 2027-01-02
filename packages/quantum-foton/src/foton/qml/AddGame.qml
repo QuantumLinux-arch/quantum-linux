@@ -25,8 +25,8 @@ Overlay {
 
     FileDialog {
         id: fileDlg
-        title: "Elige el instalador o el juego (.exe)"
-        nameFilters: ["Programas de Windows (*.exe *.msi *.EXE *.MSI)"]
+        title: tr.t("Elige el instalador o el juego (.exe)")
+        nameFilters: [tr.t("Programas de Windows (*.exe *.msi *.EXE *.MSI)")]
         onAccepted: { foton.addWindowsGame(selectedFile.toString(), nameField.text); a.close(); }
     }
 
@@ -43,11 +43,11 @@ Overlay {
             }
             ColumnLayout {
                 spacing: 0
-                T { text: "Agregar un juego de Windows"; font.pixelSize: 24; font.weight: Font.ExtraBold }
-                T { text: "Funciona con Proton, lo mismo que usa Steam para correr juegos de Windows."; color: theme.muted }
+                T { text: tr.t("Agregar un juego de Windows"); font.pixelSize: 24; font.weight: Font.ExtraBold }
+                T { text: tr.t("Funciona con Proton, lo mismo que usa Steam para correr juegos de Windows."); color: theme.muted }
             }
         }
-        T { Layout.topMargin: 6; text: "Nombre del juego (opcional)"; font.weight: Font.DemiBold }
+        T { Layout.topMargin: 6; text: tr.t("Nombre del juego (opcional)"); font.weight: Font.DemiBold }
         Rectangle {
             Layout.fillWidth: true
             implicitHeight: 48; radius: 14
@@ -59,20 +59,20 @@ Overlay {
                 anchors.fill: parent; anchors.leftMargin: 16; anchors.rightMargin: 16
                 verticalAlignment: TextInput.AlignVCenter
                 font.family: theme.font; font.pixelSize: 15; color: theme.fg; clip: true
-                T { anchors.verticalCenter: parent.verticalCenter; visible: !nameField.text; text: "Por ejemplo: Hollow Knight"; color: theme.muted; font.pixelSize: 15 }
+                T { anchors.verticalCenter: parent.verticalCenter; visible: !nameField.text; text: tr.t("Por ejemplo: Hollow Knight"); color: theme.muted; font.pixelSize: 15 }
             }
         }
         RowLayout {
             Layout.fillWidth: true
             spacing: 12
             Choice {
-                icon: "install_desktop"; title: "Tengo el instalador"
-                text: "Un archivo setup.exe o .msi. Lo instalamos y lo sumamos a tu biblioteca."
+                icon: "install_desktop"; title: tr.t("Tengo el instalador")
+                text: tr.t("Un archivo setup.exe o .msi. Lo instalamos y lo sumamos a tu biblioteca.")
                 onClicked: fileDlg.open()
             }
             Choice {
-                icon: "sports_esports"; title: "Ya está instalado"
-                text: "Elige el .exe del juego (por ejemplo, de un disco o una carpeta)."
+                icon: "sports_esports"; title: tr.t("Ya está instalado")
+                text: tr.t("Elige el .exe del juego (por ejemplo, de un disco o una carpeta).")
                 onClicked: fileDlg.open()
             }
         }
@@ -88,17 +88,17 @@ Overlay {
                 Sym { text: "folder_special"; color: theme.primary; size: 26 }
                 T {
                     Layout.fillWidth: true
-                    text: "Atajo: copia la carpeta de un juego dentro de «Juegos», en tu carpeta personal, y aparece sola en Fotón."
+                    text: tr.t("Atajo: copia la carpeta de un juego dentro de «Juegos», en tu carpeta personal, y aparece sola en Fotón.")
                     wrapMode: Text.WordWrap; font.pixelSize: 13
                 }
-                Btn { text: "Abrir Juegos"; small: true; style: "tonal"; onClicked: foton.openGamesFolder() }
+                Btn { text: tr.t("Abrir Juegos"); small: true; style: "tonal"; onClicked: foton.openGamesFolder() }
             }
         }
         Item { Layout.fillHeight: true }
         RowLayout {
             Layout.fillWidth: true
-            T { Layout.fillWidth: true; text: "Usa solo juegos que compraste o que son gratis."; color: theme.muted; font.pixelSize: 12 }
-            Btn { text: "Cancelar"; style: "outline"; onClicked: a.close() }
+            T { Layout.fillWidth: true; text: tr.t("Usa solo juegos que compraste o que son gratis."); color: theme.muted; font.pixelSize: 12 }
+            Btn { text: tr.t("Cancelar"); style: "outline"; onClicked: a.close() }
         }
     }
 
@@ -108,8 +108,8 @@ Overlay {
         anchors.fill: parent
         anchors.margins: 36
         spacing: 14
-        T { text: a.pName + " se instaló"; font.pixelSize: 24; font.weight: Font.ExtraBold }
-        T { Layout.fillWidth: true; text: "¿Cuál de estos archivos abre el juego? Normalmente es el primero."; color: theme.muted; wrapMode: Text.WordWrap }
+        T { text: a.pName + tr.t(" se instaló"); font.pixelSize: 24; font.weight: Font.ExtraBold }
+        T { Layout.fillWidth: true; text: tr.t("¿Cuál de estos archivos abre el juego? Normalmente es el primero."); color: theme.muted; wrapMode: Text.WordWrap }
         Repeater {
             model: a.candidates
             Rectangle {
@@ -133,7 +133,7 @@ Overlay {
             }
         }
         Item { Layout.fillHeight: true }
-        Btn { Layout.alignment: Qt.AlignRight; text: "Cancelar"; style: "outline"; onClicked: a.close() }
+        Btn { Layout.alignment: Qt.AlignRight; text: tr.t("Cancelar"); style: "outline"; onClicked: a.close() }
     }
 
     component Choice: Rectangle {

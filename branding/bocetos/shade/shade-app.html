@@ -1,0 +1,453 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<title>Shade · boceto de la app de escritorio (Quantum 3.0)</title>
+<style>
+@font-face{font-family:Inter;src:url(fonts/inter.woff2) format('woff2');font-weight:100 900}
+@font-face{font-family:JB;src:url(fonts/jbmono.woff2) format('woff2')}
+@font-face{font-family:MS;src:url(fonts/ms.ttf)}
+
+/* ---------- tema: oscuro (de fábrica) y claro ---------- */
+.win{
+  --bg:#171717; --side:#0F0F0F; --raised:#212121; --input:#242424; --bubble:#2A2A2A; --hover:rgba(255,255,255,.06); --sel:rgba(255,255,255,.09);
+  --line:rgba(255,255,255,.08); --line2:rgba(255,255,255,.14); --fg:#ECECEC; --fg2:#C9C9C9; --mut:#9B9B9B; --mut2:#6B6B6B;
+  --pri:#F2F2F2; --priFg:#111; --ok:#5FD39A; --code:#0E0E0E; --sombra:0 20px 60px rgba(0,0,0,.55);
+  --logoA:#FAFAFA; --logoB:#A8A8A8; --logoAtras:#4E4E4E;
+}
+.win[data-tema=claro]{
+  --bg:#FFFFFF; --side:#F7F7F7; --raised:#FFFFFF; --input:#FFFFFF; --bubble:#F0F0F0; --hover:rgba(0,0,0,.045); --sel:rgba(0,0,0,.07);
+  --line:rgba(0,0,0,.08); --line2:rgba(0,0,0,.14); --fg:#0D0D0D; --fg2:#2F2F2F; --mut:#6E6E6E; --mut2:#A0A0A0;
+  --pri:#0D0D0D; --priFg:#FFF; --ok:#159A5B; --code:#F6F6F6; --sombra:0 18px 50px rgba(0,0,0,.12);
+  --logoA:#2B2B2B; --logoB:#000; --logoAtras:#9C9C9C;
+}
+:root{--out:cubic-bezier(.22,1,.36,1); --back:cubic-bezier(.34,1.45,.64,1); --suave:cubic-bezier(.4,0,.2,1)}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{font-family:Inter,sans-serif;background:#050505;display:grid;place-items:center;overflow:hidden;-webkit-font-smoothing:antialiased;
+  background:radial-gradient(1000px 640px at 15% 0%,#202020,transparent 60%),radial-gradient(900px 600px at 100% 100%,#141414,transparent 60%),#050505}
+.ms{font-family:MS;font-weight:400;font-size:20px;line-height:1;font-feature-settings:'liga';user-select:none;display:inline-block}
+button{font-family:inherit;color:inherit;background:none;border:0;cursor:pointer}
+
+.win{width:1440px;height:900px;border-radius:14px;overflow:hidden;display:grid;grid-template-columns:264px 1fr;color:var(--fg);background:var(--bg);
+  box-shadow:0 40px 120px rgba(0,0,0,.65),0 0 0 1px rgba(255,255,255,.07);transition:grid-template-columns .45s var(--out);
+  animation:abrir .7s var(--back) both}
+.win.colapsada{grid-template-columns:64px 1fr}
+.win, .win *{transition-property:background-color,border-color,color,fill,box-shadow;transition-duration:.35s;transition-timing-function:var(--suave)}
+@keyframes abrir{from{opacity:0;transform:scale(.94) translateY(16px)}}
+
+/* ---------- barra lateral ---------- */
+.side{background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column;min-width:0;overflow:hidden;padding:10px 8px}
+.marca{display:flex;align-items:center;gap:10px;height:44px;padding:0 8px}
+.marca .logo{width:26px;height:26px;flex:none}
+.marca b{font-size:17px;font-weight:650;letter-spacing:-.01em;white-space:nowrap}
+.marca .sp{flex:1}
+.ib{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;color:var(--mut);flex:none;transition:background .15s,color .15s,transform .25s var(--back)}
+.ib:hover{background:var(--hover);color:var(--fg)}
+.ib:active{transform:scale(.92)}
+.ib .ms{font-size:20px}
+.nav{display:flex;flex-direction:column;gap:1px;margin-top:6px}
+.n{display:flex;align-items:center;gap:12px;height:38px;padding:0 10px;border-radius:10px;font-size:14px;color:var(--fg);white-space:nowrap;position:relative;cursor:pointer;transition:background .15s}
+.n:hover{background:var(--hover)}
+.n .ms{font-size:20px;color:var(--fg2);flex:none}
+.n kbd{margin-left:auto;font:500 11px Inter;color:var(--mut2);opacity:0;transition:opacity .15s}
+.n:hover kbd{opacity:1}
+.badge{margin-left:auto;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--sel);font-size:11.5px;font-weight:600;display:grid;place-items:center;color:var(--fg2)}
+.badge.salta{animation:latido .6s var(--back)}
+@keyframes latido{40%{transform:scale(1.35);background:var(--pri);color:var(--priFg)}}
+.etq{font-size:12px;font-weight:500;color:var(--mut2);padding:18px 10px 6px;white-space:nowrap}
+.lista{flex:1;overflow:hidden;display:flex;flex-direction:column;gap:1px}
+.c{display:flex;align-items:center;height:36px;padding:0 10px;border-radius:10px;font-size:14px;color:var(--fg2);cursor:pointer;position:relative;transition:background .15s}
+.c span.t{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;-webkit-mask-image:linear-gradient(90deg,#000 80%,transparent)}
+.c:hover{background:var(--hover)} .c.on{background:var(--sel);color:var(--fg)}
+.c .mas{opacity:0;color:var(--mut);font-size:18px;transition:opacity .15s}
+.c:hover .mas,.c.on .mas{opacity:1}
+.c.nuevo{animation:entra .5s var(--out)}
+@keyframes entra{from{opacity:0;transform:translateX(-10px)}}
+.yo{display:flex;align-items:center;gap:10px;padding:10px;border-radius:12px;cursor:pointer;white-space:nowrap;transition:background .15s}
+.yo:hover{background:var(--hover)}
+.av{width:32px;height:32px;border-radius:50%;flex:none;display:grid;place-items:center;font-weight:600;font-size:13px;color:#fff;background:linear-gradient(135deg,#5A5A5A,#1E1E1E);box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)}
+.yo div{font-size:14px;line-height:1.25} .yo small{display:block;font-size:12px;color:var(--mut)}
+.win.colapsada .ocultable{opacity:0;pointer-events:none}
+.ocultable{transition:opacity .2s}
+
+/* ---------- zona principal ---------- */
+.chat{display:grid;grid-template-rows:52px 1fr auto;min-width:0;position:relative}
+.cab{display:flex;align-items:center;gap:4px;padding:0 8px 0 14px}
+.modelo{position:relative}
+.modelo>button{display:flex;align-items:center;gap:4px;height:38px;padding:0 10px;border-radius:10px;font-size:17px;font-weight:550;transition:background .15s}
+.modelo>button:hover{background:var(--hover)}
+.modelo>button .v{color:var(--mut);font-weight:450}
+.modelo>button .ms{color:var(--mut);font-size:20px;transition:transform .3s var(--out)}
+.modelo.abierto>button .ms{transform:rotate(180deg)}
+.pop{position:absolute;z-index:20;border-radius:16px;background:var(--raised);border:1px solid var(--line);box-shadow:var(--sombra);padding:6px;
+  opacity:0;transform:scale(.95) translateY(-4px);pointer-events:none;transition:opacity .16s,transform .32s var(--back)}
+.abierto>.pop{opacity:1;transform:none;pointer-events:auto}
+.modelo .pop{top:44px;left:0;width:330px;transform-origin:top left}
+.op{display:flex;gap:12px;padding:10px 12px;border-radius:10px;cursor:pointer;align-items:center;transition:background .15s}
+.op:hover{background:var(--hover)}
+.op .ms{color:var(--fg2)} .op b{display:block;font-size:14px;font-weight:550} .op small{display:block;font-size:12.5px;color:var(--mut);margin-top:2px}
+.op .ok{margin-left:auto;color:var(--fg)}
+.pop hr{border:0;border-top:1px solid var(--line);margin:6px 4px}
+.pop .pie-pop{font-size:12px;color:var(--mut);padding:6px 12px 8px}
+.cab .sp{flex:1}
+.wbs{display:flex;margin-left:6px}
+.wb{width:40px;height:32px;border-radius:8px;display:grid;place-items:center;color:var(--mut);transition:background .15s}
+.wb:hover{background:var(--hover);color:var(--fg)} .wb.x:hover{background:#E5484D;color:#fff}
+.wb .ms{font-size:18px}
+.tema .ms{transition:transform .5s var(--back)}
+.win[data-tema=claro] .tema .ms{transform:rotate(-180deg)}
+
+.cuerpo{position:relative;overflow:hidden}
+.bienvenida{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding-bottom:226px;transition:opacity .35s,transform .5s var(--out)}
+.chat.activa .bienvenida{opacity:0;transform:translateY(-18px);pointer-events:none}
+.logoG{width:56px;height:56px;margin-bottom:22px;animation:aparece .8s var(--back) .2s both}
+@keyframes aparece{from{opacity:0;transform:scale(.5) rotate(-30deg)}}
+.titulo{font-size:30px;font-weight:550;letter-spacing:-.02em;animation:sube .7s var(--out) .3s both}
+@keyframes sube{from{opacity:0;transform:translateY(12px)}}
+
+/* logo animado: la estrella de atrás gira lento, la de adelante respira; al pensar, gira rápido y late */
+.logo svg,.logoG svg,.mini svg{width:100%;height:100%;overflow:visible}
+.atras{transform-origin:60px 60px;animation:girar 36s linear infinite}
+.frente{transform-origin:60px 60px;animation:respira 5s ease-in-out infinite}
+@keyframes girar{from{transform:rotate(45deg)}to{transform:rotate(405deg)}}
+@keyframes respira{50%{transform:scale(1.04)}}
+.pensando .atras{animation-duration:1.4s}
+.pensando .frente{animation:late 1s ease-in-out infinite}
+@keyframes late{50%{transform:scale(.84)}}
+
+/* conversación */
+.conv{position:absolute;inset:0;overflow-y:auto;padding:12px 0 40px;scroll-behavior:smooth;opacity:0;transition:opacity .3s .1s}
+.conv::-webkit-scrollbar{width:0}
+.chat.activa .conv{opacity:1}
+.col{width:736px;margin:0 auto;display:flex;flex-direction:column;gap:28px;padding:0 8px}
+.yo-m{align-self:flex-end;max-width:74%;display:flex;flex-direction:column;align-items:flex-end;gap:6px;animation:mensaje .45s var(--out) both}
+.yo-m .burbuja{background:var(--bubble);padding:11px 18px;border-radius:22px;font-size:16px;line-height:1.55}
+@keyframes mensaje{from{opacity:0;transform:translateY(10px) scale(.98)}}
+.acc-m{display:flex;gap:2px;opacity:0;transition:opacity .2s}
+.yo-m:hover .acc-m,.ia:hover .herr{opacity:1}
+.acc-m .ib,.herr .ib{width:32px;height:32px;border-radius:8px} .acc-m .ms,.herr .ms{font-size:18px}
+.ia{display:flex;flex-direction:column;gap:6px;animation:mensaje .4s var(--out) both}
+.estado{display:flex;align-items:center;gap:10px;height:28px;font-size:15px}
+.mini{width:20px;height:20px}
+.brillo{background:linear-gradient(90deg,var(--mut) 0%,var(--mut) 35%,var(--fg) 50%,var(--mut) 65%,var(--mut) 100%);background-size:300% 100%;
+  -webkit-background-clip:text;background-clip:text;color:transparent;animation:barre 1.6s linear infinite}
+@keyframes barre{from{background-position:100% 0}to{background-position:0 0}}
+.penso{display:inline-flex;align-items:center;gap:4px;font-size:14px;color:var(--mut);cursor:pointer;width:max-content;transition:color .15s}
+.penso:hover{color:var(--fg)} .penso .ms{font-size:18px;transition:transform .3s var(--out)}
+.penso.abierto .ms{transform:rotate(90deg)}
+.pasos{display:grid;grid-template-rows:0fr;transition:grid-template-rows .4s var(--out)}
+.pasos.abierto{grid-template-rows:1fr}
+.pasos>div{overflow:hidden}
+.pasos ol{list-style:none;padding:6px 0 6px 16px;margin:4px 0 6px 9px;border-left:2px solid var(--line2);font-size:14px;color:var(--mut);display:flex;flex-direction:column;gap:6px}
+.txt{font-size:16px;line-height:1.72;color:var(--fg)}
+.txt p+p,.txt p+ul,.txt ul+p,.txt p+.codigo,.txt .codigo+p{margin-top:12px}
+.txt b{font-weight:620}
+.txt ul{padding-left:22px} .txt li{margin:4px 0;padding-left:2px} .txt li::marker{color:var(--mut)}
+.txt code{font:14px JB;background:var(--sel);padding:2px 6px;border-radius:6px}
+.w{animation:palabra .45s var(--out) both}
+@keyframes palabra{from{opacity:0;filter:blur(2px)}}
+.codigo{border-radius:14px;overflow:hidden;border:1px solid var(--line);background:var(--code)}
+.codigo .ch{display:flex;align-items:center;justify-content:space-between;padding:8px 10px 8px 16px;font-size:12.5px;color:var(--mut);border-bottom:1px solid var(--line)}
+.codigo .ch button{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--mut);padding:4px 8px;border-radius:8px}
+.codigo .ch button:hover{background:var(--hover);color:var(--fg)}
+.codigo .ch .ms{font-size:16px}
+.codigo pre{margin:0;padding:16px;font:14px/1.6 JB;color:var(--fg);white-space:pre-wrap}
+.k1{color:#8FB6FF} .k2{color:#E7C27A} .k3{color:var(--mut)}
+.win[data-tema=claro] .k1{color:#2457C5} .win[data-tema=claro] .k2{color:#9A6B00}
+.herr{display:flex;gap:2px;opacity:0;transition:opacity .25s;margin-left:-6px}
+.herr.ver{opacity:1}
+
+/* tarjeta de acción: Shade hace cosas en tu PC, siempre con tu permiso */
+.accion{margin-top:16px;border:1px solid var(--line2);border-radius:18px;padding:14px 14px 14px 16px;display:flex;align-items:center;gap:14px;background:var(--raised);
+  animation:tarjeta .55s var(--back) both;position:relative;overflow:hidden}
+@keyframes tarjeta{from{opacity:0;transform:translateY(8px) scale(.97)}}
+.accion .ic{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;background:var(--sel);flex:none;transition:background .4s}
+.accion .ic .ms{font-size:22px}
+.accion .tx{flex:1;min-width:0}
+.accion .tx b{display:block;font-size:15px;font-weight:600}
+.accion .tx small{display:block;font-size:13px;color:var(--mut);margin-top:2px}
+.accion .tx .sobre{font-size:11.5px;font-weight:600;color:var(--mut);letter-spacing:.02em;margin:0 0 2px}
+.bt{height:36px;padding:0 16px;border-radius:999px;font-size:14px;font-weight:550;border:1px solid var(--line2);transition:background .15s,transform .25s var(--back),opacity .2s}
+.bt:hover{background:var(--hover)} .bt:active{transform:scale(.95)}
+.bt.pri{background:var(--pri);color:var(--priFg);border-color:transparent}
+.bt.pri:hover{opacity:.88}
+.giro{width:16px;height:16px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;display:inline-block;vertical-align:-3px;animation:gira .7s linear infinite}
+@keyframes gira{to{transform:rotate(360deg)}}
+.accion.hecha .ic{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}
+.accion.hecha .ic .ms{animation:aparece .5s var(--back)}
+.accion .barra{position:absolute;left:0;bottom:0;height:2px;background:var(--fg);width:0;transition:width .9s var(--suave);opacity:.5}
+
+/* ---------- caja de texto ---------- */
+.pie{padding:0 0 14px;z-index:5}
+.chat.bienv .pie{position:absolute;left:0;right:0;top:calc(50% + 6px)}
+.caja{width:736px;margin:0 auto;background:var(--input);border:1px solid var(--line);border-radius:28px;padding:12px 12px 10px 20px;
+  box-shadow:0 8px 30px rgba(0,0,0,.18);transition:border-color .25s,box-shadow .3s}
+.win[data-tema=claro] .caja{box-shadow:0 6px 24px rgba(0,0,0,.07),0 0 0 1px rgba(0,0,0,.02)}
+.caja.foco{border-color:var(--line2);box-shadow:0 10px 40px rgba(0,0,0,.28)}
+.entrada{font-size:16px;color:var(--mut2);min-height:28px;padding:4px 0 2px}
+.entrada.escrito{color:var(--fg)}
+.entrada .cursorx{display:inline-block;width:1.5px;height:19px;background:var(--fg);vertical-align:-4px;margin-left:1px;animation:parpadea 1s steps(1) infinite}
+@keyframes parpadea{50%{opacity:0}}
+.fila{display:flex;align-items:center;gap:4px;margin-top:6px}
+.fila .sp{flex:1}
+.chip{display:flex;align-items:center;gap:6px;height:36px;padding:0 12px;border-radius:999px;font-size:14px;color:var(--fg2);border:1px solid var(--line);transition:all .2s}
+.chip:hover{background:var(--hover)}
+.chip .ms{font-size:18px}
+.chip.on{background:var(--sel);color:var(--fg);border-color:var(--line2)}
+.mas-menu{position:relative}
+.mas-menu .pop{bottom:46px;left:0;width:290px;transform-origin:bottom left}
+.enviar{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:var(--pri);color:var(--priFg);transition:transform .25s var(--back),opacity .2s,background .3s}
+.enviar.vacio{opacity:.3}
+.enviar:hover{transform:scale(1.06)}
+.enviar .ms{font-size:20px;font-weight:600}
+.enviar .cuadro{width:12px;height:12px;border-radius:3px;background:var(--priFg)}
+.sugs{width:736px;margin:16px auto 0;display:flex;flex-wrap:wrap;justify-content:center;gap:8px;transition:opacity .25s}
+.chat.activa .sugs{opacity:0;pointer-events:none;height:0;margin:0}
+.sugs .chip{animation:sube .6s var(--out) both;cursor:pointer}
+.sugs .chip:nth-child(1){animation-delay:.45s}.sugs .chip:nth-child(2){animation-delay:.5s}.sugs .chip:nth-child(3){animation-delay:.55s}.sugs .chip:nth-child(4){animation-delay:.6s}.sugs .chip:nth-child(5){animation-delay:.65s}
+.nota{text-align:center;font-size:12px;color:var(--mut);margin-top:10px;height:16px;transition:opacity .3s}
+.chat.bienv .nota{opacity:0}
+
+/* ---------- buscador (Ctrl K) ---------- */
+.velo{position:absolute;inset:0;z-index:50;background:rgba(0,0,0,.45);backdrop-filter:blur(6px);display:grid;place-items:start center;padding-top:150px;
+  opacity:0;pointer-events:none;transition:opacity .2s}
+.velo.abierto{opacity:1;pointer-events:auto}
+.paleta{width:600px;border-radius:18px;background:var(--raised);border:1px solid var(--line);box-shadow:var(--sombra);overflow:hidden;transform:scale(.96) translateY(-8px);transition:transform .4s var(--back)}
+.velo.abierto .paleta{transform:none}
+.paleta .q{display:flex;align-items:center;gap:12px;padding:16px 18px;border-bottom:1px solid var(--line);font-size:16px}
+.paleta .q .ms{color:var(--mut)} .paleta .q span.ph{color:var(--fg)} .paleta .q kbd{margin-left:auto;font:500 11px Inter;color:var(--mut);border:1px solid var(--line2);border-radius:6px;padding:3px 6px}
+.paleta .grp{font-size:12px;color:var(--mut2);padding:12px 18px 4px}
+.paleta .r{display:flex;align-items:center;gap:12px;padding:10px 18px;font-size:14px;color:var(--fg2);cursor:pointer}
+.paleta .r:hover,.paleta .r.sel{background:var(--hover);color:var(--fg)}
+.paleta .r .ms{font-size:19px;color:var(--mut)}
+.paleta .r small{margin-left:auto;color:var(--mut2);font-size:12px}
+.paleta mark{background:none;color:var(--fg);font-weight:600}
+
+/* aviso */
+.aviso{position:absolute;left:50%;bottom:120px;transform:translate(-50%,20px);opacity:0;background:var(--pri);color:var(--priFg);padding:9px 16px;border-radius:999px;font-size:13.5px;font-weight:550;
+  display:flex;gap:8px;align-items:center;transition:opacity .2s,transform .4s var(--back);pointer-events:none;z-index:60}
+.aviso.ver{opacity:1;transform:translate(-50%,0)}
+.aviso .ms{font-size:18px}
+</style></head>
+<body>
+<!-- Shade (Quantum 3.0): la IA gratis de Quantum, entrenada por nosotros. Reemplaza a Quarki.
+     Probar: #inicio, #buscar, #modelos, #mas, #chat (demostración completa), #claro (y #claro-chat). -->
+
+
+<div class="win" id="win" data-tema="oscuro">
+  <svg width="0" height="0" style="position:absolute"><defs>
+  <path id="est" d="M60,4 Q66.7,53.3 116,60 Q66.7,66.7 60,116 Q53.3,66.7 4,60 Q53.3,53.3 60,4 Z"/>
+  <linearGradient id="plata" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--logoA)"/><stop offset="1" style="stop-color:var(--logoB)"/></linearGradient>
+  <g id="logo"><g class="atras"><use href="#est" transform="translate(5.4 5.4) scale(.91)" style="fill:var(--logoAtras)"/></g><g class="frente"><use href="#est" fill="url(#plata)"/></g></g>
+</defs></svg>
+  <aside class="side">
+    <div class="marca"><div class="logo"><svg viewBox="0 0 120 120"><use href="#logo"/></svg></div><b class="ocultable">Shade</b><span class="sp"></span>
+      <button class="ib ocultable" id="colapsar" title="Cerrar la barra lateral"><span class="ms">left_panel_close</span></button></div>
+    <nav class="nav">
+      <div class="n" id="nuevoChat"><span class="ms">edit_square</span><span class="ocultable">Nuevo chat</span><kbd class="ocultable">Ctrl N</kbd></div>
+      <div class="n" id="abrirBuscar"><span class="ms">search</span><span class="ocultable">Buscar chats</span><kbd class="ocultable">Ctrl K</kbd></div>
+      <div class="n"><span class="ms">history</span><span class="ocultable">Acciones en tu PC</span><span class="badge ocultable" id="nAcc">3</span></div>
+    </nav>
+    <div class="etq ocultable">Hoy</div>
+    <div class="lista ocultable" id="lista">
+      <div class="c"><span class="t">El Wi-Fi no me conecta</span><span class="ms mas">more_horiz</span></div>
+      <div class="c"><span class="t">Instalar Minecraft con mods</span><span class="ms mas">more_horiz</span></div>
+      <div class="etq" style="padding-left:2px">Últimos 7 días</div>
+      <div class="c"><span class="t">Resumen de la Revolución francesa</span><span class="ms mas">more_horiz</span></div>
+      <div class="c"><span class="t">Correo para pedir permiso en el trabajo</span><span class="ms mas">more_horiz</span></div>
+      <div class="c"><span class="t">Ecuaciones de segundo grado</span><span class="ms mas">more_horiz</span></div>
+      <div class="c"><span class="t">Ideas para un video de TikTok</span><span class="ms mas">more_horiz</span></div>
+      <div class="c"><span class="t">Por qué el cielo es azul</span><span class="ms mas">more_horiz</span></div>
+      <div class="c"><span class="t">Plan de estudio para la prueba</span><span class="ms mas">more_horiz</span></div>
+    </div>
+    <div class="yo"><div class="av">S</div><div class="ocultable">Sofía<small>Gratis · todo queda en tu PC</small></div></div>
+  </aside>
+
+  <section class="chat bienv" id="chat">
+    <div class="cab">
+      <button class="ib" id="expandir" style="display:none"><span class="ms">left_panel_open</span></button>
+      <div class="modelo" id="modelo"><button>Shade <span class="v">Oxygen</span><span class="ms">expand_more</span></button>
+        <div class="pop">
+          <div class="op"><span class="ms">bolt</span><div><b>Oxygen</b><small>Rápido · responde al tiro, para el día a día</small></div><span class="ms ok">check</span></div>
+          <div class="op"><span class="ms">lightbulb</span><div><b>Cosmos</b><small>Piensa a fondo · tareas y problemas difíciles</small></div></div>
+          <div class="op"><span class="ms">desktop_windows</span><div><b>Titanium</b><small>Ayuda con Quantum · conoce tu PC y lo ajusta</small></div></div>
+          <hr><div class="pie-pop">Todos son gratis y funcionan en tu PC, sin internet.</div>
+        </div>
+      </div>
+      <span class="sp"></span>
+      <button class="ib tema" id="tema" title="Modo claro u oscuro"><span class="ms">dark_mode</span></button>
+      <button class="ib" title="Compartir"><span class="ms">ios_share</span></button>
+      <div class="wbs"><div class="wb"><span class="ms">remove</span></div><div class="wb"><span class="ms" style="font-size:15px">crop_square</span></div><div class="wb x"><span class="ms">close</span></div></div>
+    </div>
+
+    <div class="cuerpo">
+      <div class="bienvenida">
+        <div class="logoG"><svg viewBox="0 0 120 120"><use href="#logo"/></svg></div>
+        <div class="titulo">¿Qué tienes en mente hoy, Sofía?</div>
+      </div>
+      <div class="conv" id="conv"><div class="col" id="col"></div></div>
+    </div>
+
+    <div class="pie" id="pie">
+      <div class="caja" id="caja">
+        <div class="entrada" id="entrada">Pregunta lo que quieras</div>
+        <div class="fila">
+          <div class="mas-menu" id="masMenu"><button class="ib" id="masBtn"><span class="ms">add</span></button>
+            <div class="pop">
+              <div class="op"><span class="ms">attach_file</span><div><b>Adjuntar archivos</b><small>Fotos, PDF, documentos</small></div></div>
+              <div class="op"><span class="ms">screenshot_monitor</span><div><b>Captura de pantalla</b><small>Muéstrale lo que ves</small></div></div>
+              <div class="op"><span class="ms">desktop_windows</span><div><b>Usar mi PC</b><small>Puede cambiar ajustes, con tu permiso</small></div><span class="ms ok">check</span></div>
+            </div></div>
+          <button class="chip" id="pensar"><span class="ms">lightbulb</span>Pensar</button>
+          <span class="sp"></span>
+          <button class="ib"><span class="ms">mic</span></button>
+          <button class="enviar vacio" id="enviar"><span class="ms">arrow_upward</span></button>
+        </div>
+      </div>
+      <div class="sugs" id="sugs">
+        <button class="chip" data-demo><span class="ms">nightlight</span>Cuida mi vista</button>
+        <button class="chip"><span class="ms">wifi</span>Arregla mi Wi-Fi</button>
+        <button class="chip"><span class="ms">school</span>Explícame algo</button>
+        <button class="chip"><span class="ms">edit_note</span>Escribe por mí</button>
+        <button class="chip"><span class="ms">sports_esports</span>Instala un juego</button>
+      </div>
+      <div class="nota">Shade puede equivocarse. Antes de cambiar algo en tu PC, siempre te pregunta.</div>
+    </div>
+
+    <div class="aviso" id="aviso"><span class="ms">check</span><span id="avisoTxt">Copiado</span></div>
+  </section>
+
+  <div class="velo" id="velo"><div class="paleta">
+    <div class="q"><span class="ms">search</span><span class="ph">wi</span><kbd>Esc</kbd></div>
+    <div class="grp">Chats</div>
+    <div class="r sel"><span class="ms">chat_bubble</span><span>El <mark>Wi</mark>-Fi no me conecta</span><small>Hoy</small></div>
+    <div class="r"><span class="ms">chat_bubble</span><span>Contraseña del <mark>Wi</mark>-Fi de la casa</span><small>Hace 2 semanas</small></div>
+    <div class="grp">Acciones</div>
+    <div class="r"><span class="ms">wifi</span><span>Abrir las redes <mark>Wi</mark>-Fi</span><small>Centro de control</small></div>
+    <div class="r"><span class="ms">edit_square</span><span>Nuevo chat sobre «<mark>wi</mark>»</span><small>Enter</small></div>
+  </div></div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s), dormir = ms => new Promise(r => setTimeout(r, ms));
+const paso = p => document.body.dataset.paso = p;
+const LOGO = '<svg viewBox="0 0 120 120"><use href="#logo"/></svg>';
+const win = $("#win"), chat = $("#chat"), col = $("#col"), conv = $("#conv");
+
+// ---------- interacciones sueltas ----------
+const alternar = (id, fuera) => { const el = $(id); el.classList.toggle("abierto"); if (fuera) setTimeout(() => document.addEventListener("click", e => { if (!el.contains(e.target)) el.classList.remove("abierto"); }, { once: true }), 0); };
+$("#modelo>button").onclick = () => alternar("#modelo", true);
+$("#masBtn").onclick = () => alternar("#masMenu", true);
+$("#pensar").onclick = e => e.currentTarget.classList.toggle("on");
+function tema(t) { win.dataset.tema = t; $("#tema .ms").textContent = t === "claro" ? "light_mode" : "dark_mode"; }
+$("#tema").onclick = () => tema(win.dataset.tema === "claro" ? "oscuro" : "claro");
+$("#colapsar").onclick = () => { win.classList.add("colapsada"); $("#expandir").style.display = ""; };
+$("#expandir").onclick = () => { win.classList.remove("colapsada"); $("#expandir").style.display = "none"; };
+$("#abrirBuscar").onclick = () => $("#velo").classList.add("abierto");
+$("#velo").onclick = e => { if (e.target.id === "velo") $("#velo").classList.remove("abierto"); };
+document.addEventListener("keydown", e => {
+  if (e.ctrlKey && e.key.toLowerCase() === "k") { e.preventDefault(); $("#velo").classList.add("abierto"); }
+  if (e.key === "Escape") document.querySelectorAll(".abierto").forEach(x => x.classList.remove("abierto"));
+});
+function aviso(t) { $("#avisoTxt").textContent = t; $("#aviso").classList.add("ver"); setTimeout(() => $("#aviso").classList.remove("ver"), 1600); }
+document.addEventListener("click", e => { const b = e.target.closest("[data-copiar]"); if (b) aviso("Copiado"); });
+
+// ---------- la caja de texto baja de la mitad al fondo (FLIP) ----------
+function activar() {
+  if (chat.classList.contains("activa")) return;
+  const pie = $("#pie"), a = pie.getBoundingClientRect();
+  chat.classList.remove("bienv"); chat.classList.add("activa");
+  const b = pie.getBoundingClientRect();
+  pie.animate([{ transform: `translateY(${a.top - b.top}px)` }, { transform: "none" }], { duration: 650, easing: "cubic-bezier(.22,1,.36,1)" });
+}
+
+// ---------- demostración ----------
+const md = t => t.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`(.+?)`/g, "<code>$1</code>");
+async function escribir(t) {
+  const e = $("#entrada"); $("#caja").classList.add("foco"); e.classList.add("escrito"); e.innerHTML = '<span class="cursorx"></span>';
+  for (const c of t) { e.insertBefore(document.createTextNode(c), e.lastChild); $("#enviar").classList.remove("vacio"); await dormir(24); }
+  await dormir(380);
+}
+async function enviar(t) {
+  const e = $("#entrada"); e.textContent = "Pregunta lo que quieras"; e.classList.remove("escrito"); $("#caja").classList.remove("foco");
+  activar();
+  col.insertAdjacentHTML("beforeend", `<div class="yo-m"><div class="burbuja">${t}</div><div class="acc-m"><button class="ib" data-copiar><span class="ms">content_copy</span></button><button class="ib"><span class="ms">edit</span></button></div></div>`);
+  conv.scrollTop = conv.scrollHeight;
+  const env = $("#enviar"); env.innerHTML = '<span class="cuadro"></span>'; env.classList.remove("vacio");
+}
+async function fluir(el, partes) {
+  for (const p of partes) {
+    if (p.codigo) { el.insertAdjacentHTML("beforeend", p.codigo); await dormir(250); continue; }
+    const lista = Array.isArray(p), nodo = el.appendChild(document.createElement(lista ? "ul" : "p"));
+    for (const linea of (lista ? p : [p])) {
+      const dest = lista ? nodo.appendChild(document.createElement("li")) : nodo;
+      for (const tk of md(linea).split(/(<b>.*?<\/b>|<code>.*?<\/code>|\s+)/).filter(Boolean)) {
+        const s = document.createElement("span"); s.className = "w"; s.innerHTML = tk; dest.appendChild(s);
+        if (!/^\s+$/.test(tk)) await dormir(34);
+      }
+      conv.scrollTop = conv.scrollHeight;
+    }
+  }
+}
+function terminar() { const env = $("#enviar"); env.innerHTML = '<span class="ms">arrow_upward</span>'; env.classList.add("vacio"); }
+async function respuesta(pasos, segs, partes) {
+  col.insertAdjacentHTML("beforeend", `<div class="ia"><div class="estado pensando"><div class="mini">${LOGO}</div><span class="brillo">Pensando</span></div></div>`);
+  const ia = col.lastElementChild; conv.scrollTop = conv.scrollHeight; paso("pensando");
+  await dormir(1700);
+  ia.innerHTML = `<div class="penso"><span>Pensó durante ${segs} s</span><span class="ms">chevron_right</span></div>
+    <div class="pasos"><div><ol>${pasos.map(p => `<li>${p}</li>`).join("")}</ol></div></div><div class="txt"></div>`;
+  const pe = ia.querySelector(".penso"); pe.onclick = () => { pe.classList.toggle("abierto"); ia.querySelector(".pasos").classList.toggle("abierto"); };
+  paso("respondiendo"); await fluir(ia.querySelector(".txt"), partes);
+  return ia;
+}
+const herr = () => `<div class="herr"><button class="ib" data-copiar><span class="ms">content_copy</span></button><button class="ib"><span class="ms">thumb_up</span></button><button class="ib"><span class="ms">thumb_down</span></button><button class="ib"><span class="ms">volume_up</span></button><button class="ib"><span class="ms">refresh</span></button></div>`;
+
+let corriendo = false;
+async function demo() {
+  if (corriendo) return; corriendo = true;
+  const T1 = "Mi pantalla está muy azul de noche y me cuesta dormir";
+  await escribir(T1); await enviar(T1);
+  $("#lista").insertAdjacentHTML("afterbegin", `<div class="c on nuevo"><span class="t">Pantalla azul de noche</span><span class="ms mas">more_horiz</span></div>`);
+  const ia = await respuesta(["Revisé la configuración de pantalla: Luz nocturna está apagada.", "Son las 23:40: tiene sentido un tono cálido desde el atardecer.", "Puedo encenderla yo, con permiso."], 2, [
+    "La luz azul de la pantalla le dice a tu cuerpo que todavía es de día, por eso cuesta más quedarse dormido. Quantum trae **Luz nocturna**, que vuelve los colores más cálidos cuando oscurece.",
+    "Lo que te recomiendo:",
+    ["Encenderla todas las noches, de **20:00 a 07:00**.", "Un tono de **4000 K**: se nota cálido sin que los colores se vean raros.", "Dejar el PC unos 30 minutos antes de dormir, si puedes."]
+  ]);
+  ia.insertAdjacentHTML("beforeend", `<div class="accion" id="acc"><div class="ic"><span class="ms">nightlight</span></div>
+    <div class="tx"><div class="sobre">Puedo hacerlo por ti</div><b>Encender Luz nocturna</b><small>Todas las noches, de 20:00 a 07:00 · 4000 K</small></div>
+    <button class="bt">Ahora no</button><button class="bt pri" id="hacer">Hacerlo</button><div class="barra"></div></div>` + herr());
+  terminar(); conv.scrollTop = conv.scrollHeight; paso("accion");
+  await dormir(1800);
+  const h = $("#hacer"); h.innerHTML = '<span class="giro"></span>'; h.style.width = h.offsetWidth + "px";
+  $("#acc .barra").style.width = "100%"; paso("haciendo"); await dormir(950);
+  const acc = $("#acc"); acc.classList.add("hecha");
+  acc.querySelector(".ic").innerHTML = '<span class="ms">check</span>';
+  acc.querySelector(".tx").innerHTML = '<div class="sobre">Listo</div><b>Luz nocturna encendida</b><small>Se activa sola a las 20:00. Quedó en «Acciones en tu PC».</small>';
+  acc.querySelectorAll(".bt").forEach(b => b.remove()); acc.querySelector(".barra").remove();
+  acc.insertAdjacentHTML("beforeend", '<button class="bt"><span class="ms" style="font-size:17px;vertical-align:-4px;margin-right:4px">undo</span>Deshacer</button>');
+  const n = $("#nAcc"); n.textContent = "4"; n.classList.add("salta");
+  ia.querySelector(".herr").classList.add("ver"); paso("listo");
+  await dormir(1600);
+  const T2 = "¿Y cómo lo hago desde la terminal?";
+  await escribir(T2); await enviar(T2);
+  const ia2 = await respuesta(["El comando de Quantum que guarda los ajustes es quantum-theme.", "La clave es display.nightLight."], 1, [
+    "Con un solo comando. Abre la terminal con **Ctrl + Alt + T** y escribe:",
+    { codigo: `<div class="codigo"><div class="ch"><span>bash</span><button data-copiar><span class="ms">content_copy</span>Copiar</button></div><pre><span class="k1">quantum-theme</span> set display.nightLight <span class="k2">true</span>
+<span class="k3"># y para apagarla</span>
+<span class="k1">quantum-theme</span> set display.nightLight <span class="k2">false</span></pre></div>` },
+    "El cambio se ve al instante, sin reiniciar. También queda guardado en **Personalizar → Pantalla**."
+  ]);
+  ia2.insertAdjacentHTML("beforeend", herr()); ia2.querySelector(".herr").classList.add("ver"); terminar(); conv.scrollTop = conv.scrollHeight;
+  paso("codigo");
+}
+document.querySelector("[data-demo]").onclick = demo;
+
+// ---------- estados para las capturas ----------
+const h = location.hash.slice(1);
+if (h.startsWith("claro")) tema("claro");
+if (h === "chat" || h === "claro-chat") setTimeout(demo, 1100);
+if (h === "modelos") setTimeout(() => $("#modelo").classList.add("abierto"), 900);
+if (h === "mas") setTimeout(() => $("#masMenu").classList.add("abierto"), 900);
+if (h === "buscar") setTimeout(() => $("#velo").classList.add("abierto"), 900);
+if (h === "colapsada") setTimeout(() => $("#colapsar").click(), 900);
+</script>
+</body></html>

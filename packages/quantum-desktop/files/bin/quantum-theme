@@ -13,7 +13,12 @@ Uso:
   quantum-theme get CLAVE          muestra un ajuste
   quantum-theme gamemode on|off    modo juego (sin animaciones ni desenfoque)
   quantum-theme save-outputs       guarda la resolución, posición y escala actuales de cada monitor
+  quantum-theme watch-outputs      guarda cambios y coloca a la derecha las salidas nuevas
+  quantum-theme extend-output NOMBRE   enciende la pantalla y la coloca a la derecha
+  quantum-theme register-mode NOMBRE ANCHO ALTO HZ   registra una modeline CVT para probarla
+  quantum-theme resume             enciende las salidas y recarga el cursor de Wayfire
 """
+import fcntl
 import hashlib
 import json
 import re
@@ -21,6 +26,9 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
+from contextlib import contextmanager
+from decimal import Decimal
 from pathlib import Path
 
 HOME = Path.home()
@@ -40,7 +48,7 @@ FALLBACK_SETTINGS = {
         "mode": "dark",
         "dynamicColors": False,
         "accent": BRAND_ACCENT,
-        "wallpaper": "quantum:live",
+        "wallpaper": "/usr/share/backgrounds/quantum/animados/pulsar.mp4",
         "blur": True,
         "glass": {"bar": True, "dock": True, "panels": True, "windows": False},
         "windowOpacity": 0.9,
@@ -51,10 +59,12 @@ FALLBACK_SETTINGS = {
     "keyboard": {"layout": "", "variant": "", "options": "grp:alt_shift_toggle"},
     "notifications": {"dnd": False},
     # Personalizar → Mouse y touchpad / Pantalla
-    "mouse": {"speed": 0, "accel": True, "natural": False, "scrollSpeed": 1.0, "leftHanded": False, "cursorSize": 24},
+    "mouse": {"speed": 0, "accel": True, "natural": False, "scrollSpeed": 1.0, "leftHanded": False, "cursorSize": 24, "cursorTheme": "Adwaita"},
     "touchpad": {"speed": 0, "tapToClick": True, "natural": True, "disableWhileTyping": True,
                  "scrollSpeed": 1.0, "clickMethod": "clickfinger"},
     "display": {"saturation": 1.0},
+    # Personalizar → Pantalla de bloqueo: minutos sin usar el PC (0 = nunca)
+    "lock": {"idleMinutes": 10, "screenOffMinutes": 15},
 }
 
 
@@ -350,6 +360,7 @@ def input_ini(s):
     size = int(num(m.get("cursorSize"), 16, 64, 24))
     return "\n".join([
         "[input]",
+        f"cursor_theme = {cursor_theme(s)}",
         f"mouse_cursor_speed = {num(m.get('speed'), -1, 1, 0):.2f}",
         f"mouse_accel_profile = {'adaptive' if m.get('accel', True) else 'flat'}",
         f"mouse_natural_scroll = {b(m.get('natural'))}",
@@ -365,58 +376,244 @@ def input_ini(s):
     ]) + "\n"
 
 
+def cursor_theme(s):
+    """el tema de cursor elegido en Personalizar → Cursores, si sigue instalado (si no, Adwaita)"""
+    t = str(s["mouse"].get("cursorTheme") or "Adwaita")
+    dirs = [Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share")) / "icons", Path.home() / ".icons", Path("/usr/share/icons")]
+    if "/" in t or not any((d / t / "cursors").is_dir() for d in dirs):
+        return "Adwaita"
+    return t
+
+
+def write_cursor_default(s):
+    """~/.icons/default/index.theme: las apps que no reciben el cursor del compositor (XWayland, programas antiguos)
+    usan el tema «default», que hereda el elegido. quantum-session exporta XCURSOR_THEME=default."""
+    d = Path.home() / ".icons" / "default"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "index.theme").write_text(f"# {MARKER}\n[Icon Theme]\nName=Default\nInherits={cursor_theme(s)}\n")
+
+
 def has_wayfire_plugin(name):
     paths = os.environ.get("WAYFIRE_PLUGIN_PATH", "").split(":") + ["/usr/lib/wayfire"]
     return any(p and (Path(p) / f"lib{name}.so").exists() for p in paths)
 
 
-def outputs_ini():
-    """[output:NOMBRE] guardados por save-outputs (resolución, posición, escala, giro de cada monitor)."""
+def read_text(path):
     try:
-        return (CONFIG / "quantum" / "outputs.ini").read_text()
-    except OSError:
+        return path.read_text()
+    except FileNotFoundError:
         return ""
 
 
-def save_outputs():
-    """Lee los monitores con wlr-randr y los guarda en ~/.config/quantum/outputs.ini. Sin esto, los cambios hechos
-    en Pantallas (wdisplays) se pierden al reiniciar o cuando quantum-theme reescribe wayfire.ini (p. ej. Modo juego)."""
-    try:
-        data = json.loads(subprocess.run(["wlr-randr", "--json"], capture_output=True, text=True,
-                                         timeout=10, check=True).stdout)
-    except (OSError, subprocess.SubprocessError, ValueError) as e:
-        print(f"quantum-theme: no se pudieron leer los monitores ({e})", file=sys.stderr)
-        return 1
+def write_if_changed(path, content):
+    if read_text(path) == content:
+        return
+    with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as tmp:
+        try:
+            tmp.write(content)
+            tmp.close()
+            os.replace(tmp.name, path)
+        finally:
+            Path(tmp.name).unlink(missing_ok=True)
+
+
+@contextmanager
+def output_lock():
+    STATE.mkdir(parents=True, exist_ok=True)
+    with (STATE / "outputs.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
+def output_profiles():
+    """Lee solo las secciones de salida y descarta el apagado guardado por versiones antiguas."""
+    profiles = {}
+    section = None
+    for line in read_text(CONFIG / "quantum" / "outputs.ini").splitlines():
+        line = line.strip()
+        if line.startswith("["):
+            match = re.fullmatch(r"\[output:([^\]]+)\]", line)
+            name = match[1] if match else None
+            section = profiles.setdefault(name, {}) if name and name != "NOOP-1" else None
+        elif section is not None and "=" in line and not line.startswith(("#", ";")):
+            key, value = (part.strip() for part in line.split("=", 1))
+            if key.lower() == "mode" and re.fullmatch(r"off\s*(?:[#;].*)?", value, re.I):
+                continue
+            section[key] = value
+    return {name: options for name, options in profiles.items() if options}
+
+
+def outputs_ini(profiles=None):
+    if profiles is None:
+        profiles = output_profiles()
+    return "".join(f"[output:{name}]\n" + "".join(f"{k} = {v}\n" for k, v in options.items()) + "\n"
+                   for name, options in profiles.items())
+
+
+def write_output_profiles(profiles):
     path = CONFIG / "quantum" / "outputs.ini"
-    old = {}
-    cur = None
-    for line in (path.read_text().splitlines() if path.exists() else []):
-        if line.startswith("[output:"):
-            cur = line.strip(); old[cur] = [line]
-        elif cur:
-            old[cur].append(line)
-    for o in data:
-        name = o.get("name")
-        if not name:
-            continue
-        lines = [f"[output:{name}]"]
-        if not o.get("enabled", True):
-            lines.append("mode = off")
-        else:
-            m = next((m for m in o.get("modes", []) if m.get("current")), None)
-            if m:
-                hz = round(float(m.get("refresh") or 0) * 1000)       # Wayfire usa mHz; los modos a medida no tienen
-                lines.append(f"mode = {m['width']}x{m['height']}" + (f"@{hz}" if hz else ""))
-            pos = o.get("position") or {}
-            lines.append(f"position = {pos.get('x', 0)},{pos.get('y', 0)}")
-            lines.append(f"scale = {float(o.get('scale', 1)):.6f}")
-            lines.append(f"transform = {o.get('transform', 'normal')}")
-        old[f"[output:{name}]"] = lines + [""]        # los monitores desconectados conservan lo último guardado
     path.parent.mkdir(parents=True, exist_ok=True)
-    head = "# Quantum: resolución, posición y escala de cada monitor (lo escribe quantum-theme save-outputs).\n\n"
-    path.write_text(head + "\n".join("\n".join(v).rstrip() + "\n" for v in old.values()))
-    print(f"quantum-theme: monitores guardados en {path}")
+    head = "# Quantum: resolución, posición y escala de cada monitor.\n\n"
+    write_if_changed(path, head + outputs_ini(profiles))
+
+
+def randr(*args):
+    return subprocess.run(["wlr-randr", *args], capture_output=True, text=True, timeout=5, check=True).stdout
+
+
+def connected_outputs():
+    data = json.loads(randr("--json"))
+    if not isinstance(data, list):
+        raise ValueError("wlr-randr no devolvió una lista de pantallas")
+    return [o for o in data if o.get("name") and o["name"] != "NOOP-1"]
+
+
+def current_mode(output):
+    return next((m for m in output.get("modes", []) if m.get("current")), None)
+
+
+def mode_value(mode):
+    mhz = round(Decimal(str(mode.get("refresh") or 0)) * 1000)
+    return f"{mode['width']}x{mode['height']}" + (f"@{mhz}" if mhz else "")
+
+
+def powered_off_outputs():
+    try:
+        power = subprocess.run(["wlopm"], capture_output=True, text=True, timeout=3, check=True).stdout
+    except (OSError, subprocess.SubprocessError):
+        return set()
+    return {line.rsplit(None, 1)[0] for line in power.splitlines() if line.endswith(" off")}
+
+
+def output_box(output):
+    mode = current_mode(output)
+    pos = output.get("position")
+    if not output.get("enabled", True) or not mode or pos is None:
+        return None
+    w, h = mode["width"], mode["height"]
+    if output.get("transform", "normal").split("-")[-1] in ("90", "270"):
+        w, h = h, w
+    scale = float(output.get("scale") or 1)
+    x, y = pos["x"], pos["y"]
+    return x, y, x + int(w / scale + 0.5), y + int(h / scale + 0.5)
+
+
+def extend_position(boxes):
+    rightmost = max(boxes, key=lambda box: box[2], default=(0, 0, 0, 0))
+    return rightmost[2], rightmost[1]
+
+
+def extend_new_outputs(data, saved_names):
+    """Coloca a la derecha las salidas nuevas que Wayfire no ubicó allí."""
+    boxes = []
+    args = []
+    ordered = sorted(data, key=lambda o: (o["name"] not in saved_names, not o["name"].startswith(("eDP", "LVDS"))))
+    for o in ordered:
+        box = output_box(o)
+        if box is None:
+            continue
+        x, y, right, bottom = box
+        px, py = extend_position(boxes)
+        if boxes and o["name"] not in saved_names and x < px:
+            args.extend(("--output", o["name"], "--pos", f"{px},{py}"))
+            box = px, py, px + right - x, py + bottom - y
+        boxes.append(box)
+    if args:
+        randr(*args)
+        return connected_outputs()
+    return data
+
+
+def save_outputs(quiet=False, watch=False, expected=None):
+    """Persiste la configuración activa sin regenerar el archivo que vigila Wayfire."""
+    try:
+        STATE.mkdir(parents=True, exist_ok=True)
+        with (STATE / "outputs-preview.lock").open("a") as preview:
+            # No guardar un modo que todavía espera el botón «Mantener».
+            try:
+                fcntl.flock(preview, fcntl.LOCK_SH | fcntl.LOCK_NB)
+            except BlockingIOError:
+                return 0 if quiet else 1
+            with output_lock():
+                data = connected_outputs()
+                if not data:
+                    return 1
+                profiles = output_profiles()
+                off = powered_off_outputs()
+                if watch and not off:
+                    user_ini = read_text(CONFIG / "quantum" / "wayfire-user.ini")
+                    user_outputs = re.findall(r"(?m)^\s*\[output:([^\]\n]+)\]", user_ini)
+                    data = extend_new_outputs(data, profiles.keys() | set(user_outputs))
+                active = {}
+                for o in data:
+                    name = o["name"]
+                    mode = current_mode(o)
+                    pos = o.get("position")
+                    # Las transiciones de energía y los modos sin informar conservan el último perfil.
+                    if not o.get("enabled", True) or name in off or not mode or pos is None:
+                        continue
+                    active[name] = mode_value(mode)
+                    profiles.setdefault(name, {}).update(mode=active[name], position=f"{pos['x']},{pos['y']}",
+                                                         scale=f"{float(o.get('scale') or 1):.6f}",
+                                                         transform=o.get("transform", "normal"))
+                if expected and any(active.get(name) != mode for name, mode in expected.items()):
+                    return 1
+                write_output_profiles(profiles)
+    except (OSError, subprocess.SubprocessError, ValueError) as e:
+        if not quiet:
+            print(f"quantum-theme: no se pudieron guardar las pantallas ({e})", file=sys.stderr)
+        return 1
     return 0
+
+
+def register_mode(name, width, height, hz):
+    """Registra la modeline antes de pedir el cambio en DRM y devuelve la frecuencia que produce CVT."""
+    if not re.fullmatch(r"[\w.-]+", name) or not (320 <= width <= 8192 and 200 <= height <= 8192 and 20 <= hz <= 360):
+        raise ValueError("resolución o frecuencia fuera de rango")
+    # CVT trabaja en múltiplos de ocho. Redondear el ancho cambiaría la resolución pedida.
+    if width % 8:
+        raise ValueError("para un modo a medida, el ancho debe ser múltiplo de 8")
+    result = subprocess.run(["cvt", str(width), str(height), str(hz)], capture_output=True, text=True,
+                            timeout=5, check=True).stdout
+    match = re.search(r'^Modeline\s+"[^"]+"\s+(.+)$', result, re.M | re.I)
+    if not match:
+        raise ValueError("no se pudo generar la modeline CVT")
+    modeline = match[1]
+    fields = modeline.split()
+    # Igual que wlroots al registrar una modeline progresiva en DRM.
+    clock_khz = int(Decimal(fields[0]) * 1000)
+    vtotal = int(fields[8])
+    mhz = (clock_khz * 1000000 // int(fields[4]) + vtotal // 2) // vtotal
+    with output_lock():
+        if not any(o["name"] == name for o in connected_outputs()):
+            raise ValueError("la pantalla ya no está conectada")
+        target = STATE / "wayfire.ini"
+        runtime = target.read_text()
+        profiles = output_profiles()
+        options = profiles.setdefault(name, {})
+        # Conserva los modos creados y las demás opciones del perfil.
+        key = f"custom_mode_quantum_{width}x{height}_{mhz}"
+        options[key] = modeline
+        write_output_profiles(profiles)
+        write_if_changed(target, merge_ini(runtime, f"[output:{name}]\n{key} = {modeline}\n") + "\n")
+    print(f"{width}x{height}@{mhz / 1000:.3f}Hz")
+
+
+def extend_output(name):
+    if name in powered_off_outputs():
+        subprocess.run(["wlopm", "--on", name], capture_output=True, timeout=3, check=True)
+    data = connected_outputs()
+    output = next((o for o in data if o["name"] == name), None)
+    if output is None:
+        raise ValueError("la pantalla ya no está conectada")
+    boxes = [box for o in data if o is not output and (box := output_box(o))]
+    x, y = extend_position(boxes)
+    if output.get("enabled", True) and (output.get("position") or {}) == {"x": x, "y": y}:
+        return
+    randr("--output", name, "--on", "--pos", f"{x},{y}")
+    if not any(o["name"] == name and o.get("enabled", True) and o.get("position") == {"x": x, "y": y}
+               for o in connected_outputs()):
+        raise ValueError("la pantalla no aceptó la nueva posición")
 
 
 def write_wayfire(c, s):
@@ -470,22 +667,26 @@ def write_wayfire(c, s):
                          if not l.startswith(("button_icon_color", "button_hover_color", "close_hover_color")))
     text = text.replace("[quantum-decor]", f"[{decor}]")
     user = CONFIG / "quantum" / "wayfire-user.ini"
-    extra = personalize_ini(s, decor) + "\n" + input_ini(s) + "\n" + outputs_ini()
+    extra = personalize_ini(s, decor) + "\n" + input_ini(s) + "\n"
     if use_color:
         extra += f"[quantum-color]\nsaturation = {saturation:.2f}\n"
+    off = int((s.get("lock") or {}).get("screenOffMinutes", 15) or 0)
+    extra += f"[idle]\ndpms_timeout = {off * 60 if off > 0 else -1}\n"
     user_text = user.read_text() if user.exists() else ""
     if use_color:
         # si la persona escribió su propia lista de plugins, el filtro se suma igual
         user_text = re.sub(r"^(\s*plugins\s*=(?!.*quantum-color).*)$", r"\1 quantum-color", user_text, flags=re.M)
-    extra += user_text
-    # Wayfire vuelve a leer el archivo solo cuando cambia
-    target = STATE / "wayfire.ini"
-    new = merge_ini(text, extra) + "\n"
-    if not target.exists() or target.read_text() != new:
-        target.write_text(new)
+    # Guarda antes de generar el archivo. Si hay una prueba en curso, conserva el perfil confirmado.
+    if os.environ.get("WAYFIRE_SOCKET") and os.environ.get("WAYLAND_DISPLAY"):
+        save_outputs(quiet=True)
+    with output_lock():
+        new = merge_ini(text, extra + outputs_ini() + user_text) + "\n"
+        profiles = read_text(CONFIG / "quantum" / "outputs.ini")
+        new = f"# outputs.ini: {hashlib.sha256(profiles.encode()).hexdigest()}\n" + new
+        write_if_changed(STATE / "wayfire.ini", new)
 
 
-def write_kitty(c):
+def write_kitty(c, s):
     names = {
         "background": c["surface"], "foreground": c["on_surface"],
         "selection_background": c["primary_container"], "selection_foreground": c["on_primary_container"],
@@ -506,6 +707,9 @@ def write_kitty(c):
         "color7": c["on_surface_variant"], "color15": c["on_surface"],
     }
     body = "\n".join(f"{k} {v}" for k, v in names.items())
+    # transparencia (Personalizar → Fondo y colores); dinámica: se puede cambiar con la terminal abierta
+    op = min(1.0, max(0.5, float(s.get("appearance", {}).get("terminalOpacity", 0.92))))
+    body += f"\nbackground_opacity {op:.2f}\ndynamic_background_opacity yes"
     write_if_ours(CONFIG / "kitty" / "quantum-theme.conf", f"# {MARKER}\n{body}\n")
     if not DEV:
         subprocess.run(["pkill", "-USR1", "-x", "kitty"], capture_output=True)
@@ -598,7 +802,8 @@ def write_gtk(mode, c, s):
         ("icon-theme", icon_theme(s, mode)),
         ("font-name", "Inter 10"),
         ("monospace-font-name", "JetBrainsMono Nerd Font 10"),
-        ("cursor-theme", "Adwaita"),
+        ("cursor-theme", cursor_theme(s)),
+        ("cursor-size", str(int(s["mouse"].get("cursorSize") or 24))),
     ]
     if shutil.which("gsettings") and not DEV:
         for key, val in gsettings:
@@ -610,6 +815,8 @@ def write_gtk(mode, c, s):
 [Settings]
 gtk-decoration-layout={gtk_buttons(s, ",").replace("appmenu", "menu")}
 gtk-application-prefer-dark-theme={1 if dark else 0}
+gtk-cursor-theme-name={cursor_theme(s)}
+gtk-cursor-theme-size={int(s["mouse"].get("cursorSize") or 24)}
 """)
 
 
@@ -669,18 +876,74 @@ def write_login(s):
         print(f"quantum-theme: no pude copiar el fondo para el inicio de sesión ({e})", file=sys.stderr)
 
 
+def write_idle(s):
+    """hypridle.conf desde Personalizar → Pantalla de bloqueo; si cambió, se reinicia hypridle."""
+    mins = int((s.get("lock") or {}).get("idleMinutes", 10) or 0)
+    live = Path("/run/archiso").exists()
+    lines = ["# Quantum Linux: inactividad (lo escribe quantum-theme desde Personalizar → Pantalla de bloqueo).",
+             "general {", "    lock_cmd = qs -c quantum ipc call lock lockAsleep",
+             "    before_sleep_cmd = loginctl lock-session" if not live else "",
+             "    after_sleep_cmd = quantum-theme resume", "}"]
+    if live:
+        # modo en vivo: el usuario «liveuser» no tiene contraseña; bloquear la pantalla lo dejaría afuera
+        mins = 0
+    if mins > 0:
+        if mins > 1:      # un minuto antes: bajar el brillo (aviso)
+            lines += ["listener {", f"    timeout = {(mins - 1) * 60}", "    on-timeout = brightnessctl -s set 15%", "    on-resume = brightnessctl -r", "}"]
+        lines += ["listener {", f"    timeout = {mins * 60}", "    on-timeout = loginctl lock-session", "}"]
+    off = int((s.get("lock") or {}).get("screenOffMinutes", 15) or 0)
+    if off > 0:
+        lines += ["listener {", f"    timeout = {off * 60}",
+                  "    on-timeout = qs -c quantum ipc call outputs refresh",
+                  "    on-resume = wlopm --on '*'", "}"]
+    target = STATE / "hypridle.conf"
+    new = "\n".join(lines) + "\n"
+    if target.exists() and target.read_text() == new:
+        return
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(new)
+    # en una sesión abierta, hypridle vuelve a arrancar con el archivo nuevo
+    if os.environ.get("WAYLAND_DISPLAY") and shutil.which("hypridle"):
+        subprocess.run(["pkill", "-x", "hypridle"], capture_output=True)
+        subprocess.Popen(["hypridle", "-c", str(target)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
+
 def apply(s):
+    # Un solo quantum-theme aplicando a la vez (shell, Centro y modo juego pueden llamarlo juntos):
+    # dos escrituras cruzadas de wayfire.ini hacían que Wayfire recargara plugins a medias.
+    STATE.mkdir(parents=True, exist_ok=True)
+    with (STATE / "apply.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        _apply(s)
+
+
+def _apply(s):
+    write_idle(s)
     mode, c, dynamic = palette(s)
     write_state(mode, c, s, dynamic)
     write_login(s)
-    write_kitty(c)
+    write_kitty(c, s)
     write_gtk(mode, c, s)
+    write_cursor_default(s)
     write_qt(mode, c, s)
     write_icon_theme(s, mode)
 
 
 def main(argv):
     cmd = argv[1] if len(argv) > 1 else "apply"
+    if cmd == "resume":
+        try:
+            subprocess.run(["wlopm", "--on", "*"], timeout=3, check=True)
+        except (OSError, subprocess.SubprocessError) as e:
+            print(f"quantum-theme: no pude encender las salidas ({e})", file=sys.stderr)
+        try:
+            # Wayfire recarga el cursor al cerrar su configuración abierta en modo de escritura.
+            with output_lock(), (STATE / "wayfire.ini").open("r+") as config:
+                os.utime(config.fileno())
+        except OSError as e:
+            print(f"quantum-theme: no pude recargar el cursor ({e})", file=sys.stderr)
+            return 1
+        return 0
     s = load_settings()
     if cmd == "apply":
         apply(s)
@@ -696,10 +959,32 @@ def main(argv):
         else:
             flag.unlink(missing_ok=True)
         apply(s)
+    elif cmd in ("save-outputs", "watch-outputs") and len(argv) == 2:
+        return save_outputs(quiet=cmd == "watch-outputs", watch=cmd == "watch-outputs")
     elif cmd == "save-outputs":
-        if save_outputs() != 0:
+        expected = {}
+        for arg in argv[2:]:
+            match = re.fullmatch(r"([\w.-]+)=(\d+x\d+)(?:@(\d+(?:\.\d{1,3})?)(?:Hz)?)?", arg)
+            if not match:
+                return 2
+            name, size, hz = match.groups()
+            expected[name] = size + (f"@{round(Decimal(hz) * 1000)}" if hz else "")
+        return save_outputs(expected=expected)
+    elif cmd in ("extend-output", "register-mode"):
+        try:
+            if cmd == "extend-output" and len(argv) == 3:
+                STATE.mkdir(parents=True, exist_ok=True)
+                with (STATE / "outputs-preview.lock").open("a") as preview:
+                    fcntl.flock(preview, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    extend_output(argv[2])
+                return save_outputs()
+            if cmd == "register-mode" and len(argv) == 6:
+                register_mode(argv[2], int(argv[3]), int(argv[4]), float(argv[5]))
+                return 0
+            return 2
+        except (OSError, subprocess.SubprocessError, ValueError) as e:
+            print(f"quantum-theme: {e}", file=sys.stderr)
             return 1
-        apply(s)
     elif cmd == "get" and len(argv) == 3:
         print(json.dumps(get_key(s, argv[2]), ensure_ascii=False))
     elif cmd == "wallpaper" and len(argv) == 3:

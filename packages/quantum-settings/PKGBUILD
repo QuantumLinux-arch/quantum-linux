@@ -4,12 +4,12 @@
 
 pkgname=quantum-settings
 pkgver=1.0.0
-pkgrel=12
+pkgrel=49
 pkgdesc="Configuración del sistema de Quantum Linux"
 arch=('any')
 url="https://github.com/quantum-linux"
 license=('GPL-3.0-or-later')
-depends=('quantum-branding' 'quantum-keyring' 'zram-generator' 'pciutils'
+depends=('python' 'python-pillow' 'polkit' 'quantum-branding' 'quantum-keyring' 'zram-generator' 'pciutils'
          'snapper' 'snap-pac' 'grub-btrfs' 'inotify-tools')
 backup=('etc/systemd/zram-generator.conf'
         'etc/sysctl.d/90-quantum.conf')
@@ -29,15 +29,33 @@ package() {
   install -Dm755 lib/reboot-required "$pkgdir/usr/lib/quantum/reboot-required"
   # Idiomas elegidos al instalar que no quedaron generados
   install -Dm755 lib/fix-locales "$pkgdir/usr/lib/quantum/fix-locales"
+  # Repositorio de CachyOS solo para su kernel (lo agrega el instalador si se instaló linux-cachyos)
+  install -Dm755 lib/cachyos-kernel-repo "$pkgdir/usr/lib/quantum/cachyos-kernel-repo"
+
+  # Búsqueda y administración de impresoras
+  install -Dm755 bin/quantum-printers "$pkgdir/usr/lib/quantum/quantum-printers"
+  install -Dm755 bin/quantum-printers-scan "$pkgdir/usr/lib/quantum/quantum-printers-scan"
+  install -Dm644 polkit/cl.quantumlinux.printers.policy "$pkgdir/usr/share/polkit-1/actions/cl.quantumlinux.printers.policy"
+
+  install -Dm755 bin/quantum-avatar-sistema "$pkgdir/usr/lib/quantum/quantum-avatar-sistema"
+  install -Dm644 polkit/cl.quantumlinux.avatar.policy "$pkgdir/usr/share/polkit-1/actions/cl.quantumlinux.avatar.policy"
+
+  # Idiomas: catálogos de traducción y el módulo que usan las apps en Python
+  install -d "$pkgdir/usr/share/quantum/i18n"
+  for f in i18n/*.json; do [ -f "$f" ] && install -Dm644 "$f" "$pkgdir/usr/share/quantum/i18n/$(basename "$f")"; done
+  _site=$(python -c "import site; print(site.getsitepackages()[0])")
+  install -Dm644 i18n/quantum_i18n.py "$pkgdir$_site/quantum_i18n.py"
 
   # Rendimiento
   install -Dm644 etc/zram-generator.conf "$pkgdir/etc/systemd/zram-generator.conf"
   install -Dm644 etc/90-quantum.conf "$pkgdir/etc/sysctl.d/90-quantum.conf"
+  install -Dm644 systemd/ollama-quantum.conf "$pkgdir/usr/lib/systemd/system/ollama.service.d/50-quantum.conf"
 
   # Terminal: sudo muestra * al escribir la contraseña
   install -Dm440 etc/sudoers.d/10-quantum-pwfeedback "$pkgdir/etc/sudoers.d/10-quantum-pwfeedback"
   # Wi-Fi estable: sin ahorro de energía que corta la conexión
   install -Dm644 etc/modprobe.d/quantum-wifi.conf "$pkgdir/etc/modprobe.d/quantum-wifi.conf"
+  install -Dm644 etc/modprobe.d/quantum-gamepads.conf "$pkgdir/etc/modprobe.d/quantum-gamepads.conf"
   install -Dm644 etc/udev/90-quantum-usb-wifi.rules "$pkgdir/usr/lib/udev/rules.d/90-quantum-usb-wifi.rules"
   install -Dm644 etc/nm/20-quantum-wifi-powersave.conf "$pkgdir/etc/NetworkManager/conf.d/20-quantum-wifi-powersave.conf"
 
@@ -50,5 +68,5 @@ package() {
   for f in cleanup-live hw-cleanup setup-snapper grub-theme; do
     install -Dm755 "installer/$f" "$pkgdir/usr/lib/quantum/installer/$f"
   done
-  install -Dm644 installer/linux-zen.preset "$pkgdir/usr/share/quantum/installer/linux-zen.preset"
+  install -Dm644 installer/kernel.preset.in "$pkgdir/usr/share/quantum/installer/kernel.preset.in"
 }

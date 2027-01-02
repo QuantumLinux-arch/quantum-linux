@@ -1,0 +1,6 @@
+[Unit]
+Description=Quantum Salud: revisión diaria en silencio
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/quantum-salud --notify

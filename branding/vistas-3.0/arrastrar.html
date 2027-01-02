@@ -1,0 +1,154 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+  @font-face { font-family: Inter; src: url(Inter.ttf); }
+  @font-face { font-family: 'Material Symbols Rounded'; src: url(MaterialSymbolsRounded.ttf); }
+  html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; font-family: Inter, sans-serif; }
+  #fondo { position: absolute; inset: 0; background: url(quasar.jpg) center/cover; }
+  canvas { position: absolute; inset: 0; }
+  .di { position: absolute; width: 104px; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 0; border-radius: 12px; }
+  .di img { width: 56px; height: 56px; border-radius: 13px; filter: drop-shadow(0 6px 10px rgba(0,0,0,.35)); }
+  .di span { color: #fff; font-size: 13px; font-weight: 500; text-align: center; text-shadow: 0 1px 3px rgba(0,0,0,.9), 0 0 12px rgba(0,0,0,.5); }
+  .glass { position: absolute; background: linear-gradient(180deg, rgba(34,38,62,.64), rgba(18,20,34,.74));
+    backdrop-filter: blur(32px) saturate(180%); border: 1px solid rgba(255,255,255,.14);
+    box-shadow: 0 32px 80px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.18); }
+  #barra { left: 50%; bottom: 14px; transform: translateX(-50%); height: 60px; padding: 0 12px; display: flex; align-items: center; gap: 6px; border-radius: 18px; }
+  #barra img { width: 34px; height: 34px; padding: 7px; border-radius: 9px; }
+  #barra .ms { font-family: 'Material Symbols Rounded'; color: #fff; font-size: 24px; padding: 12px; }
+  #cursor { position: absolute; left: 0; top: 0; width: 26px; height: 26px; z-index: 50; }
+</style></head>
+<body>
+<div id="fondo"></div>
+<canvas id="malla" width="1920" height="1080"></canvas>
+<div id="esc"></div>
+<div id="barra" class="glass"><span class="ms">search</span></div>
+<svg id="cursor" viewBox="0 0 26 26"><path id="flecha" d="M3 2 L3 21 L8 16.5 L11.5 24 L15 22.5 L11.5 15 L18 15 Z" fill="#fff" stroke="#000" stroke-width="1.4" stroke-linejoin="round"/></svg>
+<script>
+// Vista previa: arrastrar íconos del escritorio con la malla de vidrio. Determinista: render(t).
+window.DUR = 7.2;
+const $ = s => document.querySelector(s);
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const lerp = (a, b, k) => a + (b - a) * k;
+const seg = (t, a, b) => clamp((t - a) / (b - a));
+const eio = k => k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+const eout = k => 1 - Math.pow(1 - k, 3);
+const sstep = k => k * k * (3 - 2 * k);
+
+const OX = 22, OY = 22, PX = 112, PY = 104;        // cuadrícula del escritorio
+const cel = (c, r) => [OX + c * PX + 52, OY + r * PY + 46];   // centro de la casilla (columna, fila)
+const APPS = [['quantum-files', 'Archivos'], ['foton', 'Fotón'], ['quantum-store', 'Quantum Store'], ['quantum-center', 'Centro Quantum'], ['quantum-shade', 'Shade']];
+$('#esc').innerHTML = APPS.map(([i, n], k) => `<div class="di" id="d${k}"><img src="viejos/${i}.png"><span>${n}</span></div>`).join('');
+$('#barra').innerHTML += APPS.map(([i]) => `<img src="viejos/${i}.png">`).join('');
+const pos0 = APPS.map((_, k) => [0, k]);             // todas en la primera columna
+
+// dos arrastres: Fotón hasta (5,3) y Shade hasta (6,1)
+const DRAGS = [
+  { icon: 1, t0: 0.9, t1: 3.3, dest: [5, 3], via: [[300, 260], [520, 420], [640, 390]] },
+  { icon: 4, t0: 4.2, t1: 6.0, dest: [6, 1], via: [[260, 360], [560, 220]] },
+];
+// recorrido del cursor
+function ruta(t) {
+  const P = [[0, 1100, 760]];
+  for (const d of DRAGS) {
+    const [sx, sy] = cel(...pos0[d.icon]);
+    P.push([d.t0 - .25, sx, sy - 6], [d.t0, sx, sy - 6]);
+    const n = d.via.length, [ex, ey] = cel(...d.dest);
+    d.via.forEach(([x, y], i) => P.push([lerp(d.t0 + .15, d.t1 - .35, (i + 1) / (n + 1)), x, y]));
+    P.push([d.t1 - .25, ex + 4, ey - 4], [d.t1, ex, ey - 6]);
+  }
+  P.push([DUR, 1250, 700]);
+  for (let i = 1; i < P.length; i++) if (t <= P[i][0]) {
+    const [t0, x0, y0] = P[i - 1], [t1, x1, y1] = P[i], k = eio(seg(t, t0, t1));
+    return [lerp(x0, x1, k), lerp(y0, y1, k)];
+  }
+  return [P[P.length - 1][1], P[P.length - 1][2]];
+}
+const activo = t => DRAGS.find(d => t >= d.t0 && t < d.t1 + 1.0);
+// casilla libre más cercana al punto
+function casilla(x, y) {
+  const c = clamp(Math.round((x - OX - 52) / PX), 0, 14), r = clamp(Math.round((y - OY - 46) / PY), 0, 8);
+  return [c, r];
+}
+// el ícono sigue al cursor con un resorte (con inercia) y al soltarlo encaja en la casilla
+function simular(t) {
+  const st = APPS.map((_, k) => ({ x: cel(...pos0[k])[0], y: cel(...pos0[k])[1], vx: 0, vy: 0 }));
+  const casa = pos0.map(p => [...p]);
+  const dt = 1 / 240, K = 300, C = 2 * Math.sqrt(300) * .72;
+  for (let s = 0; s <= t; s += dt) {
+    const [cx, cy] = ruta(s);
+    for (const d of DRAGS) {
+      const e = st[d.icon];
+      let tx, ty;
+      if (s >= d.t0 && s < d.t1) { tx = cx; ty = cy + 6; }
+      else { if (s >= d.t1) casa[d.icon] = d.dest; [tx, ty] = cel(...casa[d.icon]); }
+      const k = s >= d.t0 && s < d.t1 ? K : 380;
+      e.vx += (-k * (e.x - tx) - C * e.vx) * dt; e.vy += (-k * (e.y - ty) - C * e.vy) * dt;
+      e.x += e.vx * dt; e.y += e.vy * dt;
+    }
+  }
+  return st;
+}
+
+const cv = $('#malla'), g = cv.getContext('2d');
+function rrect(x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, r); }
+
+window.render = function (t) {
+  const [cx, cy] = ruta(t);
+  $('#cursor').style.transform = `translate(${cx}px, ${cy}px)`;
+  const st = simular(t);
+  const d = activo(t);
+  g.clearRect(0, 0, 1920, 1080);
+
+  // la malla: casillas de vidrio alrededor del ícono, más visibles cerca y que se desvanecen con la distancia
+  let vis = 0, ix = 0, iy = 0;
+  if (d) {
+    vis = eout(seg(t, d.t0 + .02, d.t0 + .28)) * (1 - eio(seg(t, d.t1 + .05, d.t1 + .45)));
+    ix = st[d.icon].x; iy = st[d.icon].y;
+  }
+  if (vis > 0) {
+    const [tc, tr] = t < d.t1 ? casilla(cx, cy + 6) : d.dest;
+    const R = 290;
+    for (let c = 0; c < 15; c++) for (let r = 0; r < 9; r++) {
+      const [x, y] = cel(c, r), dist = Math.hypot(x - ix, y - iy);
+      const a = sstep(clamp(1 - dist / R)) * vis;
+      if (a < .01) continue;
+      const obj = c === tc && r === tr;
+      const sc = 1 + .05 * a;                 // las casillas cercanas se acercan un poco
+      const w = 92 * sc, h = 92 * sc;
+      rrect(x - w / 2, y - h / 2, w, h, 16);
+      if (obj) {
+        const lg = g.createLinearGradient(x - w / 2, y - h / 2, x + w / 2, y + h / 2);
+        lg.addColorStop(0, `rgba(79,216,255,${.26 * vis})`); lg.addColorStop(1, `rgba(177,77,255,${.26 * vis})`);
+        g.fillStyle = lg; g.shadowColor = `rgba(110,120,255,${.8 * vis})`; g.shadowBlur = 24; g.fill(); g.shadowBlur = 0;
+        g.lineWidth = 1.6; g.strokeStyle = `rgba(200,220,255,${.75 * vis})`; g.stroke();
+      } else {
+        g.fillStyle = `rgba(255,255,255,${.055 * a})`; g.fill();
+        g.lineWidth = 1; g.strokeStyle = `rgba(255,255,255,${.30 * a})`; g.stroke();
+        // brillo superior del vidrio
+        const hl = g.createLinearGradient(0, y - h / 2, 0, y);
+        hl.addColorStop(0, `rgba(255,255,255,${.10 * a})`); hl.addColorStop(1, 'rgba(255,255,255,0)');
+        g.fillStyle = hl; g.fill();
+      }
+    }
+    // luz que sigue al cursor sobre la malla
+    const rl = g.createRadialGradient(ix, iy, 0, ix, iy, 220);
+    rl.addColorStop(0, `rgba(140,150,255,${.10 * vis})`); rl.addColorStop(1, 'rgba(140,150,255,0)');
+    g.fillStyle = rl; g.fillRect(ix - 220, iy - 220, 440, 440);
+  }
+
+  // íconos
+  APPS.forEach((_, k) => {
+    const el = $('#d' + k), e = st[k];
+    const dr = DRAGS.find(q => q.icon === k && t >= q.t0 && t < q.t1);
+    const lev = DRAGS.reduce((m, q) => q.icon === k ? Math.max(m, eout(seg(t, q.t0, q.t0 + .18)) * (1 - eout(seg(t, q.t1, q.t1 + .3)))) : m, 0);
+    const tilt = clamp(e.vx * .012, -9, 9) * lev;
+    el.style.left = (e.x - 52) + 'px'; el.style.top = (e.y - 46) + 'px';
+    el.style.zIndex = lev > 0 ? 10 : 1;
+    el.style.transform = `scale(${1 + .1 * lev}) rotate(${tilt}deg)`;
+    el.style.background = lev > 0 ? `rgba(255,255,255,${.10 * lev})` : 'transparent';
+    el.style.boxShadow = lev > 0 ? `0 ${18 * lev}px ${40 * lev}px rgba(0,0,0,${.45 * lev}), inset 0 0 0 1px rgba(255,255,255,${.25 * lev})` : 'none';
+    el.style.backdropFilter = lev > 0 ? 'blur(18px)' : 'none';
+  });
+};
+document.fonts.ready.then(() => Promise.all([...document.images].map(i => i.decode()))).then(() => { window.render(0); window.listo = true; });
+</script></body></html>

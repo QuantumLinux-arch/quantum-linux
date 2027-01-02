@@ -1,0 +1,10 @@
+# mkinitcpio preset file for the '@KERNEL@' package (Quantum Linux)
+
+ALL_kver="/boot/vmlinuz-@KERNEL@"
+
+PRESETS=('default' 'fallback')
+
+default_image="/boot/initramfs-@KERNEL@.img"
+
+fallback_image="/boot/initramfs-@KERNEL@-fallback.img"
+fallback_options="-S autodetect"

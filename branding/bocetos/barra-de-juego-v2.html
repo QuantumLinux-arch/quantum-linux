@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Barra de juego v2 · boceto</title>
+<style>
+@font-face{font-family:Manrope;src:url(/home/telmop/dev/GHE/estilo-nimbus/fonts/manrope.woff2) format('woff2');font-weight:200 800}
+@font-face{font-family:Inter;src:url(/home/telmop/dev/GHE/estilo-nimbus/fonts/inter.woff2) format('woff2');font-weight:100 900}
+@font-face{font-family:JBM;src:url(/home/telmop/dev/GHE/estilo-nimbus/fonts/jbmono.woff2) format('woff2');font-weight:100 800}
+:root{
+ /* Nimbus: paneles sólidos y un solo acento (lila pastel); celeste solo para «grabando» */
+ --night:#0c0b12;--panel:#16151f;--panel-2:#1f1d2b;--panel-3:#292638;
+ --acc:#c3b1ff;--acc-ink:#1a1530;--acc-soft:rgba(195,177,255,.13);
+ --cele:#a6dcff;--fg:#ecebf3;--fg-2:#c9c6d8;--muted:#8f8ba3;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{width:1920px;background:#07060b;color:var(--fg);font:14px/1.45 Inter;padding:40px 48px 60px}
+h1{font:800 40px Manrope;letter-spacing:-.01em}
+.lead{color:var(--muted);font-size:16px;margin-top:6px;max-width:1300px}
+.lbl{font:500 12.5px JBM;color:var(--muted);margin:28px 0 10px}.lbl b{color:var(--acc);font-weight:500}
+.screen{position:relative;width:1824px;height:1026px;border-radius:18px;overflow:hidden}
+.game{position:absolute;inset:0;background:#3b3157}
+.game .sky{position:absolute;inset:0 0 45% 0;background:#4a3d6e}
+.game .sun{position:absolute;left:1180px;top:250px;width:170px;height:170px;border-radius:50%;background:#f3c9a0}
+.game .mnt{position:absolute;bottom:430px;width:0;height:0;border-left:260px solid transparent;border-right:260px solid transparent;border-bottom:300px solid #322a4c}
+.game .gr{position:absolute;left:0;right:0;bottom:0;height:45%;background:#211b33}
+.game .road{position:absolute;left:50%;bottom:0;width:0;height:0;transform:translateX(-50%);border-left:500px solid transparent;border-right:500px solid transparent;border-bottom:440px solid #17132a}
+.game .car{position:absolute;left:822px;bottom:90px;width:180px;height:64px;border-radius:22px 22px 10px 10px;background:#e48aa6}
+.game .hud{position:absolute;right:40px;bottom:30px;font:800 60px Manrope;color:#fff}.game .hud small{font:600 18px Inter;opacity:.8;margin-left:6px}
+.dim{position:absolute;inset:0;background:rgba(7,6,12,.72)}
+/* barra de arriba: una sola pastilla */
+.bar{position:absolute;left:50%;top:28px;transform:translateX(-50%);display:flex;gap:10px}
+.pill{background:var(--panel);border-radius:18px;padding:7px;display:flex;align-items:center;gap:4px}
+.brand{gap:10px;padding:7px 16px 7px 7px}.brand .lg{width:34px;height:34px;border-radius:11px;background:var(--acc);display:grid;place-items:center}
+.brand .lg svg{width:18px;height:18px;stroke:var(--acc-ink)}
+.brand b{font:700 15px Manrope;display:block;line-height:1.2}.brand small{font-size:11.5px;color:var(--muted)}
+.tab{display:flex;align-items:center;gap:7px;padding:9px 14px;border-radius:12px;font:600 13px Inter;color:var(--muted)}
+.tab svg{width:17px;height:17px;stroke:currentColor}
+.tab.on{background:var(--acc);color:var(--acc-ink)}
+.stat{font:500 12.5px JBM;color:var(--muted);padding:0 14px}
+/* widgets */
+.card{position:absolute;background:var(--panel);border-radius:24px;padding:20px}
+.ch{display:flex;align-items:center;gap:10px;margin-bottom:16px}
+.ch h3{font:700 16px Manrope;flex:1}
+.ch .pin{width:28px;height:28px;border-radius:9px;display:grid;place-items:center;color:var(--muted)}
+.ch .pin svg{width:15px;height:15px;stroke:currentColor}
+.ch .pin.on{background:var(--acc-soft);color:var(--acc)}
+.fps{display:flex;align-items:baseline;gap:8px}
+.fps b{font:800 64px Manrope;line-height:1;color:var(--fg)}.fps span{font:600 14px Inter;color:var(--muted)}
+.spark{display:block;margin:12px 0 16px}
+.row{display:grid;grid-template-columns:92px 1fr 56px 52px;align-items:center;gap:12px;padding:9px 0;border-top:1px solid #23212f}
+.row .k{font:600 13px Inter;color:var(--fg-2)}
+.row .tr{height:6px;border-radius:3px;background:var(--panel-3);overflow:hidden}.row .tr i{display:block;height:100%;border-radius:3px;background:var(--acc)}
+.row .v{font:500 13px JBM;text-align:right}.row .t{font:500 12.5px JBM;color:var(--muted);text-align:right}
+.btns{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.bt{background:var(--panel-2);border-radius:18px;padding:16px 10px;display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center}
+.bt .ic{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;background:var(--panel-3)}
+.bt .ic svg{width:21px;height:21px;stroke:var(--fg)}
+.bt b{font:600 13px Inter}.bt small{font:500 11px JBM;color:var(--muted);margin-top:-6px}
+.bt.p{background:var(--acc)}.bt.p .ic{background:rgba(26,21,48,.14)}.bt.p .ic svg{stroke:var(--acc-ink)}.bt.p b{color:var(--acc-ink)}.bt.p small{color:rgba(26,21,48,.6)}
+.rec{display:flex;align-items:center;gap:8px;margin-top:14px;font:500 12.5px Inter;color:var(--muted)}
+.rec i{width:8px;height:8px;border-radius:50%;background:var(--cele)}
+.mix{display:flex;flex-direction:column;gap:14px}
+.ch2{display:grid;grid-template-columns:36px 86px 1fr 40px;align-items:center;gap:12px}
+.ch2 .ai{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;background:var(--panel-3)}
+.ch2 .ai svg{width:18px;height:18px;stroke:var(--fg-2)}
+.ch2 b{font:600 13.5px Inter}
+.sl{height:6px;border-radius:3px;background:var(--panel-3);position:relative}
+.sl b{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:var(--acc)}
+.sl i{position:absolute;top:50%;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;background:var(--fg)}
+.ch2 .pc{font:500 12.5px JBM;color:var(--muted);text-align:right}
+.hint{position:absolute;left:50%;bottom:28px;transform:translateX(-50%);font:500 12.5px JBM;color:var(--muted)}
+.hint b{color:var(--fg-2);font-weight:500;background:var(--panel-2);padding:3px 8px;border-radius:7px}
+.mini{position:absolute;left:26px;top:24px;display:flex;gap:12px;align-items:center;background:rgba(22,21,31,.9);border-radius:14px;padding:9px 14px;font:500 13px JBM;color:var(--fg-2)}
+.mini b{font:800 20px Manrope;color:var(--fg)}.mini .sep{width:1px;height:16px;background:#2c2a3a}
+.toast{position:absolute;right:28px;top:24px;display:flex;align-items:center;gap:12px;background:var(--panel);border-radius:16px;padding:12px 18px 12px 12px}
+.toast .ic{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--acc)}
+.toast .ic svg{width:20px;height:20px;stroke:var(--acc-ink)}
+.toast b{font:700 14px Manrope;display:block}.toast small{font-size:12px;color:var(--muted)}
+svg.i{fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+</style></head><body>
+<h1>Barra de juego · v2</h1>
+<div class="lead">Más limpia: paneles sólidos, un solo acento lila pastel y lo justo en cada widget. Se abre con Super + G encima de cualquier juego.</div>
+<div class="lbl">pantalla <b>1 · barra abierta</b></div>
+<div class="screen" id="s1"></div>
+<div class="lbl">pantalla <b>2 · barra cerrada</b> · contador fijado y aviso de clip</div>
+<div class="screen" id="s2"></div>
+<script>
+const I={gauge:'<path d="M12 14l4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>',cam:'<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
+ vol:'<path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>',moon:'<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+ pin:'<path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>',
+ rew:'<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/>',dot:'<circle cx="12" cy="12" r="6"/>',img:'<rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.09-3.09a2 2 0 0 0-2.82 0L6 21"/>',
+ game:'<line x1="6" x2="10" y1="12" y2="12"/><line x1="8" x2="8" y1="10" y2="14"/><circle cx="15" cy="13" r="1"/><circle cx="18" cy="11" r="1"/><rect width="20" height="12" x="2" y="6" rx="4"/>',
+ chat:'<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>',music:'<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',check:'<path d="M20 6 9 17l-5-5"/>'};
+const ic=n=>`<svg class="i" viewBox="0 0 24 24">${I[n]}</svg>`;
+const game=`<div class="game"><div class="sky"></div><div class="sun"></div><div class="mnt" style="left:80px"></div><div class="mnt" style="left:440px;bottom:420px"></div><div class="mnt" style="left:1280px"></div><div class="mnt" style="left:1520px;bottom:425px"></div><div class="gr"></div><div class="road"></div><div class="car"></div><div class="hud">186<small>km/h</small></div></div>`;
+let p=[];for(let i=0;i<=48;i++){const v=140+Math.sin(i*.6)*5+Math.sin(i*1.7)*3+(i>30&&i<34?-16:0);p.push(`${(i*(400/48)).toFixed(1)},${(48-(v-110)/40*48).toFixed(1)}`);}
+const spark=`<svg class="spark" width="400" height="48" viewBox="0 0 400 48"><polyline points="${p.join(' ')}" fill="none" stroke="#c3b1ff" stroke-width="2" stroke-linejoin="round"/></svg>`;
+const row=(k,pc,v,t)=>`<div class="row"><span class="k">${k}</span><span class="tr"><i style="width:${pc}%"></i></span><span class="v">${v}</span><span class="t">${t}</span></div>`;
+const chan=(n,i,v)=>`<div class="ch2"><span class="ai">${ic(i)}</span><b>${n}</b><div class="sl"><b style="width:${v}%"></b><i style="left:${v}%"></i></div><span class="pc">${v}</span></div>`;
+document.getElementById('s1').innerHTML=game+`<div class="dim"></div>
+ <div class="bar"><div class="pill brand"><span class="lg">${ic('game')}</span><div><b>Barra de juego</b><small>Carreras Neón</small></div></div>
+  <div class="pill"><span class="tab on">${ic('gauge')}Rendimiento</span><span class="tab on">${ic('cam')}Capturas</span><span class="tab on">${ic('vol')}Audio</span><span class="tab">${ic('moon')}No molestar</span></div>
+  <div class="pill"><span class="stat">21:14</span></div></div>
+ <div class="card" style="left:150px;top:150px;width:440px">
+  <div class="ch"><h3>Rendimiento</h3><span class="pin on">${ic('pin')}</span></div>
+  <div class="fps"><b>142</b><span>FPS</span></div>${spark}
+  ${row('Procesador',38,'38 %','62°')}${row('Gráfica',71,'71 %','68°')}${row('Memoria',58,'9,2 GB','')}</div>
+ <div class="card" style="left:692px;top:150px;width:440px">
+  <div class="ch"><h3>Capturas</h3><span class="pin">${ic('pin')}</span></div>
+  <div class="btns"><div class="bt p"><span class="ic">${ic('rew')}</span><b>Últimos 30 s</b><small>Super Alt G</small></div>
+   <div class="bt"><span class="ic">${ic('img')}</span><b>Captura</b><small>Super Alt S</small></div>
+   <div class="bt"><span class="ic">${ic('dot')}</span><b>Grabar</b><small>Super Alt R</small></div></div>
+  <div class="rec"><i></i>Guardando los últimos 30 s en segundo plano</div></div>
+ <div class="card" style="left:1234px;top:150px;width:440px">
+  <div class="ch"><h3>Audio</h3><span class="pin">${ic('pin')}</span></div>
+  <div class="mix">${chan('Juego','game',80)}${chan('Discord','chat',55)}${chan('Música','music',30)}</div></div>
+ <div class="hint"><b>Super G</b> para volver al juego</div>`;
+document.getElementById('s2').innerHTML=game+`
+ <div class="mini"><b>142</b>FPS<span class="sep"></span>CPU 38 % · 62°<span class="sep"></span>GPU 71 % · 68°</div>
+ <div class="toast"><span class="ic">${ic('check')}</span><div><b>Clip guardado</b><small>Últimos 30 s · Videos / Clips</small></div></div>`;
+</script></body></html>

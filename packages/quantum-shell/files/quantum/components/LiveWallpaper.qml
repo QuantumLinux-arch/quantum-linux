@@ -5,7 +5,7 @@ import QtQuick.Shapes
 import qs.services
 
 // Fondo vivo de Quantum: espacio profundo con estrellas, nebulosas de colores y el
-// logo de Quantum al centro, con el cubo que brilla y electrones que orbitan dejando
+// logo de Quantum al centro, flotando, con los dos electrones que recorren el anillo dejando
 // estela. `running` lo pausa (juegos, ventanas a pantalla completa) para no gastar.
 Item {
     id: root
@@ -80,113 +80,62 @@ Item {
         id: atom
         anchors.centerIn: parent
         width: 860 * root.logoScale; height: width
-        readonly property real k: width / 256          // el logo original mide 256
+        readonly property real k: width / 256          // el logo mide 256
         scale: 1 + 0.015 * Math.sin(root.time * 0.5)
         rotation: Math.sin(root.time * 0.12) * 4
 
-        // halo del núcleo
+        // halo azul que respira detrás del círculo
         Rectangle {
             anchors.centerIn: parent
-            width: 120 * atom.k; height: width; radius: width / 2
-            color: root.cIndigo
-            opacity: 0.45 + 0.12 * Math.sin(root.time * 1.2)
-            scale: 1 + 0.08 * Math.sin(root.time * 1.2)
+            width: 90 * atom.k; height: width; radius: width / 2
+            color: "#4F6BFF"
+            opacity: 0.26 + 0.08 * Math.sin(root.time * 1.1)
             layer.enabled: true
             layer.effect: MultiEffect { blurEnabled: true; blur: 1.0; blurMax: 64 }
         }
-
-        // órbitas (como en el logo: vertical y ±30°) con su electrón y estela
+        // el logo oficial: círculo y órbitas tenues (los electrones van aparte) flotando
+        Image {
+            id: mark
+            anchors.centerIn: parent
+            anchors.verticalCenterOffset: 6 * atom.k * Math.sin(root.time * 0.7)
+            width: atom.width; height: atom.height
+            source: Quickshell.shellDir + "/assets/quantum-atom.svg"
+            sourceSize: Qt.size(Math.round(width * 2), Math.round(height * 2))
+            smooth: true
+        }
+        // los tres electrones recorren sus órbitas (la del logo: 104x38 a 90°, -30° y 30°) y van dibujando
+        // su estela; por detrás del círculo se esconden
         Repeater {
-            model: [90, -30, 30]
+            model: [{ rot: 90, ph: 0.45 }, { rot: -30, ph: 0.6 }, { rot: 30, ph: 2.6 }]
             Item {
                 id: orb
-                required property real modelData
-                required property int index
+                required property var modelData
                 anchors.fill: parent
-                rotation: modelData
-                readonly property real rx: 104 * atom.k
-                readonly property real ry: 38 * atom.k
-                readonly property real speed: [0.55, 0.42, 0.48][index]
-                readonly property real a: root.time * speed + index * 2.09
-                Shape {
-                    anchors.fill: parent
-                    preferredRendererType: Shape.CurveRenderer
-                    ShapePath {
-                        strokeWidth: 10 * atom.k * 0.4
-                        fillColor: "transparent"
-                        strokeColor: Qt.rgba([0.31, 0.42, 0.69][orb.index], [0.85, 0.36, 0.3][orb.index], 1, 0.5)
-                        PathAngleArc { centerX: atom.width / 2; centerY: atom.height / 2; radiusX: orb.rx; radiusY: orb.ry; startAngle: 0; sweepAngle: 360 }
-                    }
-                }
-                // estela del electrón
+                anchors.topMargin: mark.anchors.verticalCenterOffset * 2
+                readonly property real cr: Math.cos(modelData.rot * Math.PI / 180)
+                readonly property real sr: Math.sin(modelData.rot * Math.PI / 180)
+                readonly property real a: root.time * 0.55 + modelData.ph
+                readonly property int n: root.lowPower ? 14 : 48
                 Repeater {
-                    model: root.lowPower ? 5 : 14
+                    model: orb.n
                     Rectangle {
                         required property int index
-                        readonly property real b: orb.a - index * 0.045
-                        readonly property real sz: (16 - index) * atom.k * 0.55
-                        x: atom.width / 2 + orb.rx * Math.cos(b) - sz / 2
-                        y: atom.height / 2 + orb.ry * Math.sin(b) - sz / 2
+                        readonly property real b: orb.a - index * (root.lowPower ? 0.11 : 0.042)
+                        readonly property real ex: 104 * Math.cos(b)
+                        readonly property real ey: 38 * Math.sin(b)
+                        readonly property real px: ex * orb.cr - ey * orb.sr
+                        readonly property real py: ex * orb.sr + ey * orb.cr
+                        readonly property bool behind: Math.sin(b) < 0 && Math.sqrt(px * px + py * py) < 31
+                        readonly property real f: 1 - index / orb.n
+                        readonly property real sz: (index === 0 ? 8 : 2.5 + 5.5 * f) * atom.k * 0.75
+                        visible: !behind
+                        x: atom.width / 2 + px * atom.k - sz / 2
+                        y: atom.height / 2 + py * atom.k - sz / 2
                         width: sz; height: sz; radius: sz / 2
-                        color: [root.cCyan, root.cIndigo, root.cViolet][orb.index]
-                        opacity: index === 0 ? 1 : 0.5 * (1 - index / (root.lowPower ? 5 : 14))
+                        color: index === 0 ? "white" : Qt.rgba(0.31 + 0.6 * f * f, 0.55 + 0.4 * f, 1.0, 1)
+                        opacity: index === 0 ? 1 : 0.85 * f * (Math.sin(b) < 0 ? 0.7 : 1)
                     }
                 }
-                // electrón con brillo
-                Rectangle {
-                    readonly property real sz: 9 * atom.k
-                    x: atom.width / 2 + orb.rx * Math.cos(orb.a) - sz / 2
-                    y: atom.height / 2 + orb.ry * Math.sin(orb.a) - sz / 2
-                    width: sz; height: sz; radius: sz / 2
-                    color: "white"
-                    border.width: 2 * atom.k * 0.5
-                    border.color: [root.cCyan, root.cIndigo, root.cViolet][orb.index]
-                }
-            }
-        }
-
-        // el cubo (núcleo), con sus tres caras y un brillo que lo recorre
-        Shape {
-            id: cube
-            anchors.fill: parent
-            preferredRendererType: Shape.CurveRenderer
-            readonly property real k: atom.k
-            scale: 1 + 0.04 * Math.sin(root.time * 1.2)
-            component Face: ShapePath {
-                property real alpha: 1
-                strokeColor: Qt.rgba(1, 1, 1, 0.6)
-                strokeWidth: 2 * cube.k * 0.5
-                joinStyle: ShapePath.RoundJoin
-                fillGradient: LinearGradient {
-                    x1: 105 * cube.k; y1: 102 * cube.k; x2: 151 * cube.k; y2: 154 * cube.k
-                    GradientStop { position: 0; color: Qt.rgba(0.31, 0.85, 1, alpha) }
-                    GradientStop { position: 0.5; color: Qt.rgba(0.42, 0.36, 1, alpha) }
-                    GradientStop { position: 1; color: Qt.rgba(0.69, 0.3, 1, alpha) }
-                }
-            }
-            Face {
-                alpha: 1
-                startX: 128 * cube.k; startY: 102 * cube.k
-                PathLine { x: 150.6 * cube.k; y: 115 * cube.k }
-                PathLine { x: 128 * cube.k; y: 128 * cube.k }
-                PathLine { x: 105.4 * cube.k; y: 115 * cube.k }
-                PathLine { x: 128 * cube.k; y: 102 * cube.k }
-            }
-            Face {
-                alpha: 0.75
-                startX: 105.4 * cube.k; startY: 115 * cube.k
-                PathLine { x: 128 * cube.k; y: 128 * cube.k }
-                PathLine { x: 128 * cube.k; y: 154 * cube.k }
-                PathLine { x: 105.4 * cube.k; y: 141 * cube.k }
-                PathLine { x: 105.4 * cube.k; y: 115 * cube.k }
-            }
-            Face {
-                alpha: 0.55
-                startX: 128 * cube.k; startY: 128 * cube.k
-                PathLine { x: 150.6 * cube.k; y: 115 * cube.k }
-                PathLine { x: 150.6 * cube.k; y: 141 * cube.k }
-                PathLine { x: 128 * cube.k; y: 154 * cube.k }
-                PathLine { x: 128 * cube.k; y: 128 * cube.k }
             }
         }
     }

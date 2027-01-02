@@ -1,0 +1,11 @@
+[Unit]
+Description=Reaplicar el límite de carga de Quantum
+# systemd-suspend termina después de reanudar. El servicio también arranca en multi-user.target.
+After=systemd-suspend.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/quantum/battery-limit --restore
+
+[Install]
+WantedBy=multi-user.target suspend.target

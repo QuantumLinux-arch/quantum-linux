@@ -1,0 +1,59 @@
+--- a/src/libcalamaresui/viewpages/ExecutionViewStep.cpp
++++ b/src/libcalamaresui/viewpages/ExecutionViewStep.cpp
+@@ -15,6 +15,7 @@
+ 
+ #include "Branding.h"
+ #include "CalamaresConfig.h"
++#include "GlobalStorage.h"
+ #include "Job.h"
+ #include "JobQueue.h"
+ #include "Settings.h"
+@@ -78,7 +79,8 @@
+     m_label->setObjectName( "exec-message" );
+ 
+     QVBoxLayout* layout = new QVBoxLayout( m_widget );
+-    QVBoxLayout* bottomLayout = new QVBoxLayout;
++    auto* bottom = new QWidget( m_widget );
++    auto* bottomLayout = new QVBoxLayout( bottom );
+     QHBoxLayout* barLayout = new QHBoxLayout;
+ 
+     m_progressBar->setMaximum( 10000 );
+@@ -89,7 +91,8 @@
+ 
+     layout->addWidget( m_tab_widget );
+     Calamares::unmarginLayout( layout );
+-    layout->addLayout( bottomLayout );
++    layout->addWidget( bottom );
++    Calamares::unmarginLayout( bottomLayout );
+ 
+     bottomLayout->addSpacing( Calamares::defaultFontHeight() / 2 );
+     bottomLayout->addLayout( barLayout );
+@@ -107,6 +110,10 @@
+ 
+     barLayout->addWidget( m_progressBar );
+     barLayout->addWidget( toolBar );
++    if ( Branding::instance()->componentName() == QStringLiteral( "quantum" ) )
++    {
++        bottom->hide();
++    }
+ 
+     connect( JobQueue::instance(), &JobQueue::progress, this, &ExecutionViewStep::updateFromJobQueue );
+ }
+@@ -160,6 +167,7 @@
+ void
+ ExecutionViewStep::onActivate()
+ {
++    updateFromJobQueue( 0, {} );
+     m_slideshow->changeSlideShowState( Slideshow::Start );
+ 
+     const auto instanceDescriptors = Calamares::Settings::instance()->moduleInstances();
+@@ -213,6 +221,9 @@
+ ExecutionViewStep::updateFromJobQueue( qreal percent, const QString& message )
+ {
+     m_progressBar->setValue( int( percent * m_progressBar->maximum() ) );
++    auto* storage = JobQueue::instance()->globalStorage();
++    storage->insert( QStringLiteral( "quantumMessage" ), message );
++    storage->insert( QStringLiteral( "quantumProgress" ), percent );
+     if ( !message.isEmpty() )
+     {
+         m_label->setText( message );

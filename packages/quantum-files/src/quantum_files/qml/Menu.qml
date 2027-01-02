@@ -26,7 +26,7 @@ Item {
     }
     function close() { open = false; }
     function run(it) {
-        if (it.sub) { stack = stack.concat([items]); items = [{ icon: "arrow_back", text: "Volver", back: true }, { sep: true }].concat(it.sub); return; }
+        if (it.sub) { stack = stack.concat([items]); items = [{ icon: "arrow_back", text: tr.t("Volver"), back: true }, { sep: true }].concat(it.sub); return; }
         if (it.back) { items = stack[stack.length - 1]; stack = stack.slice(0, -1); return; }
         open = false;
         if (it.run) it.run();

@@ -1,0 +1,242 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+  @font-face { font-family: Inter; src: url(Inter.ttf); }
+  html, body { margin: 0; background: #000; overflow: hidden; }
+  canvas { display: block; }
+</style></head>
+<body><canvas id="c" width="1920" height="1080"></canvas>
+<script>
+// Animación de encendido de Quantum 3.0: la estrella se vuelve el átomo.
+// Un punto de luz se abre en la estrella de 4 puntas (la de los videos), gira, y se redondea de manera continua hasta
+// ser el anillo del núcleo: es una superelipse |x/a|^n + |y/a|^n = 1, con n < 1 es una estrella de lados curvos y con
+// n = 2 un círculo. Mientras se redondea, de tres de sus puntas salen los electrones hacia donde empiezan en el logo,
+// y desde ahí dibujan sus estelas: esos cuadros los genera el propio generador del logo (branding/logo-3/logo3.py),
+// así el final es el logo exacto. Determinista: render(t) dibuja el cuadro del segundo t.
+// (La versión anterior, cuatro ventanas que se transforman en el logo, quedó en viejos/inicio-ventanas.html.)
+const FR = new URLSearchParams(location.search).get('cuadros') || '/tmp/claude-1000/s/090243452530/scratchpad/logo-frames';
+const NF = 91;
+// ?ply: cuadros para Plymouth (sin el nombre, los puntos ni la respiración: los dibuja el tema)
+const PLY = new URLSearchParams(location.search).has('ply');
+const cv = document.getElementById('c'), g = cv.getContext('2d');
+const W = cv.width, H = cv.height, CX = W / 2, CY = H / 2 - 30;
+window.DUR = 6.2;
+const U = 2.5;                                  // px por unidad del logo (256 unidades = 640 px)
+const NR = 27 * U, NTH = 3.4 * U;               // anillo del núcleo
+const STAR = 96;                                // radio de la estrella (px, hasta la punta)
+const N = 360;
+const T_ENC = 2.5, T_DIB = 1.28;                // los electrones dibujan el logo entre T_ENC y T_ENC + T_DIB
+window.FIN = T_ENC + T_DIB;
+
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const lerp = (a, b, k) => a + (b - a) * k;
+const seg = (t, a, b) => clamp((t - a) / (b - a));
+const eio = k => k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+const eout = k => 1 - Math.pow(1 - k, 3);
+const ein = k => k * k * k;
+const eback = k => { const c = 1.5; return 1 + (c + 1) * Math.pow(k - 1, 3) + c * Math.pow(k - 1, 2); };
+const mixc = (c1, c2, k) => c1.map((v, i) => Math.round(lerp(v, c2[i], k)));
+const rgb = (c, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+const D2R = Math.PI / 180;
+
+const BLANCO = [255, 255, 255], CIAN = [143, 230, 255], AZUL = [79, 216, 255];
+const NUC1 = [143, 230, 255], NUC2 = [106, 92, 255];         // anillo del núcleo (degradado qc del logo)
+
+// dónde empieza cada electrón en el logo (unidades del logo, centro 128,128: logo3.pt(rot, head - 6))
+// y de qué punta de la estrella sale (0 = derecha, 1 = abajo, 2 = izquierda; la de arriba solo se recoge)
+const ELEC = [
+  { x: 199.85, y: 120.43, punta: 0, d: 0.00 },
+  { x: 102.57, y: 205.28, punta: 1, d: 0.05 },
+  { x: 36.07,  y: 86.14,  punta: 2, d: 0.10 },
+];
+const T_MORF = 1.82, T_SALE = 1.92;             // la estrella se redondea / salen los electrones
+
+function superelipse(a, n) {
+  const pts = [];
+  for (let i = 0; i < N; i++) {
+    const th = i / N * Math.PI * 2, c = Math.cos(th), s = Math.sin(th);
+    pts.push([a * Math.sign(c) * Math.pow(Math.abs(c), 2 / n), a * Math.sign(s) * Math.pow(Math.abs(s), 2 / n)]);
+  }
+  return pts;
+}
+function trazar(pts, rot) {
+  const cr = Math.cos(rot), sr = Math.sin(rot);
+  pts.forEach(([x, y], i) => {
+    const X = x * cr - y * sr, Y = x * sr + y * cr;
+    i ? g.lineTo(CX + X, CY + Y) : g.moveTo(CX + X, CY + Y);
+  });
+  g.closePath();
+}
+function brillo(x, y, r, col, a) {                  // punto de luz suave
+  const rg = g.createRadialGradient(x, y, 0, x, y, r);
+  rg.addColorStop(0, rgb(col, a)); rg.addColorStop(.35, rgb(col, a * .35)); rg.addColorStop(1, rgb(col, 0));
+  g.fillStyle = rg; g.fillRect(x - r, y - r, r * 2, r * 2);
+}
+
+// forma de la estrella en el segundo t: tamaño, exponente, giro y cuánto se redondeó
+function estrella(t) {
+  const nace = eback(seg(t, 0.42, 1.22));                       // se abre desde el punto
+  const resp = 1 - .06 * Math.sin(seg(t, 1.22, 1.86) * Math.PI); // un respiro antes de transformarse
+  const m = eio(seg(t, T_MORF, T_MORF + .62));                   // se redondea
+  const n = Math.exp(lerp(Math.log(0.56), Math.log(2), m));
+  const a = lerp(lerp(4, STAR, nace) * resp, NR + NTH / 2, m);
+  const rot = (lerp(-60, 0, eout(seg(t, 0.42, 1.5))) + 8 * eio(seg(t, 1.2, T_MORF)) + 37 * eio(seg(t, T_MORF, T_MORF + .7))) * D2R;
+  return { nace, m, n, a, rot };
+}
+// punta k de la estrella (para que de ahí salga el electrón)
+function punta(t, k) {
+  const e = estrella(t), ang = e.rot + k * Math.PI / 2;
+  return [CX + Math.cos(ang) * e.a, CY + Math.sin(ang) * e.a];
+}
+
+const frames = [];
+let cargadas = 0;
+for (let i = 0; i < NF; i++) {
+  const im = new Image(); im.onload = () => { if (++cargadas === NF) arrancar(); };
+  im.src = `file://${FR}/f${String(i).padStart(3, '0')}.png`; frames.push(im);
+}
+
+window.render = function (t) {
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+  g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
+
+  // halo de fondo: aparece con la estrella y se vuelve el violeta del logo
+  const halo = eout(seg(t, 0.5, 1.4)), haloLogo = eout(seg(t, T_MORF, T_ENC + .8));
+  if (halo > 0) {
+    const rg = g.createRadialGradient(CX, CY, 0, CX, CY, lerp(300, 350, haloLogo));
+    const c = mixc([60, 120, 200], [70, 60, 200], haloLogo);
+    rg.addColorStop(0, rgb(c, lerp(.16, .20, haloLogo) * halo)); rg.addColorStop(.55, rgb(mixc([60, 90, 200], [110, 60, 220], haloLogo), .05 * halo));
+    rg.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = rg; g.fillRect(0, 0, W, H);
+  }
+
+  // 1. el punto de luz y el destello horizontal
+  const chispa = eout(seg(t, 0.08, 0.5)) * (1 - seg(t, 0.9, 1.4));
+  if (chispa > 0) {
+    g.save(); g.globalCompositeOperation = 'lighter';
+    brillo(CX, CY, lerp(8, 60, chispa), CIAN, .9 * chispa);
+    brillo(CX, CY, lerp(2, 10, chispa), BLANCO, chispa);
+    const fl = eout(seg(t, 0.25, 0.75)) * (1 - seg(t, 0.75, 1.5));
+    if (fl > 0) {
+      const lg = g.createLinearGradient(CX - 340, 0, CX + 340, 0);
+      lg.addColorStop(0, 'rgba(143,230,255,0)'); lg.addColorStop(.5, `rgba(200,245,255,${.55 * fl})`); lg.addColorStop(1, 'rgba(143,230,255,0)');
+      g.fillStyle = lg; g.fillRect(CX - 340 * fl, CY - 1.2, 680 * fl, 2.4);
+    }
+    g.restore();
+  }
+
+  // 2. la estrella, que se redondea hasta ser el anillo del núcleo
+  const e = estrella(t);
+  const vela = 1 - seg(t, T_ENC - .06, T_ENC + .08);            // se va cuando entran los cuadros del logo
+  if (e.nace > 0 && vela > 0) {
+    const pts = superelipse(e.a, e.n);
+    g.save();
+    g.globalAlpha = clamp(e.nace * 1.4) * vela;
+    // relleno: blanca con borde cian; al redondearse se oscurece por dentro como el núcleo del logo
+    g.beginPath(); trazar(pts, e.rot);
+    g.shadowColor = rgb(mixc(AZUL, NUC2, e.m), .9); g.shadowBlur = lerp(40, 26, e.m);
+    const rf = g.createRadialGradient(CX, CY, 0, CX, CY, e.a);
+    // blanco → cian → el oscuro del núcleo (por el medio no pasa por gris)
+    const via = (c0, c1, c2) => e.m < .4 ? mixc(c0, c1, eio(e.m / .4)) : mixc(c1, c2, eio((e.m - .4) / .6));
+    rf.addColorStop(0, rgb(via(BLANCO, [120, 200, 255], [7, 5, 26])));
+    rf.addColorStop(.6, rgb(via([215, 245, 255], [70, 130, 240], [10, 8, 34])));
+    rf.addColorStop(1, rgb(via(CIAN, [110, 120, 255], [20, 16, 60])));
+    g.fillStyle = rf; g.fill();
+    g.shadowBlur = 0;
+    // el borde se vuelve el anillo con el degradado del logo
+    const ring = seg(e.m, .05, .55);
+    if (ring > 0) {
+      const lg = g.createLinearGradient(CX - e.a, CY - e.a, CX + e.a, CY + e.a);
+      lg.addColorStop(0, rgb(NUC1)); lg.addColorStop(1, rgb(NUC2));
+      g.beginPath(); trazar(pts, e.rot);
+      g.globalAlpha = clamp(e.nace * 1.4) * vela * ring;
+      g.lineWidth = NTH * 2.2; g.strokeStyle = lg; g.globalAlpha *= .45; g.shadowColor = rgb(NUC1, .8); g.shadowBlur = 18; g.stroke();
+      g.globalAlpha = clamp(e.nace * 1.4) * vela * ring; g.shadowBlur = 0;
+      g.lineWidth = NTH; g.stroke();
+      g.lineWidth = NTH * .3; g.strokeStyle = 'rgba(255,255,255,.6)'; g.stroke();
+    }
+    // reflejo que barre la estrella mientras gira
+    const sw = seg(t, 1.05, 1.7);
+    if (sw > 0 && sw < 1) {
+      g.beginPath(); trazar(pts, e.rot); g.clip();
+      const x = lerp(CX - 160, CX + 160, eio(sw));
+      const lg = g.createLinearGradient(x - 50, CY - 120, x + 50, CY + 120);
+      lg.addColorStop(0, 'rgba(255,255,255,0)'); lg.addColorStop(.5, 'rgba(255,255,255,.75)'); lg.addColorStop(1, 'rgba(255,255,255,0)');
+      g.globalAlpha = (1 - e.m) * vela; g.fillStyle = lg; g.fillRect(CX - 200, CY - 200, 400, 400);
+    }
+    g.restore();
+    // brillo en el centro de la estrella (se apaga al volverse núcleo)
+    const cen = e.nace * (1 - e.m);
+    if (cen > 0) { g.save(); g.globalCompositeOperation = 'lighter'; brillo(CX, CY, 70, BLANCO, .35 * cen); g.restore(); }
+  }
+
+  // 3. onda de luz cuando la estrella suelta los electrones
+  const ond = seg(t, T_SALE - .02, T_SALE + .8);
+  if (ond > 0 && ond < 1) {
+    g.save(); g.globalAlpha = (1 - ond) * .5;
+    g.strokeStyle = 'rgb(143,230,255)'; g.lineWidth = lerp(8, 1, ond); g.shadowColor = 'rgb(79,216,255)'; g.shadowBlur = 24;
+    g.beginPath(); g.arc(CX, CY, lerp(NR, 318, eout(ond)), 0, Math.PI * 2); g.stroke(); g.restore();
+  }
+
+  // 4. los electrones salen de las puntas y van a donde empiezan en el logo, con una estela corta
+  if (t >= T_SALE && t < T_ENC + .1) {
+    g.save(); g.globalCompositeOperation = 'lighter';
+    for (const el of ELEC) {
+      const t0 = T_SALE + el.d, t1 = T_ENC - .04;
+      const pos = tt => {
+        const k = eout(seg(tt, t0, t1));
+        const [px, py] = punta(Math.max(tt, t0), el.punta);
+        const fx = CX + (el.x - 128) * U, fy = CY + (el.y - 128) * U;
+        // curva: sale en la dirección de la punta y gira hacia su lugar
+        const ang = estrella(t0).rot + el.punta * Math.PI / 2;
+        const qx = px + Math.cos(ang) * 120, qy = py + Math.sin(ang) * 120;
+        const sx = lerp(lerp(px, qx, k), lerp(qx, fx, k), k), sy = lerp(lerp(py, qy, k), lerp(qy, fy, k), k);
+        return [sx, sy, k];
+      };
+      if (t < t0) continue;
+      for (let j = 16; j >= 0; j--) {                     // estela: posiciones de un momento antes
+        const [sx, sy, k] = pos(t - j * .011);
+        const a = (1 - j / 17) * (j ? .22 : 1) * clamp((t - t0) / .08);
+        brillo(sx, sy, lerp(26, 66, k) * (j ? .55 : 1), CIAN, .85 * a);
+        if (!j) { g.globalCompositeOperation = 'source-over'; g.fillStyle = `rgba(255,255,255,${a})`;
+          g.beginPath(); g.arc(sx, sy, lerp(6, 19, eout(k)), 0, Math.PI * 2); g.fill(); g.globalCompositeOperation = 'lighter'; }
+      }
+    }
+    g.restore();
+  }
+
+  // 5. el logo oficial: los electrones dibujan sus estelas
+  if (t >= T_ENC - .06) {
+    const dib = seg(t, T_ENC, T_ENC + T_DIB);
+    const fi = Math.round(eio(dib) * (NF - 1));
+    const sz = 256 * U;
+    g.save();
+    g.globalAlpha = seg(t, T_ENC - .06, T_ENC + .08);
+    g.drawImage(frames[fi], CX - sz / 2, CY - sz / 2, sz, sz);
+    const res = seg(t, T_ENC + T_DIB, T_ENC + T_DIB + .4);
+    if (res > 0 && !PLY) {
+      g.globalCompositeOperation = 'lighter';
+      g.globalAlpha = res * (.10 + .08 * Math.sin((t - T_ENC - T_DIB) * 2.4));
+      g.drawImage(frames[NF - 1], CX - sz / 2, CY - sz / 2, sz, sz);
+    }
+    g.restore();
+  }
+
+  // nombre y puntos de carga (en Plymouth los dibuja el tema)
+  const tx = eout(seg(t, T_ENC + T_DIB - .2, T_ENC + T_DIB + .6));
+  if (tx > 0 && !PLY) {
+    g.save(); g.globalAlpha = tx;
+    g.font = '600 34px Inter'; g.textAlign = 'center'; g.fillStyle = '#fff';
+    g.letterSpacing = `${lerp(16, 7, tx)}px`;
+    g.fillText('Quantum Linux', CX, CY + 360 + lerp(14, 0, tx));
+    for (let i = 0; i < 3; i++) {
+      const pulso = .3 + .7 * Math.max(0, Math.sin((t * 2.2 - i * .25) * Math.PI));
+      g.fillStyle = `rgba(143,230,255,${pulso * tx})`;
+      g.beginPath(); g.arc(CX + (i - 1) * 20, CY + 412, 4.5, 0, Math.PI * 2); g.fill();
+    }
+    g.restore();
+  }
+};
+function arrancar() { document.fonts.load('600 30px Inter').then(() => document.fonts.ready).then(() => { window.render(0); window.listo = true; }); }
+</script></body></html>

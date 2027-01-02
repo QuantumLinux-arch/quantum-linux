@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quantum Linux — Como Windows, pero mejor</title>
+<link rel="icon" href="assets/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL@20..48,400,0..1&display=block" rel="stylesheet">
+<style>
+/* Boceto de la web 2.0 con el estilo del nuevo Centro Quantum: claro, plano, azul pastel, barra lateral con lengua líquida */
+:root{--az:#A9CCF7;--az2:#8DB9F2;--az3:#D7E7FB;--card:#EEF5FE;--ink:#16213A;--mut:#5D6B85;--acc:#3A6DB5;--bg:#fff;--sb:290px}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{font-family:Inter,system-ui,sans-serif;color:var(--ink);background:var(--az);-webkit-font-smoothing:antialiased;line-height:1.55}
+a{color:inherit;text-decoration:none}
+.ms{font-family:"Material Symbols Rounded";font-weight:normal;font-style:normal;font-size:22px;line-height:1;display:inline-block;vertical-align:middle;letter-spacing:normal;text-transform:none;white-space:nowrap;-webkit-font-feature-settings:"liga";font-feature-settings:"liga"}
+h1,h2,h3{font-family:Manrope,Inter,sans-serif;letter-spacing:-.01em}
+/* ---------- barra lateral ---------- */
+aside{position:fixed;inset:0 auto 0 0;width:var(--sb);background:var(--az);display:flex;flex-direction:column;padding:26px 0 22px;z-index:10}
+.brand{display:flex;align-items:center;gap:12px;padding:0 24px 18px}
+.brand img{width:42px;height:42px}
+.brand b{display:block;font:800 18px Manrope}.brand small{font-size:12.5px;color:rgba(22,33,58,.62)}
+.sep{height:1.5px;background:rgba(22,33,58,.12);margin:0 20px 10px}
+nav{position:relative;flex:1;overflow-y:auto;overflow-x:hidden;padding-bottom:10px;scrollbar-width:none}
+nav h6{font:700 11px Inter;letter-spacing:1.2px;text-transform:uppercase;color:rgba(22,33,58,.55);padding:12px 30px 4px}
+nav a{position:relative;z-index:2;display:flex;align-items:center;gap:14px;height:38px;padding:0 30px;font-weight:600;font-size:14.5px;color:rgba(22,33,58,.78);transition:color .2s}
+nav a .ms{font-size:22px;color:rgba(22,33,58,.75);transition:color .2s}
+nav a:hover{color:var(--ink)}
+nav a.on{color:var(--ink);font-weight:700}nav a.on .ms{color:var(--acc)}
+/* la lengua: blanca, unida al contenido, con curvas hacia adentro (::before/::after) */
+.lengua{position:absolute;z-index:1;right:0;left:12px;top:0;height:38px;background:var(--bg);border-radius:16px 0 0 16px;pointer-events:none}
+.lengua::before,.lengua::after{content:"";position:absolute;right:0;width:18px;height:18px}
+.lengua::before{top:-18px;background:radial-gradient(circle at 0 0,transparent 17.5px,var(--bg) 18px)}
+.lengua::after{bottom:-18px;background:radial-gradient(circle at 0 100%,transparent 17.5px,var(--bg) 18px)}
+.pie{padding:14px 20px 0;display:flex;flex-direction:column;gap:10px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;height:48px;padding:0 24px;border-radius:24px;font-weight:700;font-size:15px;transition:background .2s,transform .2s}
+.btn.pri{background:var(--ink);color:#fff}.btn.pri:hover{transform:translateY(-1px)}
+.btn.az{background:var(--az);color:var(--ink)}.btn.az:hover{background:var(--az2)}
+.btn.sec{background:#fff;border:1.5px solid var(--az3);color:var(--ink)}.btn.sec:hover{background:var(--card)}
+.lang{display:flex;gap:6px;justify-content:center;font-size:12.5px;font-weight:600;color:rgba(22,33,58,.6)}.lang a.on{color:var(--ink)}
+/* ---------- contenido ---------- */
+main{margin-left:var(--sb);background:var(--bg);min-height:100vh;border-radius:28px 0 0 28px;overflow:hidden}
+.s{padding:84px clamp(28px,6vw,96px);max-width:1240px}
+.s+.s{border-top:1.5px solid #F0F4FA}
+.kick{display:inline-flex;align-items:center;gap:8px;font:700 12.5px Inter;letter-spacing:1.4px;text-transform:uppercase;color:var(--acc);margin-bottom:12px}
+.kick i{width:8px;height:8px;border-radius:50%;background:var(--az)}
+h2{font-size:clamp(30px,3.4vw,44px);font-weight:800;line-height:1.12;margin-bottom:12px}
+.lead{font-size:17px;color:var(--mut);max-width:680px;margin-bottom:34px}
+.grid{display:grid;gap:16px}.g2{grid-template-columns:repeat(2,1fr)}.g3{grid-template-columns:repeat(3,1fr)}.g4{grid-template-columns:repeat(4,1fr)}
+.card{background:var(--card);border-radius:22px;padding:24px;transition:transform .25s,background .25s}
+.card:hover{transform:translateY(-3px)}
+.card .ms{font-size:28px;color:var(--acc);margin-bottom:12px}
+.card h3{font-size:18px;font-weight:700;margin-bottom:6px}.card p{font-size:14.5px;color:var(--mut)}
+.tag{display:inline-block;font:700 11px Inter;letter-spacing:.8px;text-transform:uppercase;background:var(--az);color:var(--ink);border-radius:999px;padding:4px 10px;margin-bottom:10px}
+/* inicio */
+.hero{display:grid;grid-template-columns:1.05fr 1fr;gap:56px;align-items:center;padding-top:96px;padding-bottom:96px}
+.hero h1{font-size:clamp(42px,5vw,70px);font-weight:800;line-height:1.02;margin-bottom:18px}
+.hero h1 span{color:var(--acc)}
+.hero .lead{font-size:18px}
+.acciones{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:28px}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{display:inline-flex;align-items:center;gap:8px;background:var(--card);border-radius:999px;padding:8px 14px;font-size:13.5px;font-weight:600;color:var(--ink)}
+.chip .ms{font-size:18px;color:var(--acc)}
+.marco{position:relative;border-radius:22px;background:var(--az);padding:14px;transform:rotate(1.2deg)}
+.marco img{display:block;width:100%;border-radius:14px}
+.marco .est{position:absolute;width:56px;height:56px;left:-22px;top:-22px;background:#fff;clip-path:path("M28 0Q31.4 24.6 56 28Q31.4 31.4 28 56Q24.6 31.4 0 28Q24.6 24.6 28 0Z");filter:drop-shadow(0 6px 14px rgba(58,109,181,.35))}
+/* capturas */
+.capt{display:grid;grid-template-columns:2fr 1fr;gap:16px}
+.capt figure{border-radius:20px;overflow:hidden;background:var(--card);padding:10px}
+.capt figure img{display:block;width:100%;border-radius:12px}
+.capt figcaption{font-size:13px;color:var(--mut);padding:10px 6px 2px;font-weight:600}
+.capt .col{display:grid;gap:16px}
+/* comparación */
+table{width:100%;border-collapse:separate;border-spacing:0;background:var(--card);border-radius:22px;overflow:hidden;font-size:15px}
+th,td{text-align:left;padding:16px 22px}th{font-size:13px;letter-spacing:.8px;text-transform:uppercase;color:var(--mut)}
+tr+tr td{border-top:1.5px solid #fff}td:last-child{font-weight:700}td:last-child .ms{color:var(--acc);font-size:20px;margin-right:6px}
+th:last-child,td:last-child{background:rgba(169,204,247,.35)}
+/* descargar */
+.descarga{display:grid;grid-template-columns:1.2fr 1fr;gap:16px}
+.iso{background:var(--az);border-radius:26px;padding:32px}
+.iso h3{font-size:28px;font-weight:800;margin:4px 0 6px}.iso code{font-size:13px;color:rgba(22,33,58,.7)}
+.iso .datos{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0 22px}.iso .datos span{background:rgba(255,255,255,.6);border-radius:999px;padding:6px 12px;font-size:13px;font-weight:600}
+.pasos{counter-reset:p}.pasos li{list-style:none;display:flex;gap:14px;padding:12px 0}.pasos li::before{counter-increment:p;content:counter(p);flex:none;width:32px;height:32px;border-radius:50%;background:var(--az);display:grid;place-items:center;font-weight:800}
+.pasos b{display:block}.pasos span{font-size:14px;color:var(--mut)}
+/* historial */
+.linea{position:relative;padding-left:30px}.linea::before{content:"";position:absolute;left:8px;top:6px;bottom:6px;width:3px;border-radius:2px;background:var(--az3)}
+.hito{position:relative;padding:0 0 26px}.hito::before{content:"";position:absolute;left:-28px;top:6px;width:16px;height:16px;border-radius:50%;background:var(--az);border:3px solid #fff}
+.hito small{font-weight:700;color:var(--acc);font-size:13px}.hito h3{font-size:19px;margin:2px 0 4px}.hito p{color:var(--mut);font-size:14.5px}
+/* preguntas */
+details{background:var(--card);border-radius:18px;padding:18px 22px;margin-bottom:10px}
+summary{cursor:pointer;font-weight:700;font-size:16px;list-style:none;display:flex;justify-content:space-between;align-items:center}
+summary::after{content:"add";font-family:"Material Symbols Rounded";font-size:22px;color:var(--acc);transition:transform .25s}
+details[open] summary::after{transform:rotate(45deg)}details p{color:var(--mut);margin-top:10px;font-size:15px}
+/* ficha */
+dl{display:grid;grid-template-columns:200px 1fr;background:var(--card);border-radius:22px;overflow:hidden}
+dt,dd{padding:14px 22px;font-size:14.5px}dt{font-weight:700;color:var(--mut)}dd{font-weight:500}
+dt:not(:first-of-type),dd:not(:first-of-type){border-top:1.5px solid #fff}
+/* créditos */
+.persona{text-align:center}.persona img,.persona .ini{width:96px;height:96px;border-radius:50%;object-fit:cover;margin:4px auto 14px;display:block}
+.persona .ini{background:var(--az);display:grid;place-items:center;font:800 38px Manrope;color:#fff}
+.persona .rol{color:var(--acc);font-weight:600;font-size:13.5px;margin-bottom:8px}
+/* sobre mí */
+.yo{display:grid;grid-template-columns:200px 1fr;gap:44px;align-items:center}
+.yo .foto{width:200px;height:200px;border-radius:50%;object-fit:cover;box-shadow:0 0 0 8px var(--az)}
+.yo h2{margin-bottom:4px}.yo .rol{color:var(--acc);font-weight:700;margin-bottom:16px}
+.yo p.lead{margin-bottom:22px}
+.redes{display:flex;gap:12px;flex-wrap:wrap}
+.redes a{display:flex;flex-direction:column;background:var(--card);border-radius:18px;padding:14px 20px;min-width:190px;transition:background .2s}
+.redes a:hover{background:var(--az3)}.redes small{font:700 11px Inter;letter-spacing:1px;text-transform:uppercase;color:var(--mut)}.redes b{font-size:15px}
+.guino{margin-top:18px;font-style:italic;color:var(--mut);font-size:14px}
+/* apóyanos */
+.kofi{display:grid;grid-template-columns:1.3fr 1fr;gap:34px;align-items:center}
+.kofi img{width:100%;border-radius:22px;display:block}
+.otras{margin-top:18px;font-size:14px;color:var(--mut)}
+footer{padding:40px clamp(28px,6vw,96px);color:var(--mut);font-size:13.5px;border-top:1.5px solid #F0F4FA;display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}
+/* pegatinas de anime en la esquina: se asoman, saltan al pasar el mouse y Beatrice opina */
+.pegatinas{position:fixed;right:22px;bottom:18px;z-index:30;display:flex;align-items:flex-end}
+.peg{position:relative;width:78px;height:78px;border-radius:50%;border:4px solid #fff;background:#fff;box-shadow:0 8px 22px rgba(22,33,58,.18);margin-left:-18px;cursor:pointer;
+ transition:transform .35s cubic-bezier(.3,1.6,.5,1);animation:asoma .7s cubic-bezier(.3,1.5,.5,1) backwards}
+.peg img{width:100%;height:100%;border-radius:50%;object-fit:cover;display:block}
+.peg:nth-child(1){transform:rotate(-10deg);animation-delay:2.1s}.peg:nth-child(2){transform:rotate(4deg) translateY(-8px);animation-delay:2.25s;z-index:1}.peg:nth-child(3){transform:rotate(12deg);animation-delay:2.4s;z-index:2}
+.peg:hover{transform:translateY(-14px) rotate(0) scale(1.12);z-index:3}
+.peg span{position:absolute;bottom:92px;right:-6px;white-space:nowrap;background:#fff;color:var(--ink);font:600 13px Inter;padding:7px 12px;border-radius:14px 14px 4px 14px;box-shadow:0 6px 18px rgba(22,33,58,.16);opacity:0;transform:translateY(6px);transition:.25s;pointer-events:none}
+.peg:hover span{opacity:1;transform:none}
+@keyframes asoma{from{transform:translateY(120px) rotate(0)}}
+@media (max-width:920px){.pegatinas{right:10px;bottom:10px}.peg{width:56px;height:56px;border-width:3px;margin-left:-14px}.peg span{bottom:66px}}
+@media (prefers-reduced-motion:reduce){.peg{animation:none}}
+/* ---------- apertura: estrella → logo, y el contenido se llena de blanco ---------- */
+#intro{position:fixed;inset:0;z-index:50;background:var(--az);pointer-events:none}
+#intro canvas{width:100%;height:100%;display:block}
+/* ---------- móvil ---------- */
+.top{display:none}
+@media (max-width:920px){
+ :root{--sb:0px}
+ .top{display:flex;position:sticky;top:0;z-index:20;align-items:center;gap:10px;background:var(--az);padding:12px 16px}
+ .top img{width:34px}.top b{font:800 17px Manrope;flex:1}.top button{border:0;background:#fff;border-radius:12px;width:42px;height:42px;cursor:pointer}
+ aside{z-index:40;width:300px;transform:translateX(-102%);transition:transform .35s cubic-bezier(.2,.8,.2,1);box-shadow:0 0 60px rgba(0,0,0,.25)}
+ aside.abierta{transform:none}
+ .velo{position:fixed;inset:0;z-index:35;background:rgba(10,16,30,.35);opacity:0;pointer-events:none;transition:opacity .3s}aside.abierta+.velo{opacity:1;pointer-events:auto}
+ main{border-radius:0}
+ .hero,.descarga,.kofi,.yo,.capt{grid-template-columns:1fr}.g3,.g4{grid-template-columns:1fr 1fr}.g2{grid-template-columns:1fr}
+ .yo{text-align:center}.yo .foto{margin:0 auto}.redes{justify-content:center}
+ .s{padding:56px 22px}.hero{padding-top:40px}
+ dl{grid-template-columns:1fr}dt{padding-bottom:0}dd{border-top:0!important}
+}
+@media (max-width:560px){.g3,.g4{grid-template-columns:1fr}}
+@media (prefers-reduced-motion:reduce){#intro{display:none}*{transition:none!important}}
+</style></head>
+<body>
+<div id="intro"><canvas></canvas></div>
+<div class="top"><img src="extra/logo.png" alt=""><b>Quantum Linux</b><button aria-label="Menú" onclick="document.querySelector('aside').classList.toggle('abierta')"><span class="ms">menu</span></button></div>
+<aside>
+ <div class="brand"><img src="extra/logo.png" alt=""><div><b>Quantum Linux</b><small>Versión 2.0.3 «Pulsar»</small></div></div>
+ <div class="sep"></div>
+ <nav>
+  <div class="lengua"></div>
+  <h6>Empieza</h6>
+  <a href="#inicio"><span class="ms">home</span>Inicio</a>
+  <a href="#nuevo"><span class="ms">auto_awesome</span>Lo nuevo</a>
+  <a href="#por-que"><span class="ms">favorite</span>Por qué Quantum</a>
+  <a href="#capturas"><span class="ms">photo_library</span>Capturas</a>
+  <h6>Instala</h6>
+  <a href="#descargar"><span class="ms">download</span>Descargar</a>
+  <a href="#desde-windows"><span class="ms">swap_horiz</span>Desde Windows</a>
+  <a href="#comparacion"><span class="ms">compare_arrows</span>Comparación</a>
+  <h6>Ayuda</h6>
+  <a href="#preguntas"><span class="ms">help</span>Preguntas</a>
+  <a href="#ficha"><span class="ms">memory</span>Ficha técnica</a>
+  <a href="#historial"><span class="ms">history</span>Historial</a>
+  <h6>Conoce Quantum</h6>
+  <a href="#creditos"><span class="ms">groups</span>Créditos</a>
+  <a href="#sobre-mi"><span class="ms">face</span>Sobre mí</a>
+  <a href="#apoyanos"><span class="ms">coffee</span>Apóyanos</a>
+ </nav>
+ <div class="pie"><a class="btn pri" href="#descargar"><span class="ms">download</span>Descargar gratis</a><div class="lang"><a class="on" href="#">ES</a>·<a href="#">EN</a></div></div>
+</aside>
+<div class="velo" onclick="document.querySelector('aside').classList.remove('abierta')"></div>
+<main>
+ <section class="s hero" id="inicio">
+  <div><div class="kick"><i></i>Nuevo · Quantum Linux 2.0 «Pulsar»</div>
+   <h1>Como Windows,<br><span>pero mejor.</span></h1>
+   <p class="lead">Una distro basada en Arch Linux, gratis y sin anuncios, para quienes vienen de Windows y para jugar. Ahora con apps de Android, widgets y un Centro Quantum nuevo.</p>
+   <div class="acciones"><a class="btn pri" href="#descargar"><span class="ms">download</span>Descargar gratis</a><a class="btn sec" href="#nuevo"><span class="ms">auto_awesome</span>Lo nuevo de la 2.0</a></div>
+   <div class="chips"><span class="chip"><span class="ms">album</span>ISO de 3,5 GB</span><span class="chip"><span class="ms">sports_esports</span>Steam y Proton listos</span><span class="chip"><span class="ms">translate</span>Español · English · Português</span></div></div>
+  <div class="marco"><span class="est"></span><img src="assets/img/2-escritorio.webp" alt="Escritorio de Quantum Linux 2.0"></div>
+ </section>
+ <section class="s" id="nuevo"><div class="kick"><i></i>Lo nuevo</div><h2>Quantum 2.0 «Pulsar»</h2><p class="lead">La actualización más grande hasta ahora. Si ya tienes Quantum, llega sola con «Actualizar».</p>
+  <div class="grid g3">
+   <div class="card"><span class="tag">Nuevo</span><h3>Centro Quantum rediseñado</h3><p>Claro, en azul pastel y con una barra lateral líquida. Se abre al encender, con todo lo que necesitas.</p></div>
+   <div class="card"><span class="ms">android</span><h3>Andrómeda</h3><p>Tus apps y juegos de Android en el PC: desde Explorar, con Aurora Store o con doble clic en un .apk.</p></div>
+   <div class="card"><span class="ms">smartphone</span><h3>Quantum Link</h3><p>Conecta tu celular: notificaciones en el PC, archivos de ida y vuelta y copiar y pegar entre los dos.</p></div>
+   <div class="card"><span class="ms">widgets</span><h3>Widgets en el escritorio</h3><p>Reloj, clima, notas y uso del PC sobre tu fondo.</p></div>
+   <div class="card"><span class="ms">sports_esports</span><h3>Controles en Fotón</h3><p>Prueba botones y vibración, y mira cuánta batería le queda a tu control.</p></div>
+   <div class="card"><span class="ms">health_and_safety</span><h3>Quantum Salud</h3><p>Revisa tu PC y arregla los problemas más comunes sin comandos.</p></div>
+  </div></section>
+ <section class="s" id="por-que"><div class="kick"><i></i>Por qué Quantum</div><h2>Todo lo bueno de Linux, sin lo difícil</h2><p class="lead">Lo que ya conoces de Windows, sin lo que te molesta.</p>
+  <div class="grid g3">
+   <div class="card"><span class="ms">sports_esports</span><h3>Hecho para jugar</h3><p>Steam con Proton listo, kernel Zen, modo juego y Fotón: tus juegos de Steam, Epic, GOG y Windows en un solo lugar.</p></div>
+   <div class="card"><span class="ms">desktop_windows</span><h3>Fácil si vienes de Windows</h3><p>Barra de tareas, menú Inicio y los atajos de siempre. Los .exe se abren con doble clic.</p></div>
+   <div class="card"><span class="ms">storefront</span><h3>Quantum Store</h3><p>Una sola tienda para todo: los repos de Arch, Flathub y AUR. Buscas, haces clic y listo.</p></div>
+   <div class="card"><span class="ms">palette</span><h3>Tu estilo, al instante</h3><p>Modo claro u oscuro, estilos de escritorio y colores que se adaptan a tu fondo. Sin reiniciar.</p></div>
+   <div class="card"><span class="ms">verified_user</span><h3>Sin anuncios ni sorpresas</h3><p>Nada de publicidad, apps «sugeridas» ni reinicios forzados. Las actualizaciones las decides tú.</p></div>
+   <div class="card"><span class="ms">history</span><h3>Vuelve atrás si algo falla</h3><p>Antes de cada actualización se guarda una copia del sistema. Si algo sale mal, eliges la anterior al arrancar.</p></div>
+  </div></section>
+ <section class="s" id="capturas"><div class="kick"><i></i>Así se ve</div><h2>Bonito desde el primer clic</h2><p class="lead">Capturas reales de Quantum Linux 2.0.</p>
+  <div class="capt"><figure><img src="assets/img/2-escritorio.webp" alt=""><figcaption>Escritorio con widgets y el fondo Pulsar</figcaption></figure>
+   <div class="col"><figure><img src="assets/img/2-inicio.webp" alt=""><figcaption>Menú Inicio</figcaption></figure><figure><img src="assets/img/2-andromeda.webp" alt=""><figcaption>Andrómeda</figcaption></figure></div></div></section>
+ <section class="s" id="descargar"><div class="kick"><i></i>Instalar</div><h2>Descarga Quantum 2.0</h2><p class="lead">Pruébalo desde un USB sin instalar nada. Si te gusta, instálalo junto a Windows con un par de clics.</p>
+  <div class="descarga">
+   <div class="iso"><span class="tag" style="background:#fff">Beta pública</span><h3>Quantum Linux 2.0 «Pulsar»</h3><code>quantumlinux-2.0-2026.11.13-x86_64.iso</code>
+    <div class="datos"><span>3,5 GB</span><span>UEFI y BIOS</span><span>Arranque seguro</span><span>Se actualiza sola a la 2.0.3</span></div>
+    <a class="btn pri" href="https://sourceforge.net/projects/quantum-linux/files/2.0/quantumlinux-2.0-2026.11.13-x86_64.iso/download"><span class="ms">download</span>Descargar ISO</a></div>
+   <div class="card"><h3>En 3 pasos</h3><ol class="pasos"><li><div><b>Descarga el ISO</b><span>3,5 GB, directo desde SourceForge.</span></div></li><li><div><b>Grábalo en un USB</b><span>Con Ventoy, balenaEtcher o Rufus (8 GB o más).</span></div></li><li><div><b>Arranca e instala</b><span>Pulsa «Instalar Quantum». «Instalar junto a Windows» ya viene elegido.</span></div></li></ol></div>
+  </div></section>
+ <section class="s" id="desde-windows"><div class="kick"><i></i>Desde Windows</div><h2>Instala y trae tus cosas desde Windows</h2><p class="lead">Sin tocar la BIOS y sin perder nada: tus archivos, tu fondo, tus redes Wi-Fi y tus juegos de Steam.</p>
+  <div class="grid g2"><div class="card"><span class="tag">Beta</span><h3>Instalar Quantum</h3><p>Lo abres, respondes unas preguntas y conectas un pendrive. Quantum se instala solo junto a Windows. Para Windows 10 y 11 · 8 MB.</p><br><a class="btn az" href="descargas/Instalar-Quantum.exe"><span class="ms">download</span>Descargar instalador</a></div>
+   <div class="card"><span class="ms">move_to_inbox</span><h3>Pasar a Quantum</h3><p>Copia a un pendrive lo que quieras llevar. Al conectarlo en Quantum, cada cosa va a su lugar. No se instala · 6 MB.</p><br><a class="btn az" href="descargas/Pasar-a-Quantum.exe"><span class="ms">download</span>Descargar para Windows</a></div></div></section>
+ <section class="s" id="comparacion"><div class="kick"><i></i>Comparación</div><h2>Windows 11 vs Quantum</h2><p class="lead">Lo mismo que haces hoy, sin pagar ni pedir permiso.</p>
+  <table><tr><th></th><th>Windows 11</th><th>Quantum Linux</th></tr>
+   <tr><td>Precio</td><td>Licencia de pago</td><td><span class="ms">check_circle</span>Gratis</td></tr>
+   <tr><td>Anuncios y apps sugeridas</td><td>Sí, en el menú Inicio</td><td><span class="ms">check_circle</span>Ninguno</td></tr>
+   <tr><td>Pide TPM 2.0 y CPU reciente</td><td>Sí</td><td><span class="ms">check_circle</span>No</td></tr>
+   <tr><td>Apps de Android</td><td>Ya no (se quitó)</td><td><span class="ms">check_circle</span>Sí, con Andrómeda</td></tr>
+   <tr><td>Reinicios por actualizaciones</td><td>Automáticos</td><td><span class="ms">check_circle</span>Cuando tú quieras</td></tr>
+   <tr><td>Cuenta obligatoria al instalar</td><td>Cuenta de Microsoft</td><td><span class="ms">check_circle</span>No</td></tr></table></section>
+ <section class="s" id="preguntas"><div class="kick"><i></i>Preguntas</div><h2>Preguntas frecuentes</h2><p class="lead">Lo que más nos preguntan en el Discord.</p>
+  <details open><summary>¿Es gratis de verdad?</summary><p>Sí. Quantum Linux es gratis y de código abierto. No hay versión de pago, ni suscripciones, ni anuncios.</p></details>
+  <details><summary>¿Funcionan mis juegos de Windows?</summary><p>Muchísimos sí, gracias a Steam y Proton. Algunos juegos con antitrampas (como Valorant) todavía no funcionan en Linux.</p></details>
+  <details><summary>¿Necesito saber usar la terminal?</summary><p>No. Instalas apps desde Quantum Store, cambias ajustes desde el Centro Quantum y actualizas con un botón.</p></details>
+  <details><summary>¿Puedo probarlo sin instalar?</summary><p>Sí. Al arrancar desde el USB entras a una sesión de prueba completa; nada cambia en tu PC hasta que pulsas «Instalar Quantum».</p></details></section>
+ <section class="s" id="ficha"><div class="kick"><i></i>Para los curiosos</div><h2>Ficha técnica</h2><p class="lead">Lo que hay debajo.</p>
+  <dl><dt>Versión</dt><dd>2.0 «Pulsar» (10 de noviembre de 2026), actualizada a 2.0.3</dd><dt>Basada en</dt><dd>Arch Linux (actualización continua)</dd><dt>Kernel</dt><dd>linux-zen</dd><dt>Escritorio</dt><dd>Quantum Shell (Quickshell/QML) sobre Wayfire 0.11 (Wayland)</dd><dt>Sistema de archivos</dt><dd>Btrfs con Snapper: copia del sistema antes de cada actualización</dd><dt>Paquetes</dt><dd>pacman (Arch y repo propio [quantum], firmado) · Flatpak · AUR</dd></dl></section>
+ <section class="s" id="historial"><div class="kick"><i></i>Historial</div><h2>Cómo ha crecido</h2><p class="lead">Las mejoras llegan solas con «Actualizar».</p>
+  <div class="linea"><div class="hito"><small>Dic 2026</small><h3>2.0.3 · Centro Quantum nuevo y Quantum Link</h3><p>Centro Quantum rediseñado, Quantum Link, Galería de estilos y Quantum Salud.</p></div>
+   <div class="hito"><small>10 nov 2026</small><h3>Quantum 2.0 «Pulsar»</h3><p>Andrómeda, widgets, Modos, antivirus, controles en Fotón y logo nuevo.</p></div>
+   <div class="hito"><small>20 oct 2026</small><h3>Quantum Linux 1.0 «Quark»</h3><p>Primera versión pública (beta): Quantum Shell, Centro Quantum, Quantum Store y Fotón.</p></div></div></section>
+ <section class="s" id="creditos"><div class="kick"><i></i>Créditos</div><h2>Hecho con la comunidad</h2><p class="lead">Quantum Linux existe gracias a estas personas.</p>
+  <div class="grid g3">
+   <div class="card persona"><img src="assets/img/telmo.webp" alt=""><h3>Telmo</h3><div class="rol">Creador del proyecto</div><p>Idea, diseño y desarrollo de Quantum Linux… supongo.</p></div>
+   <div class="card persona"><img src="assets/img/lauty.webp" alt=""><h3>Lauty</h3><div class="rol">Multiusos</div><p>Primer colaborador oficial. Creó el Discord de Quantum y ayuda en todo.</p></div>
+   <div class="card persona"><img src="assets/img/naoko.webp" alt=""><h3>Naoko</h3><div class="rol">Soporte y comunidad</div><p>Responde dudas en el Discord y acompaña a quienes llegan a Quantum.</p></div>
+   <div class="card persona"><img src="assets/img/interactive-proyects.webp" alt=""><h3>Interactive proyects</h3><div class="rol">Diseño web y Aurora</div><p>Mejoró esta página y adaptó MacShell a Quantum: así nació Aurora.</p></div>
+   <div class="card persona"><span class="ini">0</span><h3>0-ss</h3><div class="rol">Creó MacShell</div><p>Creador de MacShell, la base de Aurora, con licencia libre.</p></div>
+   <div class="card persona"><img src="assets/img/ilyamiro.webp" alt=""><h3>ilyamiro</h3><div class="rol">Inspiró Serpantium</div><p>Creador de Serpantinum, el escritorio que inspiró a Serpantium.</p></div>
+  </div></section>
+ <section class="s" id="sobre-mi"><div class="kick"><i></i>Sobre mí</div>
+  <div class="yo"><img class="foto" src="assets/img/telmo.webp" alt="Foto de Telmo (Beatrice)">
+   <div><h2>Hola, soy Telmo</h2><div class="rol">Creador de Quantum Linux</div>
+    <p class="lead">Hago Quantum para que pasarse de Windows sea fácil y para jugar sin complicarse. Lo construyo en mi tiempo libre, junto a la comunidad que lo prueba y lo mejora cada semana. Si te gusta, compártelo: eso ayuda muchísimo.</p>
+    <div class="redes"><a href="https://www.tiktok.com/@quantum.os"><small>TikTok</small><b>@quantum.os</b></a><a href="https://discord.gg/cKzypYQsM"><small>Discord</small><b>discord.gg/cKzypYQsM</b></a><a href="https://github.com/QuantumLinux-arch"><small>GitHub</small><b>QuantumLinux-arch</b></a></div>
+    <p class="guino">Y Beatrice vigila esta página desde la foto… supongo.</p></div></div></section>
+ <section class="s" id="apoyanos"><div class="kick"><i></i>Apóyanos</div>
+  <div class="kofi"><img src="extra/kofi.png" alt="Apoya a Quantum Linux en Ko-fi">
+   <div><h2>Invítame un café</h2><p class="lead">Quantum es gratis y siempre lo será. Si quieres ayudar a que siga creciendo, puedes apoyarlo en Ko-fi.</p>
+    <a class="btn az" href="https://ko-fi.com/quantumlinux"><span class="ms">coffee</span>Apoyar en Ko-fi</a>
+    <p class="otras">Otras formas de ayudar: compartir Quantum, reportar errores desde Ayuda y sugerencias o crear estilos para la Galería.</p></div></div></section>
+ <footer><span>Quantum Linux · Como Windows, pero mejor. Hecho con la comunidad.</span><span>Software libre · GPL-3.0</span></footer>
+</main>
+<div class="pegatinas" aria-hidden="true">
+ <div class="peg"><img src="extra/anime-16.webp" alt=""><span>¡Bienvenido!</span></div>
+ <div class="peg"><img src="extra/anime-17.webp" alt=""><span>¿Ya lo descargaste?</span></div>
+ <div class="peg"><img src="extra/anime-18.webp" alt=""><span>Esta web es mía… supongo.</span></div>
+</div>
+<script>
+// ---------- lengua líquida: sigue a la sección visible, con el borde de adelante primero y rebote del de atrás ----------
+const nav=document.querySelector('nav'),lengua=nav.querySelector('.lengua'),links=[...nav.querySelectorAll('a')];
+const spring=x=>x<=0?0:1-Math.exp(-6.5*x)*Math.cos(10*x),lerp=(a,b,k)=>a+(b-a)*k;
+let cur=-1,y0=0,y1=42,anim=null;
+const R=19;function centro(a){return a.offsetTop+R}
+function ir(i,animar=true){if(i===cur)return;const a=links[i];links.forEach(l=>l.classList.toggle('on',l===a));const yA=(y0+y1)/2,yB=centro(a);cur=i;
+ if(!animar||y0===0&&anim===null&&!document.body.dataset.listo){y0=yB-R;y1=yB+R;pinta(12);return;}
+ cancelAnimationFrame(anim);const t0=performance.now(),abajo=yB>=yA;
+ (function paso(){const s=(performance.now()-t0)/1000,lead=spring(Math.min(1,s/.5)),lag=spring(Math.min(1,Math.max(0,(s-.1)/.65)));
+  const kt=abajo?lag:lead,kb=abajo?lead:lag;y0=lerp(yA-R,yB-R,kt);y1=Math.max(y0+20,lerp(yA+R,yB+R,kb));pinta(12+Math.min(40,Math.max(0,(y1-y0)-2*R)*.14));
+  if(s<.75)anim=requestAnimationFrame(paso);else{y0=yB-R;y1=yB+R;pinta(12);anim=null;}})();}
+function pinta(xl){lengua.style.top=y0+'px';lengua.style.height=(y1-y0)+'px';lengua.style.left=xl+'px';}
+// la sección visible manda
+const secs=links.map(a=>document.querySelector(a.getAttribute('href')));
+function espia(){let i=0;const m=innerHeight*.35;secs.forEach((s,j)=>{if(s.getBoundingClientRect().top<m)i=j;});ir(i);}
+addEventListener('scroll',espia,{passive:true});
+links.forEach((a,i)=>a.addEventListener('click',()=>{document.querySelector('aside').classList.remove('abierta');}));
+ir(0,false);
+// ---------- apertura: estrella de 4 puntas → logo → viaja a la barra; el contenido se llena de blanco con una ola ----------
+(function(){const box=document.getElementById('intro');if(matchMedia('(prefers-reduced-motion: reduce)').matches||sessionStorage.qIntro||new URLSearchParams(location.search).has('sinintro')){box.remove();document.body.dataset.listo=1;return;}
+ sessionStorage.qIntro=1;const cv=box.querySelector('canvas'),X=cv.getContext('2d'),dpr=devicePixelRatio||1;let W,H;function rs(){W=innerWidth;H=innerHeight;cv.width=W*dpr;cv.height=H*dpr;X.setTransform(dpr,0,0,dpr,0,0);}rs();
+ const logo=new Image();logo.src='extra/logo.png';const destino=document.querySelector(innerWidth>920?'.brand img':'.top img').getBoundingClientRect();
+ const cl=x=>Math.max(0,Math.min(1,x)),P=(t,a,d)=>cl((t-a)/d),eIO=x=>x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2,back=x=>{const c1=1.6,c3=c1+1;return 1+c3*Math.pow(x-1,3)+c1*Math.pow(x-1,2);};
+ const SB=innerWidth>920?290:0,t0=performance.now();
+ function estrella(cx,cy,r){X.beginPath();X.moveTo(cx,cy-r);X.quadraticCurveTo(cx+r*.12,cy-r*.12,cx+r,cy);X.quadraticCurveTo(cx+r*.12,cy+r*.12,cx,cy+r);X.quadraticCurveTo(cx-r*.12,cy+r*.12,cx-r,cy);X.quadraticCurveTo(cx-r*.12,cy-r*.12,cx,cy-r);X.fill();}
+ (function f(){const t=(performance.now()-t0)/1000;X.clearRect(0,0,W,H);X.fillStyle='#A9CCF7';X.fillRect(0,0,W,H);
+  const k=eIO(P(t,1.0,.7)),L=lerp(H+30,-40,k),A=26*(1-k)+2;X.fillStyle='#fff';X.beginPath();X.moveTo(SB,H);for(let x=SB;x<=W;x+=12)X.lineTo(x,L+Math.sin(x*.012+t*9)*A+Math.sin(x*.031-t*6)*A*.4);X.lineTo(W,H);X.closePath();X.fill();
+  const s1=spring(P(t,.1,.7)),mo=eIO(P(t,.5,.3)),fly=eIO(P(t,.8,.5));
+  if(mo<1){X.save();X.globalAlpha=1-mo;X.fillStyle='#fff';X.translate(W/2,H/2);X.rotate((1-s1)*-.6);estrella(0,0,70*s1);X.restore();}
+  if(mo>0&&fly<1){const x=lerp(W/2,destino.left+destino.width/2,fly),y=lerp(H/2,destino.top+destino.height/2,fly),s=lerp(130,destino.width,fly)*lerp(.4,1,back(P(t,.5,.4)));X.globalAlpha=mo;X.drawImage(logo,x-s/2,y-s/2,s,s);X.globalAlpha=1;}
+  box.style.opacity=1-P(t,1.7,.3);if(t<2.0)requestAnimationFrame(f);else{box.remove();document.body.dataset.listo=1;}})();})();
+</script>
+</body></html>

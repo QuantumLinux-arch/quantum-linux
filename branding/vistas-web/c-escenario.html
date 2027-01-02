@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Boceto C · Escenario · Quantum Linux 3.0</title>
+<link rel="icon" href="media/quantum-mark.svg">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL@20..48,400..600,0..1&display=block" rel="stylesheet">
+<link rel="stylesheet" href="qweb.css">
+<style>
+/* ---------- 1. QUÁSAR: el agujero negro se ve a través de las letras; al bajar, entras por la Á ---------- */
+#portada { height: 300vh; position: relative; }
+#portada .pin { position: sticky; top: 0; height: 100vh; overflow: hidden; }
+#bh { position: absolute; inset: 0; width: 100%; height: 100%; filter: grayscale(1) brightness(.8); transition: filter 1.6s var(--ease); }
+#bh.sin-gl { background: url(media/quasar-poster.webp) center/cover; }
+body.color #bh { filter: none; }
+#mascara { position: absolute; inset: 0; width: 100%; height: 100%; will-change: transform; }
+#mascara text { font: 900 330px Inter, sans-serif; letter-spacing: -18px; }
+.arriba, .abajo { position: absolute; left: 0; right: 0; text-align: center; z-index: 2; will-change: opacity, transform; }
+.arriba { top: 16vh; }
+.abajo { bottom: 12vh; }
+.arriba .kick { margin-bottom: 0; }
+.abajo p { font-size: clamp(22px, 2.6vw, 36px); font-weight: 800; letter-spacing: -.02em; color: #8A8C9C; transition: color 1s; }
+body.color .abajo p { color: #fff; }
+.abajo p .grad { background-image: linear-gradient(#8A8C9C, #8A8C9C); transition: background 1s; }
+body.color .abajo p .grad { background-image: var(--g); }
+.abajo .acc { display: flex; gap: 14px; justify-content: center; margin-top: 26px; flex-wrap: wrap; }
+.dentro { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; opacity: 0; pointer-events: none; z-index: 3; }
+.dentro h2 { font-size: clamp(44px, 7vw, 110px); text-shadow: 0 10px 60px #000; }
+.dentro p { color: #E0E1EA; margin-top: 16px; font-size: 20px; text-shadow: 0 2px 20px #000; }
+
+/* ---------- 2. Escenas: el texto pasa a la izquierda y la ventana de la derecha cambia ---------- */
+#escenas { position: relative; padding: 10vh 0; }
+#escenas .cols { display: grid; grid-template-columns: .9fr 1.1fr; gap: 5vw; }
+.textos section { min-height: 92vh; display: flex; flex-direction: column; justify-content: center; }
+.textos .n { font-size: 13px; font-weight: 800; letter-spacing: .2em; color: var(--dim); margin-bottom: 16px; }
+.textos .n b { color: var(--c1); }
+.textos h2 { font-size: clamp(40px, 5vw, 76px); }
+.textos p { color: var(--mut); font-size: 19px; margin-top: 18px; max-width: 480px; }
+.textos .tip { display: inline-flex; gap: 8px; align-items: center; margin-top: 22px; font-size: 14px; font-weight: 700; color: var(--menta); }
+.textos section { opacity: .18; transition: opacity .7s var(--ease); }
+.textos section.act { opacity: 1; }
+.escen { position: sticky; top: 0; height: 100vh; display: grid; place-items: center; }
+.marco { position: relative; width: 100%; aspect-ratio: 16/10.6; }
+.marco .ven { position: absolute; inset: 0; clip-path: circle(0% at var(--cx, 50%) var(--cy, 50%)); transition: clip-path 1.1s cubic-bezier(.7,0,.2,1); }
+.marco .ven.act { clip-path: circle(150% at var(--cx, 50%) var(--cy, 50%)); z-index: 2; }
+.marco .ven.sale { z-index: 1; clip-path: circle(150% at 50% 50%); }
+.marco .ven video, .marco .ven img { width: 100%; height: calc(100% - 30px); object-fit: cover; object-position: top; }
+.marco::before { content: ""; position: absolute; inset: -12%; background: radial-gradient(closest-side, rgba(106,92,255,.3), transparent); filter: blur(40px); z-index: -1; }
+.puntos { position: absolute; right: -34px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 10px; }
+.puntos i { width: 6px; height: 6px; border-radius: 99px; background: rgba(255,255,255,.2); transition: all .5s var(--back); }
+.puntos i.act { height: 26px; background: var(--g); }
+@media (max-width: 900px) { #escenas .cols { grid-template-columns: 1fr; } .escen { display: none; } .textos section { opacity: 1; min-height: 60vh; } }
+
+/* ---------- 3. De Quark a Quásar ---------- */
+#historia { padding: 18vh 0 14vh; overflow: hidden; }
+#historia h2 { text-align: center; }
+.linea { position: relative; display: grid; grid-template-columns: repeat(5, 1fr); gap: 16px; margin-top: 80px; }
+.linea::before { content: ""; position: absolute; left: 0; right: 0; top: 11px; height: 2px; background: rgba(255,255,255,.08); }
+.linea .prog { position: absolute; left: 0; top: 11px; height: 2px; width: 100%; background: var(--g); transform-origin: left; transform: scaleX(0); transition: transform 2.4s var(--ease); box-shadow: 0 0 14px var(--c2); }
+.linea.in .prog { transform: scaleX(1); }
+.hito { position: relative; padding-top: 44px; opacity: 0; transform: translateY(20px); transition: all .9s var(--ease); transition-delay: calc(var(--i) * 380ms + 200ms); }
+.linea.in .hito { opacity: 1; transform: none; }
+.hito::before { content: ""; position: absolute; left: 0; top: 4px; width: 16px; height: 16px; border-radius: 50%; background: var(--bg); border: 2px solid var(--c2); box-shadow: 0 0 0 5px var(--bg); }
+.hito.ult::before { background: var(--rojo); border-color: #ff9a7a; box-shadow: 0 0 0 5px var(--bg), 0 0 30px var(--rojo); }
+.hito small { color: var(--dim); font-weight: 700; font-size: 13px; }
+.hito h3 { font-size: 30px; margin: 6px 0 8px; }
+.hito p { color: var(--mut); font-size: 14.5px; }
+.hito.ult h3 { background: linear-gradient(100deg, #FFB199, var(--rojo)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+@media (max-width: 900px) { .linea { grid-template-columns: 1fr; } .linea::before, .linea .prog { display: none; } }
+
+/* ---------- 4. Hecho con la comunidad: el texto se enciende palabra por palabra al bajar ---------- */
+#comunidad { height: 200vh; position: relative; }
+#comunidad .pin { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; justify-content: center; }
+.leer { font-size: clamp(34px, 4.4vw, 64px); font-weight: 800; letter-spacing: -.03em; line-height: 1.12; max-width: 1100px; }
+.leer .w { color: rgba(255,255,255,.12); transition: color .3s; }
+.leer .w.on { color: #fff; }
+.leer .w.on.g { background: var(--g); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.gente { display: flex; gap: 22px; margin-top: 60px; flex-wrap: wrap; }
+.gente .p { display: flex; align-items: center; gap: 12px; padding: 8px 18px 8px 8px; border-radius: 99px; background: var(--card); border: 1px solid var(--line); opacity: 0; transform: translateY(20px); transition: all .7s var(--back); transition-delay: calc(var(--i) * 90ms); }
+#comunidad.fin .gente .p { opacity: 1; transform: none; }
+.gente img { width: 42px; height: 42px; border-radius: 50%; object-fit: cover; }
+.gente .in1 { width: 42px; height: 42px; border-radius: 50%; background: var(--g); display: grid; place-items: center; font-weight: 800; }
+.gente b { display: block; font-size: 15px; }
+.gente span { font-size: 12.5px; color: var(--mut); }
+
+/* ---------- 5. Descargar ---------- */
+#descargar { padding: 12vh 0; }
+.desc { display: grid; grid-template-columns: 1.1fr .9fr; gap: 16px; }
+.desc .grande { padding: clamp(30px, 5vw, 64px); border-radius: 32px; min-height: 460px; display: flex; flex-direction: column; justify-content: flex-end; position: relative; overflow: hidden; }
+.desc .grande img.bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .5; z-index: -2; transform: scale(1.1); transition: transform 2s var(--ease); }
+.desc .grande:hover img.bg { transform: scale(1.02); }
+.desc .grande::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(transparent, rgba(5,5,10,.92) 70%); }
+.desc .grande h2 { font-size: clamp(40px, 5vw, 72px); }
+.desc .grande p { color: #CFD1DD; margin: 12px 0 26px; }
+.desc .lado { display: grid; gap: 16px; }
+.desc .lado .spot { padding: 28px; }
+.desc .lado h3 { font-size: 22px; letter-spacing: -.02em; }
+.desc .lado p { color: var(--mut); font-size: 15px; margin: 6px 0 14px; }
+.desc .lado ul { list-style: none; display: grid; gap: 10px; }
+.desc .lado li { display: flex; gap: 10px; align-items: center; color: #D4D6E4; font-size: 15px; }
+.desc .lado li .ms { color: var(--menta); }
+@media (max-width: 900px) { .desc { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="boceto"><b>Boceto C</b> · Escenario <a href="index.html">ver los tres</a></div>
+
+<nav class="nav">
+  <a class="logo" href="#"><img src="media/logo.png" alt="">Quantum Linux</a>
+  <a class="l" href="#escenas">Novedades</a><a class="l" href="#historia">Historia</a><a class="l" href="#comunidad">Comunidad</a><a class="l" href="#descargar">Descargar</a>
+  <a class="btn pri" href="#descargar" data-magnet=".2"><span class="ms">download</span>Descargar</a>
+</nav>
+
+<!-- 1. Portada -->
+<section id="portada">
+  <div class="pin">
+    <canvas id="bh"></canvas>
+    <svg id="mascara" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <defs><linearGradient id="borde" x1="0" x2="1"><stop offset="0" stop-color="#4FD8FF"/><stop offset=".5" stop-color="#6A5CFF"/><stop offset="1" stop-color="#B14DFF"/></linearGradient><mask id="m"><rect width="1600" height="900" fill="#fff"/><text x="800" y="570" text-anchor="middle" fill="#000">QUÁSAR</text></mask></defs>
+      <rect width="1600" height="900" fill="#05050A" mask="url(#m)"/>
+      <text x="800" y="570" text-anchor="middle" fill="url(#borde)" opacity=".16" style="mix-blend-mode:screen">QUÁSAR</text>
+    </svg>
+    <div class="arriba" id="arriba"><span class="kick"><i>3.0</i>Quantum Linux · <b>ya disponible</b></span></div>
+    <div class="abajo" id="abajo">
+      <p>Como Windows, <span class="grad">pero mejor.</span></p>
+      <div class="acc"><a class="btn pri" href="#descargar" data-magnet><span class="ms">download</span>Descargar gratis</a><a class="btn sec" href="#escenas" data-magnet><span class="ms">expand_more</span>Entrar</a></div>
+    </div>
+    <div class="dentro" id="dentro"><div><h2>Siete cosas nuevas.</h2><p>Una por una. Sin apuro.</p></div></div>
+  </div>
+</section>
+
+<!-- 2. Escenas -->
+<section id="escenas">
+  <div class="wrap cols">
+    <div class="textos" id="textos">
+      <section><div class="n"><b>01</b> / 07 · SHADE</div><h2>Una IA que <span class="grad">te pregunta.</span></h2><p>Le pides algo con tus palabras, te muestra lo que va a hacer y espera tu «Hacerlo». Corre en tu PC, sin internet y sin cuentas.</p><span class="tip"><span class="ms">keyboard</span>Super + H</span></section>
+      <section><div class="n"><b>02</b> / 07 · BEER</div><h2>Tus .exe, <span class="grad">con doble clic.</span></h2><p>Beer abre programas de Windows sin configurar nada. Los deja en el menú con su ícono, y los juegos aparecen en Fotón.</p></section>
+      <section><div class="n"><b>03</b> / 07 · ACTUALIZACIONES</div><h2>Actualizar, <span class="grad">sin miedo.</span></h2><p>Ves qué llega y en qué etapa va. Antes de instalar se guarda una copia del sistema, por si algo falla.</p></section>
+      <section><div class="n"><b>04</b> / 07 · CRISTAL</div><h2>Clic derecho <span class="grad">de cristal.</span></h2><p>Ver, Ordenar por, Nuevo y Widgets a un clic. Al arrastrar un ícono, una malla te muestra dónde va a caer.</p></section>
+      <section><div class="n"><b>05</b> / 07 · FOTÓN</div><h2>Tu juego, <span class="grad">en grande.</span></h2><p>Fotón renovado: el juego elegido llena la ventana, con portada grande y botón Jugar. Abajo, tus recientes.</p></section>
+      <section><div class="n"><b>06</b> / 07 · STORE</div><h2>Busca lo que <span class="grad">quieres hacer.</span></h2><p>«Algo como Photoshop», «editar videos», «jugar con amigos». La Store nueva entiende lo que buscas.</p></section>
+      <section><div class="n"><b>07</b> / 07 · QUÁSAR</div><h2>Un fondo que <span class="grad">absorbe la luz.</span></h2><p>Un agujero negro rojo que curva la luz a su alrededor, dibujado en vivo por tu gráfica.</p></section>
+    </div>
+    <div class="escen">
+      <div class="marco" id="marco">
+        <div class="ven"><div class="bar">Shade<span>— ▢ ✕</span></div><video data-auto src="media/shade.mp4" poster="media/shade.webp"></video></div>
+        <div class="ven"><div class="bar">Beer<span>— ▢ ✕</span></div><img src="media/beer.webp" alt=""></div>
+        <div class="ven"><div class="bar">Actualizaciones<span>— ▢ ✕</span></div><video data-auto src="media/act.mp4" poster="media/act.webp"></video></div>
+        <div class="ven"><div class="bar">Escritorio<span>— ▢ ✕</span></div><video data-auto src="media/malla.mp4" poster="media/malla.webp"></video></div>
+        <div class="ven"><div class="bar">Fotón<span>— ▢ ✕</span></div><video data-auto src="media/foton.mp4" poster="media/foton.webp"></video></div>
+        <div class="ven"><div class="bar">Quantum Store<span>— ▢ ✕</span></div><video data-auto src="media/store.mp4" poster="media/store.webp"></video></div>
+        <div class="ven"><div class="bar">Quantum 3.0<span>— ▢ ✕</span></div><img src="media/escritorio.webp" alt=""></div>
+        <div class="puntos" id="puntos"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 3. Historia -->
+<section id="historia">
+  <div class="wrap">
+    <h2 data-split="words">De Quark <span class="grad">a Quásar.</span></h2>
+    <div class="linea" data-in>
+      <i class="prog"></i>
+      <div class="hito" style="--i:0"><small>20 oct 2026</small><h3>1.0 Quark</h3><p>Nace Quantum Linux. A los cinco días, ya se instalaba desde Windows.</p></div>
+      <div class="hito" style="--i:1"><small>10 nov 2026</small><h3>2.0 Pulsar</h3><p>Apps de Android, widgets, modos y portugués.</p></div>
+      <div class="hito" style="--i:2"><small>13 dic 2026</small><h3>2.7</h3><p>Dedicada a la estabilidad, como propuso la comunidad.</p></div>
+      <div class="hito" style="--i:3"><small>24 dic 2026</small><h3>2.8 Navidad</h3><p>Nieve, Wi-Fi sin enredos y un escritorio más estable.</p></div>
+      <div class="hito ult" style="--i:4"><small>1 ene 2027</small><h3>3.0 Quásar</h3><p>Shade, Beer, Actualizaciones y un fondo que absorbe la luz.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- 4. Comunidad -->
+<section id="comunidad">
+  <div class="pin">
+    <div class="wrap">
+      <p class="leer" id="leer">Quantum no lo hace una empresa. Lo hacen <span class="g">personas que lo prueban, lo reportan y lo comparten.</span> Cada idea en TikTok y en Discord decide qué llega en la próxima versión.</p>
+      <div class="gente">
+        <div class="p" style="--i:0"><img src="media/telmo.webp" alt=""><div><b>Telmo</b><span>Creador del proyecto</span></div></div>
+        <div class="p" style="--i:1"><img src="media/lauty.webp" alt=""><div><b>Lauty</b><span>Multiusos</span></div></div>
+        <div class="p" style="--i:2"><img src="media/naoko.webp" alt=""><div><b>Naoko</b><span>Soporte y comunidad</span></div></div>
+        <div class="p" style="--i:3"><span class="in1">Y</span><div><b>Yzz</b><span>Dev del servidor</span></div></div>
+        <div class="p" style="--i:4"><img src="media/interactive-proyects.webp" alt=""><div><b>Interactive proyects</b><span>Diseño web y Aurora</span></div></div>
+        <div class="p" style="--i:5"><img src="media/ilyamiro.webp" alt=""><div><b>ilyamiro</b><span>Inspiró Serpantium</span></div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 5. Descargar -->
+<section id="descargar">
+  <div class="wrap desc">
+    <div class="spot grande" data-rev><img class="bg" src="media/quasar-poster.webp" alt="">
+      <span class="kick" style="align-self:flex-start"><i>3.0</i>Quásar · 1 de enero de 2027</span>
+      <h2 style="margin-top:20px">Empieza <span class="grad">hoy.</span></h2>
+      <p>Gratis, sin anuncios y sin cuentas. Pruébalo sin instalar y, si te gusta, instálalo en 10 minutos.</p>
+      <div><a class="btn pri" href="#" data-magnet><span class="ms">download</span>Descargar ISO · 4,8 GB</a></div>
+    </div>
+    <div class="lado">
+      <div class="spot" data-rev style="--d:100"><h3>Desde Windows</h3><p>Un instalador de 8 MB: responde unas preguntas, conecta un pendrive y listo.</p><a class="btn sec" href="#"><span class="ms">install_desktop</span>Instalador para Windows</a></div>
+      <div class="spot" data-rev style="--d:200"><h3>Lo que necesitas</h3><ul><li><span class="ms">memory_alt</span>4 GB de RAM (8 recomendado)</li><li><span class="ms">hard_drive</span>40 GB de disco</li><li><span class="ms">usb</span>Pendrive de 8 GB</li><li><span class="ms">verified_user</span>Funciona con Arranque seguro</li></ul></div>
+    </div>
+  </div>
+</section>
+
+<section class="cierre" data-in>
+  <div>
+    <div class="estrella"><div class="rayo"></div><svg viewBox="-100 -100 200 200"><path d="M0,-96 Q11,-11 96,0 Q11,11 0,96 Q-11,11 -96,0 Q-11,-11 0,-96Z"/></svg><img src="media/logo.png" alt="Quantum Linux"></div>
+    <h2 class="t1">Quantum Linux</h2>
+    <p class="sub t2" style="margin:14px auto 30px">Como Windows, pero mejor. Hecho con la comunidad.</p>
+    <div class="acc"><a class="btn pri" href="#descargar" data-magnet><span class="ms">download</span>Descargar gratis</a></div>
+  </div>
+</section>
+<footer class="pie"><div class="wrap"><span>Quantum Linux 3.0 «Quásar»</span><span>quantumlinux-arch.github.io</span></div></footer>
+
+<script src="media/quasar.js"></script>
+<script src="qweb.js"></script>
+<script>
+const $ = s => document.querySelector(s);
+// palabras del párrafo de la comunidad (las del <span class="g"> van con degradado)
+(() => { const el = $('#leer'); const out = []; el.childNodes.forEach(n => (n.textContent.match(/\S+/g) || []).forEach(w => out.push(`<span class="w${n.nodeType === 1 ? ' g' : ''}">${w}</span>`))); el.innerHTML = out.join(' '); })();
+Q.iniciar();
+
+// 1. Agujero negro de frente, en gris hasta el golpe
+const bh = new Q.Agujero($('#bh'), { dist: 21, elev: .16, roll: -.06, expo: 1.35, escala: .5, t0: .3, fov: 1.15 });
+setTimeout(() => document.body.classList.add('color'), 1300);
+let mx = 0, my = 0; addEventListener('pointermove', e => { mx = e.clientX / innerWidth - .5; my = e.clientY / innerHeight - .5; });
+Q.escena($('#portada'), p => {
+  // la palabra crece hacia la Á hasta que el agujero llena la pantalla
+  const z = Q.ease.in(Q.map(p, .0, .55));
+  $('#mascara').style.transform = `scale(${1 + z * 38})`;
+  $('#mascara').style.transformOrigin = '45.6% 53%';
+  $('#mascara').style.opacity = 1 - Q.map(p, .5, .58);
+  $('#arriba').style.opacity = $('#abajo').style.opacity = 1 - Q.map(p, 0, .15);
+  $('#abajo').style.transform = `translateY(${Q.map(p, 0, .2) * 60}px)`;
+  if (!bh.roto) bh.set({ dist: Q.lerp(21, 11, Q.ease.inOut(Q.map(p, .4, 1))), elev: .12 + Q.map(p, .4, 1) * .28 + my * .05, yaw: mx * .15, roll: -.08 - Q.map(p, .4, 1) * .3 });
+  const d = $('#dentro'); d.style.opacity = Q.map(p, .62, .74) - Q.map(p, .9, 1); d.style.transform = `scale(${.9 + Q.map(p, .62, .9) * .1})`;
+});
+
+// 2. Escenas: la ventana cambia con un círculo que se abre desde donde estaba el mouse
+const secs = [...document.querySelectorAll('#textos section')], vens = [...document.querySelectorAll('#marco .ven')], pts = [...document.querySelectorAll('#puntos i')];
+let actual = -1;
+const poner = k => {
+  if (k === actual) return;
+  vens.forEach((v, i) => { v.classList.toggle('sale', i === actual); v.classList.toggle('act', i === k); });
+  secs.forEach((s, i) => s.classList.toggle('act', i === k)); pts.forEach((s, i) => s.classList.toggle('act', i === k));
+  actual = k;
+};
+$('#marco').addEventListener('pointermove', e => { const r = e.currentTarget.getBoundingClientRect(); vens.forEach(v => { v.style.setProperty('--cx', (e.clientX - r.left) / r.width * 100 + '%'); v.style.setProperty('--cy', (e.clientY - r.top) / r.height * 100 + '%'); }); });
+const vigia = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) poner(secs.indexOf(e.target)); }), { rootMargin: '-45% 0px -45% 0px' });
+secs.forEach(s => vigia.observe(s)); poner(0);
+
+// 4. El texto se enciende palabra por palabra
+const ws = [...document.querySelectorAll('#leer .w')];
+Q.escena($('#comunidad'), p => { const k = Math.round(Q.map(p, .05, .7) * ws.length); ws.forEach((w, i) => w.classList.toggle('on', i < k)); $('#comunidad').classList.toggle('fin', p > .72); });
+</script>
+</body>
+</html>

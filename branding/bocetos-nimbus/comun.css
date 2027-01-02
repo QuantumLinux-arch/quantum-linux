@@ -1,0 +1,26 @@
+@font-face { font-family: "MSR"; src: url("file:///home/telmop/dev/distro/build/dev-home/.local/share/fonts/MaterialSymbolsRounded.ttf"); }
+:root { --bg: rgba(22,30,30,.86); --card: rgba(52,70,68,.55); --pri: #9fe0cc; --priFg: #0e2a24; --fg: #e8f1ee; --mut: #9fb3ae; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { width: 1920px; height: 1080px; overflow: hidden; font-family: Inter, sans-serif; color: var(--fg);
+  background: url("file:///home/telmop/dev/distro/build/assets/wallpapers/nucleo.png") center/cover; position: relative; }
+body::before { content: ""; position: absolute; inset: 0; background: linear-gradient(rgba(10,30,28,.35), rgba(10,20,20,.15)); }
+.i { font-family: "MSR"; font-size: 22px; line-height: 1; font-variation-settings: "FILL" 0; }
+.i.f { font-variation-settings: "FILL" 1; }
+.pill { position: absolute; top: 14px; height: 52px; border-radius: 18px; background: var(--bg); backdrop-filter: blur(14px);
+  display: flex; align-items: center; gap: 14px; padding: 0 14px; box-shadow: 0 8px 30px rgba(0,0,0,.35); }
+.logo { width: 34px; height: 34px; border-radius: 50%; background: var(--pri); display: grid; place-items: center; color: var(--priFg); }
+.ws { display: flex; gap: 6px; } .ws span { width: 26px; height: 14px; border-radius: 7px; background: rgba(255,255,255,.14); }
+.ws span.on { width: 50px; background: var(--pri); color: var(--priFg); font-size: 12px; font-weight: 800; display: grid; place-items: center; height: 26px; border-radius: 13px; }
+.clock { font-weight: 800; font-size: 19px; } .mut { color: var(--mut); } .small { font-size: 13px; }
+.bars { display: flex; gap: 3px; align-items: end; height: 18px; } .bars i { width: 4px; border-radius: 2px; background: var(--fg); }
+.panel { position: absolute; left: 50%; transform: translateX(-50%); top: 80px; width: 760px; border-radius: 34px; background: var(--bg);
+  backdrop-filter: blur(18px); padding: 22px 28px 28px; box-shadow: 0 20px 60px rgba(0,0,0,.45); }
+.tabs { display: flex; justify-content: center; gap: 6px; background: rgba(255,255,255,.06); border-radius: 22px; padding: 5px; width: fit-content; margin: 0 auto 22px; }
+.tab { display: flex; align-items: center; gap: 8px; padding: 9px 18px; border-radius: 18px; font-weight: 600; font-size: 15px; }
+.tab.on { background: var(--pri); color: var(--priFg); }
+.card { background: var(--card); border-radius: 26px; padding: 20px 22px; }
+.gear { width: 120px; height: 120px; display: grid; place-items: center; color: var(--priFg);
+  clip-path: polygon(50% 0%,61% 10%,75% 6%,80% 20%,94% 25%,90% 39%,100% 50%,90% 61%,94% 75%,80% 80%,75% 94%,61% 90%,50% 100%,39% 90%,25% 94%,20% 80%,6% 75%,10% 61%,0% 50%,10% 39%,6% 25%,20% 20%,25% 6%,39% 10%); background: var(--pri); }
+.btn { background: var(--pri); color: var(--priFg); border-radius: 22px; padding: 12px 20px; font-weight: 700; font-size: 15px; }
+.tag { position: absolute; left: 24px; bottom: 20px; font-weight: 800; font-size: 18px; color: #fff; background: rgba(0,0,0,.55); padding: 8px 14px; border-radius: 12px; }
+.slider { height: 10px; border-radius: 5px; background: rgba(255,255,255,.12); position: relative; } .slider b { position: absolute; inset: 0 auto 0 0; border-radius: 5px; background: var(--pri); }

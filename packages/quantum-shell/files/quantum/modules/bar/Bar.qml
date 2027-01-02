@@ -9,35 +9,72 @@ import qs.components
 // sueltas) o pegada (franja completa), según Personalizar. Con el modo «una sola
 // barra» no se muestra: todo va en la barra de tareas (Dock.qml).
 Variants {
-    model: Quickshell.screens
+    model: Wm.screens
 
     PanelWindow {
         id: bar
 
         required property ShellScreen modelData
 
-        readonly property bool floating: Atomic.on || Settings.layout.topBar.floating
+        readonly property bool floating: Settings.layout.topBar.floating
+        // Ocultar automáticamente: se asoma al llevar el mouse al borde de arriba (las ventanas usan toda la altura)
+        readonly property bool autohide: Settings.layout.topBar.autohide ?? false
+        property bool hovering: false
+        readonly property bool revealed: !autohide || hovering || Shell.controlCenterOpen || Shell.dashboardOpen
+        // transparencia elegida (0 = invisible) o la del vidrio
+        readonly property real bgOpacity: (Settings.layout.topBar.opacity ?? -1) >= 0 ? Settings.layout.topBar.opacity : Theme.glassOpacity("bar")
 
-        screen: modelData
-        visible: Settings.layout.style !== "single" && Settings.dock.position !== "top"
+        // Variants difiere la destrucción hasta el final del evento.
+        readonly property bool hasOutput: Wm.screens.includes(modelData)
+        screen: hasOutput ? modelData : null
+        visible: hasOutput && Settings.layout.style !== "single" && Settings.dock.position !== "top"
+        readonly property bool fsHidden: Wm.fullscreenOn(screen)
+        contentItem.opacity: fsHidden ? 0 : 1
+        WlrLayershell.layer: WlrLayer.Top
         WlrLayershell.namespace: "quantum-bar"
         anchors { top: true; left: true; right: true }
         implicitHeight: floating ? 54 : 46
-        exclusiveZone: implicitHeight
+        // La reserva NO cambia con la pantalla completa: si se soltaba, el área de trabajo cambiaba y Wayfire le
+        // quitaba la pantalla completa a la ventana maximizada (F11 o videos que no volvían a pantalla completa).
+        exclusiveZone: autohide ? 0 : implicitHeight
         color: "transparent"
+        mask: Region { item: bar.fsHidden ? null : bar.revealed ? fullArea : peek }
+        Item { id: fullArea; anchors.fill: parent }
+        // franja invisible de 3 px arriba para asomar la barra oculta
+        Item {
+            id: peek
+            anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
+            height: 3
+            HoverHandler { enabled: !bar.fsHidden; onHoveredChanged: if (hovered) { bar.hovering = true; hideTimer.interval = 1500; hideTimer.restart(); } }
+        }
+        Timer { id: hideTimer; interval: 700; onTriggered: bar.hovering = false }
+
+        Item {
+            id: content
+            anchors.fill: parent
+            opacity: bar.revealed ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: Theme.anim } }
+            transform: Translate {
+                y: bar.revealed ? 0 : -(bar.implicitHeight + 6)
+                Behavior on y { NumberAnimation { duration: Theme.anim; easing.type: Easing.OutCubic } }
+            }
+            HoverHandler {
+                enabled: !bar.fsHidden && bar.autohide
+                onHoveredChanged: { if (hovered) { hideTimer.stop(); bar.hovering = true; } else { hideTimer.interval = 700; hideTimer.restart(); } }
+            }
 
         // franja completa (modo pegada)
         Rectangle {
             anchors.fill: parent
             visible: !bar.floating
-            color: Theme.alpha(Theme.panelBase, Theme.glassOpacity("bar"))
-            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.alpha(Theme.fg, 0.08) }
+            color: Theme.alpha(Theme.panelBase, bar.bgOpacity)
+            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.alpha(Theme.fg, 0.08 * Math.min(1, bar.bgOpacity * 2)) }
         }
 
         component Section: Card {
             radius: height / 2
-            color: bar.floating ? Theme.alpha(Theme.panelBase, Theme.glassOpacity("bar")) : "transparent"
-            border.width: bar.floating ? 1 : 0
+            color: bar.floating ? Theme.alpha(Theme.panelBase, bar.bgOpacity) : "transparent"
+            border.width: bar.floating && bar.bgOpacity > 0.05 ? 1 : 0
             implicitHeight: 42
             implicitWidth: row.implicitWidth + 12
             default property alias content: row.data
@@ -77,7 +114,7 @@ Variants {
                 Layout.leftMargin: 4
                 Layout.rightMargin: 6
                 Layout.maximumWidth: bar.width * 0.3 - 40
-                text: activeApp.win ? Wm.nameFor(activeApp.win.appId) : "Quantum"
+                text: activeApp.win ? Wm.nameFor(activeApp.win.appId) : I18n.t("Quantum")
                 font.weight: Font.Bold
                 elide: Text.ElideRight
             }
@@ -90,6 +127,7 @@ Variants {
             anchors.verticalCenter: parent.verticalCenter
             anchors.verticalCenterOffset: bar.floating ? 3 : 0
             SystemArea { window: bar; compact: bar.width < 1300 }
+        }
         }
     }
 }

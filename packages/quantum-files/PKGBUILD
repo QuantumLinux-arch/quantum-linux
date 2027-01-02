@@ -2,12 +2,12 @@
 
 pkgname=quantum-files
 pkgver=1.0.0
-pkgrel=4
+pkgrel=14
 pkgdesc="Archivos: el explorador de archivos de Quantum Linux, fácil como el de Windows"
 arch=('any')
 url="https://github.com/quantum-linux"
 license=('GPL-3.0-or-later')
-depends=('python' 'python-pyqt6' 'python-gobject' 'qt6-declarative' 'qt6-svg' 'glib2' 'udisks2'
+depends=('quantum-settings' 'python' 'python-pyqt6' 'python-gobject' 'qt6-declarative' 'qt6-svg' 'glib2' 'udisks2'
          'libarchive' 'papirus-icon-theme' 'quantum-shell')
 optdepends=('kitty: «Abrir terminal aquí»'
             'gvfs: papelera y discos en más tipos de unidades')
@@ -22,6 +22,9 @@ package() {
   # precompilado: abre más rápido
   python -m compileall -q -j 0 -o 0 -o 1 -s "$pkgdir" -p / "$pkgdir/usr/lib/quantum-files"
   install -Dm755 "$startdir/files/quantum-files" "$pkgdir/usr/bin/quantum-files"
+  # íconos de los programas de Windows (.exe) como miniaturas
+  install -Dm755 "$startdir/files/quantum-exe-thumbnailer" "$pkgdir/usr/bin/quantum-exe-thumbnailer"
+  install -Dm644 "$startdir/files/quantum-exe.thumbnailer" "$pkgdir/usr/share/thumbnailers/quantum-exe.thumbnailer"
   install -Dm644 "$startdir/files/quantum-files.desktop" "$pkgdir/usr/share/applications/quantum-files.desktop"
   install -Dm644 "$startdir/files/quantum-files.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/quantum-files.svg"
 }

@@ -11,7 +11,7 @@ Window {
     minimumWidth: 760
     minimumHeight: 560
     visible: true
-    title: "Drivers"
+    title: tr.t("Drivers")
     color: theme.bg
 
     Theme { id: theme }
@@ -58,8 +58,8 @@ Window {
             Image { source: assetsDir + "/quantum-drivers.svg"; sourceSize: Qt.size(104, 104); Layout.preferredWidth: 52; Layout.preferredHeight: 52 }
             ColumnLayout {
                 spacing: 0
-                T { text: "Drivers"; font.pixelSize: 26; font.weight: Font.Black }
-                T { text: "Para que tu tarjeta gráfica rinda al máximo"; color: theme.muted }
+                T { text: tr.t("Drivers"); font.pixelSize: 26; font.weight: Font.Black }
+                T { text: tr.t("Para que tu tarjeta gráfica rinda al máximo"); color: theme.muted }
             }
         }
 
@@ -80,27 +80,27 @@ Window {
                 RowLayout {
                     spacing: 12
                     Sym { text: "rocket_launch"; size: 30; fill: 1; color: theme.cyan }
-                    T { Layout.fillWidth: true; text: "Tu NVIDIA puede rendir mucho más"; font.pixelSize: 22; font.weight: Font.Black }
+                    T { Layout.fillWidth: true; text: tr.t("Tu NVIDIA puede rendir mucho más"); font.pixelSize: 22; font.weight: Font.Black }
                 }
                 T {
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap; elide: Text.ElideNone
                     color: theme.muted
-                    text: win.need ? "Ahora usa un driver básico que no saca todo su poder: los juegos pueden ir lentos o no abrir. " +
-                                     "Instala el driver de NVIDIA (" + win.need.variantName + ") y aprovecha tu tarjeta al máximo." : ""
+                    text: win.need ? tr.t("Ahora usa un driver básico que no saca todo su poder: los juegos pueden ir lentos o no abrir. ") +
+                                     tr.t("Instala el driver de NVIDIA (") + win.need.variantName + tr.t(") y aprovecha tu tarjeta al máximo.") : ""
                 }
                 T {
                     visible: !!win.need && win.need.aur
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap; elide: Text.ElideNone
                     color: theme.muted; font.pixelSize: 12
-                    text: "Es una tarjeta antigua: su driver se prepara en tu PC y puede tardar unos 10 minutos."
+                    text: tr.t("Es una tarjeta antigua: su driver se prepara en tu PC y puede tardar unos 10 minutos.")
                 }
                 RowLayout {
                     Layout.topMargin: 6
                     spacing: 10
-                    Pill { primary: true; icon: "download"; text: "Instalar el driver"; onClicked: drivers.install() }
-                    Pill { text: "Más tarde"; onClicked: drivers.later() }
+                    Pill { primary: true; icon: "download"; text: tr.t("Instalar el driver"); onClicked: drivers.install() }
+                    Pill { text: tr.t("Más tarde"); onClicked: drivers.later() }
                 }
             }
         }
@@ -120,13 +120,13 @@ Window {
                 ColumnLayout {
                     Layout.fillWidth: true
                     spacing: 2
-                    T { text: "Todo listo"; font.pixelSize: 20; font.weight: Font.Black }
-                    T { Layout.fillWidth: true; text: "Tu tarjeta gráfica ya usa el mejor driver. No hay que hacer nada."; color: theme.muted }
+                    T { text: tr.t("Todo listo"); font.pixelSize: 20; font.weight: Font.Black }
+                    T { Layout.fillWidth: true; text: tr.t("Tu tarjeta gráfica ya usa el mejor driver. No hay que hacer nada."); color: theme.muted }
                 }
             }
         }
 
-        T { Layout.topMargin: 4; text: "Tus tarjetas gráficas"; font.pixelSize: 17; font.weight: Font.Bold }
+        T { Layout.topMargin: 4; text: tr.t("Tus tarjetas gráficas"); font.pixelSize: 17; font.weight: Font.Bold }
         Repeater {
             model: win.gpus
             Rectangle {
@@ -148,12 +148,12 @@ Window {
                         Layout.fillWidth: true
                         spacing: 2
                         T { Layout.fillWidth: true; text: gpuCard.modelData.name; font.weight: Font.Bold }
-                        T { text: "Driver: " + gpuCard.modelData.driver; color: theme.muted; font.pixelSize: 12 }
+                        T { text: tr.t("Driver: ") + gpuCard.modelData.driver; color: theme.muted; font.pixelSize: 12 }
                     }
                     Rectangle {
                         implicitWidth: st.implicitWidth + 22; implicitHeight: 28; radius: 14
                         color: gpuCard.modelData.needs ? theme.alpha("#FFB547", 0.18) : theme.alpha(theme.cyan, 0.16)
-                        T { id: st; anchors.centerIn: parent; text: gpuCard.modelData.needs ? "Falta el driver" : "Funcionando bien"
+                        T { id: st; anchors.centerIn: parent; text: gpuCard.modelData.needs ? tr.t("Falta el driver") : tr.t("Funcionando bien")
                             color: gpuCard.modelData.needs ? "#FFB547" : theme.cyan; font.pixelSize: 12; font.weight: Font.DemiBold }
                     }
                 }
@@ -161,7 +161,7 @@ Window {
         }
         T {
             visible: drivers.info.vm ?? false
-            text: "Estás en una máquina virtual: aquí no hace falta instalar drivers de gráfica."
+            text: tr.t("Estás en una máquina virtual: aquí no hace falta instalar drivers de gráfica.")
             color: theme.muted; font.pixelSize: 12
         }
         Item { Layout.fillHeight: true }
@@ -211,7 +211,7 @@ Window {
             }
             T {
                 Layout.alignment: Qt.AlignHCenter
-                text: drivers.job === "done" ? "Driver instalado" : drivers.job === "error" ? "No se pudo instalar" : "Instalando el driver…"
+                text: drivers.job === "done" ? tr.t("Driver instalado") : drivers.job === "error" ? tr.t("No se pudo instalar") : tr.t("Instalando el driver…")
                 font.pixelSize: 28; font.weight: Font.Black
             }
             Column {
@@ -219,7 +219,7 @@ Window {
                 spacing: 8
                 visible: drivers.job !== "error"
                 Repeater {
-                    model: ["Descargando el driver", "Preparándolo para tu sistema", "Activándolo"]
+                    model: [tr.t("Descargando el driver"), tr.t("Preparándolo para tu sistema"), tr.t("Activándolo")]
                     Row {
                         id: srow
                         required property string modelData
@@ -241,15 +241,15 @@ Window {
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap; elide: Text.ElideNone
                 color: theme.muted
-                text: drivers.job === "done" ? "Reinicia el PC para empezar a usarlo. Si algo no te gusta, Cronos puede volver a como estaba antes."
-                                             : (drivers.stepText || "No se pudo instalar el driver.") + " Los detalles quedaron en ~/.local/state/quantum/drivers.log."
+                text: drivers.job === "done" ? tr.t("Reinicia el PC para empezar a usarlo. Si algo no te gusta, Cronos puede volver a como estaba antes.")
+                                             : (drivers.stepText || tr.t("No se pudo instalar el driver.")) + tr.t(" Los detalles quedaron en ~/.local/state/quantum/drivers.log.")
             }
             RowLayout {
                 Layout.alignment: Qt.AlignHCenter
                 visible: drivers.job === "done" || drivers.job === "error"
                 spacing: 10
-                Pill { text: drivers.job === "done" ? "Más tarde" : "Volver"; onClicked: drivers.job === "done" ? Qt.quit() : drivers.reset() }
-                Pill { visible: drivers.job === "done"; primary: true; icon: "restart_alt"; text: "Reiniciar ahora"; onClicked: drivers.reboot() }
+                Pill { text: drivers.job === "done" ? tr.t("Más tarde") : tr.t("Volver"); onClicked: drivers.job === "done" ? Qt.quit() : drivers.reset() }
+                Pill { visible: drivers.job === "done"; primary: true; icon: "restart_alt"; text: tr.t("Reiniciar ahora"); onClicked: drivers.reboot() }
             }
         }
     }

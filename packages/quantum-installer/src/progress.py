@@ -15,6 +15,12 @@ from pathlib import Path
 from PyQt6.QtCore import QObject, QTimer, QUrl, pyqtProperty, pyqtSignal, pyqtSlot
 from PyQt6.QtGui import QFont, QFontDatabase, QGuiApplication
 from PyQt6.QtQml import QQmlApplicationEngine
+try:
+    from quantum_i18n import _
+except ImportError:          # sin el módulo de idiomas: en español
+    def _(s):
+        return s
+
 
 HERE = Path(__file__).resolve().parent
 ENGINE = HERE / "engine.py"
@@ -47,7 +53,7 @@ class Install(QObject):
         for l in p.stdout:
             self._line.emit(l)
         if p.wait() != 0 and self._state == "running":
-            self._line.emit(json.dumps({"step": "", "state": "error", "detail": "La instalación se detuvo"}))
+            self._line.emit(json.dumps({"step": "", "state": "error", "detail": _("La instalación se detuvo")}))
 
     def _on_line(self, l):
         try:
@@ -104,6 +110,18 @@ def main():
             app.setFont(QFont(f, 10))
     inst = Install(sys.argv[1] if len(sys.argv) > 1 else "")
     engine = QQmlApplicationEngine()
+    try:
+        import quantum_i18n
+        quantum_i18n.qml(engine)          # tr.t("…") en QML
+    except ImportError:
+        from PyQt6.QtCore import QObject, pyqtSlot
+
+        class _Tr(QObject):
+            @pyqtSlot(str, result=str)
+            def t(self, s):
+                return s
+        _tr = _Tr(engine)
+        engine.rootContext().setContextProperty("tr", _tr)
     engine.rootContext().setContextProperty("install", inst)
     engine.load(QUrl.fromLocalFile(str(HERE / "Progress.qml")))
     if not engine.rootObjects():

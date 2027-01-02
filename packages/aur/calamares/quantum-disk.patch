@@ -1,0 +1,108 @@
+--- a/src/modules/partition/gui/ChoicePage.cpp	2026-12-13 15:43:10.000867770 -0300
++++ b/src/modules/partition/gui/ChoicePage.cpp	2026-12-13 15:43:10.010255944 -0300
+@@ -63,6 +63,34 @@
+ using InstallChoice = Config::InstallChoice;
+ using SwapChoice = Config::SwapChoice;
+ 
++// Quantum: textos del encabezado en el idioma elegido (es / en / pt).
++static QString
++quantumText( const char* es, const char* en, const char* pt )
++{
++    const QString l = Calamares::translatorLocaleName().name.left( 2 );
++    return l == QLatin1String( "es" ) ? QString::fromUtf8( es )
++        : l == QLatin1String( "pt" )  ? QString::fromUtf8( pt )
++                                      : QString::fromUtf8( en );
++}
++
++// Quantum: ¿el disco no tiene particiones (solo espacio libre o sin tabla)?
++static bool
++quantumDiskIsEmpty( Device* d )
++{
++    if ( !d || !d->partitionTable() )
++    {
++        return true;
++    }
++    for ( auto it = PartitionIterator::begin( d ); it != PartitionIterator::end( d ); ++it )
++    {
++        if ( !isPartitionFreeSpace( *it ) )
++        {
++            return false;
++        }
++    }
++    return true;
++}
++
+ /**
+  * @brief ChoicePage::ChoicePage is the default constructor. Called on startup as part of
+  *      the module loading code path.
+@@ -114,6 +142,29 @@
+     m_messageLabel->setWordWrap( true );
+     m_messageLabel->hide();
+ 
++    // Quantum: encabezado como el de las demás páginas del instalador (paso, título y subtítulo).
++    {
++        QWidget* header = new QWidget( this );
++        QVBoxLayout* hl = new QVBoxLayout( header );
++        hl->setContentsMargins( 0, 8, 0, 18 );
++        hl->setSpacing( 8 );
++        QLabel* step = new QLabel( header );
++        step->setObjectName( "quantumStep" );
++        step->setStyleSheet( "color: #3A6DB5; font-family: Inter; font-size: 15px; font-weight: 700; letter-spacing: 2px;" );
++        QLabel* title = new QLabel( header );
++        title->setObjectName( "quantumTitle" );
++        title->setWordWrap( true );
++        title->setStyleSheet( "color: #16213A; font-family: Inter; font-size: 46px; font-weight: 800;" );
++        QLabel* subtitle = new QLabel( header );
++        subtitle->setObjectName( "quantumSubtitle" );
++        subtitle->setWordWrap( true );
++        subtitle->setStyleSheet( "color: #5D6B85; font-family: Inter; font-size: 20px;" );
++        hl->addWidget( step );
++        hl->addWidget( title );
++        hl->addWidget( subtitle );
++        m_mainLayout->insertWidget( 0, header, 0 );
++    }
++
+     Calamares::unmarginLayout( m_itemsLayout );
+ 
+     // Drive selector + preview
+@@ -136,6 +187,20 @@
+ ChoicePage::retranslate()
+ {
+     retranslateUi( this );
++    if ( auto* l = findChild< QLabel* >( "quantumStep" ) )
++    {
++        l->setText( quantumText( "PASO 4 DE 8", "STEP 4 OF 8", "PASSO 4 DE 8" ) );
++    }
++    if ( auto* l = findChild< QLabel* >( "quantumTitle" ) )
++    {
++        l->setText( quantumText( "¿Dónde instalamos Quantum?", "Where should we install Quantum?", "Onde instalamos o Quantum?" ) );
++    }
++    if ( auto* l = findChild< QLabel* >( "quantumSubtitle" ) )
++    {
++        l->setText( quantumText( "Elige el disco y cómo usarlo. Si tienes Windows, puedes dejarlo y elegir al encender.",
++                                 "Choose the disk and how to use it. If you have Windows, you can keep it and choose at startup.",
++                                 "Escolha o disco e como usá-lo. Se você tem Windows, pode mantê-lo e escolher ao ligar." ) );
++    }
+     m_drivesLabel->setText( tr( "Select storage de&vice:", "@label" ) );
+     m_previewBeforeLabel->setText( tr( "Current:", "@label" ) );
+     m_previewAfterLabel->setText( tr( "After:", "@label" ) );
+@@ -448,7 +513,18 @@
+     if ( m_lastSelectedDeviceIndex != m_drivesCombo->currentIndex() )
+     {
+         m_lastSelectedDeviceIndex = m_drivesCombo->currentIndex();
+-        m_config->setInstallChoice( m_config->initialInstallChoice() );
++        // Quantum: si la opción inicial no se muestra en este disco (p. ej. «Instalar junto a» sin otro
++        // sistema), no dejarla elegida a escondidas: su vista previa decía «Elige la partición a reducir…».
++        // Disco vacío → «Borrar el disco» (no hay nada que perder); si tiene algo → nada elegido.
++        InstallChoice choice = m_config->initialInstallChoice();
++        if ( ( choice == InstallChoice::Alongside && m_alongsideButton->isHidden() )
++             || ( choice == InstallChoice::Replace && m_replaceButton->isHidden() )
++             || ( choice == InstallChoice::Erase && m_eraseButton->isHidden() ) )
++        {
++            choice = ( quantumDiskIsEmpty( currd ) && !m_eraseButton->isHidden() ) ? InstallChoice::Erase
++                                                                                    : InstallChoice::NoChoice;
++        }
++        m_config->setInstallChoice( choice );
+         checkInstallChoiceRadioButton( m_config->installChoice() );
+     }
+ 

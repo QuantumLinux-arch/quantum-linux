@@ -24,7 +24,11 @@ msg() { printf '\e[1;38;2;143;123;255m==>\e[0m \e[1m%s\e[0m\n' "$*"; }
 msg "Preparando los paquetes"
 rm -rf "$OUT"; mkdir -p "$OUT"
 cp "$SRC"/*.pkg.tar.zst "$OUT/"
+[[ -f "$SRC/novedades.json" ]] && cp "$SRC/novedades.json" "$OUT/"
 cd "$OUT"
+# GitHub cambia «:» por «.» en los nombres (paquetes con época, p. ej. waydroid-script-git-1:r190…) y pacman
+# no los encontraba (error 404). Se renombran antes de crear la base: pacman descarga el nombre que dice la base.
+for p in *:*.pkg.tar.zst; do [[ -e "$p" ]] && mv "$p" "${p//:/.}"; done
 
 msg "Firmando $(ls *.pkg.tar.zst | wc -l) paquetes"
 for p in *.pkg.tar.zst; do
@@ -66,6 +70,8 @@ msg "Subiendo a GitHub ($(( ${#new[@]} / 2 )) paquetes nuevos de $(ls *.pkg.tar.
 # primero lo nuevo (paquetes y luego la base de datos que los menciona)…
 (( ${#new[@]} )) && gh release upload "$TAG" --repo "$GH_REPO" --clobber "${new[@]}"
 gh release upload "$TAG" --repo "$GH_REPO" --clobber quantum.db quantum.db.sig quantum.files quantum.files.sig
+# las novedades que muestra la app Actualizaciones (Quantum 3.0): se leen de <Server>/novedades.json
+[[ -f novedades.json ]] && gh release upload "$TAG" --repo "$GH_REPO" --clobber novedades.json
 # …y después se borran las versiones viejas que ya nadie pide
 mapfile -t remote < <(gh release view "$TAG" --repo "$GH_REPO" --json assets --jq '.assets[].name')
 for a in "${remote[@]}"; do

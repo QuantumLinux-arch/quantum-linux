@@ -4,7 +4,7 @@ componentName:  quantum
 welcomeStyleCalamares: false
 welcomeExpandingLogo:  true
 
-windowExpanding:  normal
+windowExpanding:  fullscreen
 windowSize:       1120px,720px
 windowPlacement:  center
 
@@ -14,10 +14,10 @@ navigation: qml
 strings:
     productName:         "Quantum Linux"
     shortProductName:    "Quantum"
-    version:             "1.0"
-    shortVersion:        "1.0"
-    versionedName:       "Quantum Linux 1.0 «Quark»"
-    shortVersionedName:  "Quantum 1.0"
+    version:             "2.7"
+    shortVersion:        "3.0"
+    versionedName:       "Quantum Linux 3.0 «Quásar»"
+    shortVersionedName:  "Quantum 3.0"
     bootloaderEntryName: "Quantum"
     productUrl:          "https://quantumlinux-arch.github.io"
     supportUrl:          "https://github.com/QuantumLinux-arch"
@@ -30,10 +30,10 @@ images:
     productWelcome: "welcome.png"
 
 style:
-   SidebarBackground:        "#0D0B14"
-   SidebarText:              "#9C95B8"
-   SidebarTextCurrent:       "#FFFFFF"
-   SidebarBackgroundCurrent: "#6A5CFF"
+   SidebarBackground:        "#A9CCF7"
+   SidebarText:              "#16213A"
+   SidebarTextCurrent:       "#16213A"
+   SidebarBackgroundCurrent: "#FFFFFF"
 
 slideshow:    "show.qml"
 slideshowAPI: 2

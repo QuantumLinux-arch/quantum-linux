@@ -1,0 +1,11 @@
+linux-cachyos
+linux-cachyos-headers
+# los headers piden pahole más nuevo que el de Arch: se toma el de CachyOS
+cachyos/pahole
+cachyos-keyring
+cachyos-mirrorlist
+quantum-shade
+ollama
+quantum-beer
+wine-staging
+quantum-actualizaciones

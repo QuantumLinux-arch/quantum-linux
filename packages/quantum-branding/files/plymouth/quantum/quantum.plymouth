@@ -1,6 +1,6 @@
 [Plymouth Theme]
 Name=Quantum
-Description=Arranque de Quantum Linux: el logo con un cometa que orbita mientras el sistema enciende
+Description=Arranque de Quantum Linux: la estrella se vuelve el átomo del logo
 ModuleName=script
 
 [script]

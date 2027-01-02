@@ -1,0 +1,16 @@
+[Desktop Entry]
+Type=Application
+Name=Andrómeda
+GenericName=Apps de Android
+GenericName[en]=Android apps
+GenericName[pt]=Apps de Android
+Comment=Instala y abre apps y juegos de Android en tu PC
+Comment[en]=Install and open Android apps and games on your PC
+Comment[pt]=Instale e abra apps e jogos de Android no seu PC
+Exec=andromeda %f
+Icon=andromeda
+Terminal=false
+Categories=System;Emulator;
+Keywords=android;apk;waydroid;celular;apps;juegos;emulador;
+MimeType=application/vnd.android.package-archive;
+StartupWMClass=andromeda

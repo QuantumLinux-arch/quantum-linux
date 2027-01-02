@@ -2,14 +2,15 @@
 
 pkgname=quantum-center
 pkgver=1.0.0
-pkgrel=21
+pkgrel=48
 pkgdesc="Centro Quantum: bienvenida, ajustes y mantenimiento de Quantum Linux"
 arch=('any')
 url="https://github.com/quantum-linux"
 license=('GPL-3.0-or-later')
-depends=('python' 'python-pyqt6' 'quantum-branding' 'quantum-desktop' 'kitty' 'flatpak'
-         'pacman-contrib' 'reflector' 'quantum-migrate')
+depends=('quantum-settings' 'python' 'python-pyqt6' 'quantum-branding' 'quantum-desktop' 'kitty' 'flatpak'
+         'polkit' 'pacman-contrib' 'reflector' 'quantum-migrate' 'quantum-salud' 'quantum-link')
 optdepends=('nm-connection-editor: ajustes de red'
+            'clamav: antivirus (se instala solo al usarlo)'
             'blueman: ajustes de Bluetooth'
             'pavucontrol: ajustes de sonido'
             'nwg-look: apariencia de apps GTK'
@@ -20,8 +21,16 @@ _src="$startdir/src"
 package() {
   install -Dm755 "$_src/quantum_center.py" "$pkgdir/usr/bin/quantum-center"
   install -Dm644 "$_src/quantum-center.desktop" "$pkgdir/usr/share/applications/quantum-center.desktop"
+  install -Dm644 "$startdir/files/quantum-center.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/quantum-center.svg"
   install -Dm755 "$startdir/files/performance" "$pkgdir/usr/lib/quantum/performance"
+  install -Dm755 "$startdir/files/battery-limit" "$pkgdir/usr/lib/quantum/battery-limit"
+  install -Dm644 "$startdir/files/quantum-battery-limit.service" "$pkgdir/usr/lib/systemd/system/quantum-battery-limit.service"
+  install -Dm644 "$startdir/files/org.quantumlinux.battery-limit.policy" "$pkgdir/usr/share/polkit-1/actions/org.quantumlinux.battery-limit.policy"
+  install -Dm755 "$startdir/files/antivirus" "$pkgdir/usr/lib/quantum/antivirus"
   install -Dm644 "$startdir/files/lauty.png" "$pkgdir/usr/share/quantum/credits/lauty.png"
+  install -Dm644 "$startdir/files/telmo.png" "$pkgdir/usr/share/quantum/credits/telmo.png"
+  install -Dm644 "$startdir/files/naoko.png" "$pkgdir/usr/share/quantum/credits/naoko.png"
+  install -Dm644 "$startdir/files/kofi.png" "$pkgdir/usr/share/quantum/credits/kofi.png"
   install -d "$pkgdir/usr/share/quantum/app-icons"
   install -m644 "$startdir"/files/app-icons/*.png "$pkgdir/usr/share/quantum/app-icons/"
   install -Dm644 "$startdir/files/interactive-proyects.png" "$pkgdir/usr/share/quantum/credits/interactive-proyects.png"

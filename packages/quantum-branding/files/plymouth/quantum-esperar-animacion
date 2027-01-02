@@ -1,0 +1,23 @@
+#!/bin/sh
+# SDDM arranca después de plymouth-quit.service.
+# Reserva 4,2 s desde que aparece la tarjeta gráfica, con un tope de 4,6 s: lo que dura la animación
+# de la 3.0 (la estrella se vuelve el logo y aparece el nombre). En PCs lentos no agrega nada.
+plymouth --ping >/dev/null 2>&1 || exit 0
+export LC_ALL=C
+# %Z da segundos enteros. Conserva también la fracción de %z para no
+# perder hasta un segundo del margen justo después de aparecer la tarjeta.
+tarjetas=${QUANTUM_DRI_DIR:-/dev/dri}
+marcas=$(for tarjeta in "$tarjetas"/card[0-9]*; do
+    [ -e "$tarjeta" ] || continue
+    stat -c '%Z %z' -- "$tarjeta" 2>/dev/null
+done)
+[ -n "$marcas" ] || exit 0
+ahora=$(date +%s.%N) || exit 0
+espera=$(printf '%s\n' "$marcas" | awk -v ahora="$ahora" '
+    { split($3, hora, /[.]/); t = $1 + ("0." hora[2]); if (t > ultima) ultima = t }
+    END {
+        restante = ultima + 4.2 - ahora
+        if (restante > 4.6) restante = 4.6
+        if (restante > 0) printf "%.6f", restante
+    }')
+[ -z "$espera" ] || sleep "$espera"

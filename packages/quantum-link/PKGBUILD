@@ -1,0 +1,23 @@
+# Maintainer: Quantum Linux <https://github.com/quantum-linux>
+
+pkgname=quantum-link
+pkgver=1.0.0
+pkgrel=1
+pkgdesc="Quantum Link: tu celular conectado al PC (notificaciones, archivos, portapapeles), con KDE Connect"
+arch=('any')
+url="https://github.com/quantum-linux"
+license=('GPL-3.0-or-later')
+depends=('quantum-settings' 'python' 'python-pyqt6' 'qt6-declarative' 'qt6-svg' 'kdeconnect' 'sshfs' 'qrencode'
+         'libnotify' 'xdg-user-dirs')
+
+_src="$startdir/src"
+
+package() {
+  install -d "$pkgdir/usr/lib/quantum-link"
+  cp -r "$_src/quantum_link" "$pkgdir/usr/lib/quantum-link/"
+  rm -rf "$pkgdir/usr/lib/quantum-link/quantum_link/__pycache__"
+  python -m compileall -q -j 0 -o 0 -o 1 -s "$pkgdir" -p / "$pkgdir/usr/lib/quantum-link"
+  install -Dm755 "$startdir/files/quantum-link" "$pkgdir/usr/bin/quantum-link"
+  install -Dm644 "$startdir/files/quantum-link.desktop" "$pkgdir/usr/share/applications/quantum-link.desktop"
+  install -Dm644 "$startdir/files/quantum-link.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/quantum-link.svg"
+}

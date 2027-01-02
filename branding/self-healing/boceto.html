@@ -1,0 +1,61 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+@font-face{font-family:Inter;src:url(fonts/inter.woff2) format('woff2');font-weight:100 900}
+@font-face{font-family:Manrope;src:url(fonts/manrope.woff2) format('woff2');font-weight:200 800}
+*{margin:0;padding:0;box-sizing:border-box}
+body{width:1920px;height:1080px;overflow:hidden;font-family:Inter;color:#ECEAF5;background:#0b0b12 url(fondo.png) center/cover}
+.veil{position:absolute;inset:0;background:rgba(8,8,14,.35)}
+.win{position:absolute;left:210px;top:70px;width:1500px;height:940px;background:#15141D;border-radius:22px;border:1px solid rgba(255,255,255,.08);box-shadow:0 50px 140px rgba(0,0,0,.7);overflow:hidden;display:flex;flex-direction:column}
+.bar{height:52px;display:flex;align-items:center;justify-content:space-between;padding:0 18px 0 22px;color:#A3A0B5;font-size:14px}
+.bar .t{display:flex;gap:10px;align-items:center}.bar img{width:22px;height:22px}
+.ctl{display:flex;gap:22px;font-size:16px}
+.body{flex:1;display:grid;grid-template-columns:1fr 470px;gap:22px;padding:6px 30px 30px}
+.card{background:#22212E;border:1px solid rgba(255,255,255,.06);border-radius:18px;padding:22px 24px}
+.hero{display:flex;align-items:center;gap:30px;padding:26px 30px;background:linear-gradient(120deg,#2a2170,#1b1840 60%,#171523);border-radius:22px;border:1px solid rgba(255,255,255,.07)}
+.ring{width:170px;height:170px;border-radius:50%;background:conic-gradient(#5ce1b9 0 82%,rgba(255,255,255,.1) 82% 100%);display:grid;place-items:center;flex:none;box-shadow:0 0 60px rgba(92,225,185,.25)}
+.ring div{width:138px;height:138px;border-radius:50%;background:#1d1a3d;display:grid;place-items:center;text-align:center}
+.ring b{font:800 46px Manrope;display:block;line-height:1}.ring small{font-size:13px;color:#b9b4dc}
+h1{font:800 34px Manrope;letter-spacing:-.01em}h2{font:700 19px Manrope}
+.lead{color:#cfcaf0;font-size:15px;margin-top:6px;max-width:560px;line-height:1.45}
+.btn{display:inline-flex;align-items:center;gap:8px;border-radius:12px;padding:10px 18px;font:600 14px Inter;background:#2D2B3C;border:1px solid rgba(255,255,255,.08);white-space:nowrap}
+.pri{border:none;color:#fff;background:linear-gradient(90deg,#4FD8FF,#6A5CFF,#B14DFF);padding:12px 24px;font-size:15px}
+.row{display:flex;align-items:center;gap:16px}
+.dot{width:12px;height:12px;border-radius:50%;flex:none;margin-top:6px;align-self:flex-start}
+.mut{color:#A3A0B5;font-size:13.5px;line-height:1.45;margin-top:4px}
+.col{display:flex;flex-direction:column;gap:14px}
+.k{font:600 12px Inter;letter-spacing:.08em;text-transform:uppercase;color:#A3A0B5}
+.barw{height:10px;border-radius:5px;background:rgba(255,255,255,.08);overflow:hidden;flex:1}.barw i{display:block;height:100%;border-radius:5px;background:linear-gradient(90deg,#4FD8FF,#6A5CFF)}
+.ok li{list-style:none;display:flex;gap:10px;align-items:center;color:#A3A0B5;font-size:14px;padding:5px 0}
+.ok li:before{content:"";width:10px;height:10px;border-radius:50%;background:#5ce1b9}
+.tag{position:absolute;right:30px;top:24px;background:#ffc76b;color:#2a1a00;font:700 13px Inter;padding:6px 12px;border-radius:999px}
+.pill{display:inline-block;border-radius:999px;padding:4px 12px;font:600 12.5px Inter}
+</style></head><body><div class="veil"></div>
+<div class="win">
+ <div class="bar"><div class="t"><img src="icono-a-curita.png">Quantum Salud</div><div class="ctl">–  □  ✕</div></div>
+ <div class="body">
+  <div class="col">
+   <div class="hero">
+    <div class="ring"><div><b>82%</b><small>salud del sistema</small></div></div>
+    <div style="flex:1"><h1>Encontramos 3 cosas por mejorar</h1><div class="lead">Quantum revisó actualizaciones, servidores, claves de firma, servicios, espacio y teclado. Puedes arreglarlo todo de una vez.</div>
+     <div class="row" style="margin-top:18px"><span class="btn pri">✦ Reparar todo</span><span class="btn">Revisar de nuevo</span><span class="mut" style="margin:0">Última revisión: hace 1 minuto</span></div></div>
+   </div>
+   <div class="card row"><span class="dot" style="background:#ff6b6b"></span><div style="flex:1"><h2>El gestor de paquetes quedó bloqueado</h2><div class="mut">Una actualización anterior se cortó y dejó un candado puesto. Mientras exista, no se puede instalar ni actualizar nada.</div></div><span class="btn pri" style="padding:10px 18px;font-size:14px">Quitar el candado</span></div>
+   <div class="card row"><span class="dot" style="background:#ff6b6b"></span><div style="flex:1"><h2>No se puede descargar la lista de paquetes</h2><div class="mut">El servidor de descargas no responde. Por eso falla «sincronizar las bases de datos».</div></div><span class="btn pri" style="padding:10px 18px;font-size:14px">Elegir servidores</span></div>
+   <div class="card row"><span class="dot" style="background:#ffc76b"></span><div style="flex:1"><h2>Tu teclado no coincide con el del inicio de sesión</h2><div class="mut">Usas «us» en el escritorio y «latam» al iniciar sesión. Si tu contraseña tiene símbolos, por eso dice «Lo siento, prueba otra vez».</div></div><span class="btn">Usar el teclado del inicio</span></div>
+   <div class="card"><h2 style="margin-bottom:8px">En orden</h2><ul class="ok"><li>Paquetes completos</li><li>Todos los servicios funcionan</li><li>Claves de firma al día</li><li>Actualizado hace 2 días</li></ul></div>
+  </div>
+  <div class="col">
+   <div class="card"><div class="k">almacenamiento</div>
+    <div class="row" style="margin-top:14px"><span style="width:90px">Sistema</span><div class="barw"><i style="width:71%"></i></div><span class="mut" style="margin:0">34 GB libres</span></div>
+    <div class="row" style="margin-top:12px"><span style="width:90px">Archivos</span><div class="barw"><i style="width:48%"></i></div><span class="mut" style="margin:0">212 GB libres</span></div>
+    <div style="margin-top:18px" class="col">
+     <div class="row"><span style="font-size:22px">⧉</span><div style="flex:1"><b style="font-size:15px">27 archivos repetidos</b><div class="mut" style="margin:0">Ocupan 3,4 GB de más</div></div><span class="btn">Ver</span></div>
+     <div class="row"><span style="font-size:22px">▤</span><div style="flex:1"><b style="font-size:15px">Lo que más ocupa</b><div class="mut" style="margin:0">Juegos 61 GB · Videos 18 GB · Descargas 9 GB</div></div><span class="btn">Ver</span></div>
+    </div></div>
+   <div class="card row"><span style="font-size:30px">◉</span><div style="flex:1"><h2>Salud del disco</h2><div class="mut">Samsung SSD 980 · revisado hoy</div></div><span class="pill" style="background:rgba(92,225,185,.15);color:#5ce1b9">Sano</span></div>
+   <div class="card"><div class="row"><img src="/home/telmop/dev/distro/packages/quantum-cronos/files/quantum-cronos.svg" style="width:52px;height:52px"><div style="flex:1"><h2>¿Nada funcionó?</h2><div class="mut">Vuelve a como estaba antes de la última actualización, sin perder tus archivos.</div></div></div><div style="margin-top:14px"><span class="btn">Abrir Cronos</span></div></div>
+   <div class="card"><div class="k">revisión automática</div><div class="row" style="margin-top:12px;justify-content:space-between"><div><b style="font-size:15px">Avisarme si algo falla</b><div class="mut" style="margin:0">Revisa una vez al día, en silencio.</div></div><span style="width:46px;height:26px;border-radius:13px;background:#5ce1b9;position:relative;display:inline-block"><i style="position:absolute;right:3px;top:3px;width:20px;height:20px;border-radius:50%;background:#0f1a17"></i></span></div></div>
+  </div>
+ </div>
+</div>
+<div class="tag" style="position:absolute;right:24px;top:20px">BOCETO</div>
+</body></html>

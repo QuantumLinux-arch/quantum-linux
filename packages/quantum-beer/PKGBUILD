@@ -1,0 +1,23 @@
+# Maintainer: Quantum Linux <https://github.com/quantum-linux>
+
+pkgname=quantum-beer
+pkgver=1.0.0
+pkgrel=9
+pkgdesc="Beer: abre programas y juegos de Windows con doble clic (usa Wine y Proton por dentro)"
+arch=('any')
+url="https://github.com/quantum-linux"
+license=('GPL-3.0-or-later')
+depends=('python' 'python-pyqt6' 'qt6-declarative' 'wine' 'wine-mono' 'wine-gecko'
+         'winetricks' 'cabextract' 'unzip' 'umu-launcher' 'quantum-files' 'libnotify' 'xdg-utils')
+provides=('beer')
+
+_src="$startdir/src"
+
+package() {
+  install -d "$pkgdir/usr/lib/quantum-beer"
+  cp -r "$_src/beer" "$pkgdir/usr/lib/quantum-beer/"
+  python -m compileall -q -o 0 -o 1 -s "$pkgdir" -p / "$pkgdir/usr/lib/quantum-beer"
+  install -Dm755 "$startdir/files/beer" "$pkgdir/usr/bin/beer"
+  install -Dm644 "$startdir/files/beer.desktop" "$pkgdir/usr/share/applications/beer.desktop"
+  install -Dm644 "$startdir/files/beer.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/beer.svg"
+}

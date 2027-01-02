@@ -2,12 +2,12 @@
 
 pkgname=quantum-migrate
 pkgver=1.0.0
-pkgrel=3
+pkgrel=5
 pkgdesc="Pasar desde Windows: trae tus archivos, tu cuenta, tus redes y tus juegos desde un pendrive"
 arch=('any')
 url="https://quantumlinux-arch.github.io"
 license=('GPL-3.0-or-later')
-depends=('python' 'python-pyqt6' 'qt6-declarative' 'qt6-svg' 'quantum-desktop' 'udisks2' 'networkmanager'
+depends=('quantum-settings' 'python' 'python-pyqt6' 'qt6-declarative' 'qt6-svg' 'quantum-desktop' 'udisks2' 'networkmanager'
          'accountsservice' 'polkit' 'imagemagick' 'flatpak' 'util-linux' 'xdg-user-dirs')
 
 _src="$startdir/src"

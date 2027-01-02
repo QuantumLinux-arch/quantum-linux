@@ -1,8 +1,11 @@
 [Desktop Entry]
 Type=Application
 Name=Pasar desde Windows
+Name[en]=Move from Windows
 GenericName=Trae tus cosas de Windows
+GenericName[en]=Bring your Windows stuff
 Comment=Pasa a Quantum tus archivos, tu cuenta, tus redes Wi-Fi, tus favoritos y tus juegos desde un pendrive
+Comment[en]=Bring your files, account, Wi-Fi networks, bookmarks and games to Quantum from a USB drive
 Exec=quantum-migrate
 Icon=quantum-migrate
 Terminal=false
@@ -13,4 +16,5 @@ Actions=preparar;
 
 [Desktop Action preparar]
 Name=Preparar un pendrive para Windows
+Name[en]=Prepare a USB drive for Windows
 Exec=quantum-migrate --preparar

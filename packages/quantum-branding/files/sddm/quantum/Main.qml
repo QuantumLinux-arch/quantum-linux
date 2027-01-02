@@ -1,556 +1,790 @@
-// Pantalla de inicio de sesión de Quantum Linux (SDDM, Qt 6), con el mismo estilo
-// que la pantalla de bloqueo (Super + L): el fondo del usuario difuminado, reloj con
-// dígitos que ruedan, la foto en un hexágono con las órbitas de Quantum y la
-// contraseña en una píldora. Todo entra con animación.
 import QtQuick
-import QtQuick.Effects
-import QtQuick.Shapes
+import QtQuick.Window
+import QtQuick.Controls as Controls
 
 Rectangle {
     id: root
-
     width: 1920
     height: 1080
-    color: "#07060D"
+    color: "#000000"
+    clip: true
 
-    readonly property color accent: config.accent || "#c5c0ff"
-    readonly property color accentText: config.accentText || "#2a1a9a"
-    readonly property color cyan: "#4FD8FF"
-    readonly property color indigo: "#6A5CFF"
-    readonly property color violet: "#B14DFF"
-    readonly property color errorColor: "#FF8A95"
-    readonly property string iconFont: "Material Symbols Rounded"
-
-    property int userIndex: userModel.lastIndex >= 0 ? userModel.lastIndex : 0
-    property int sessionIndex: sessionModel.lastIndex >= 0 ? sessionModel.lastIndex : 0
-    property string error: ""
+    readonly property color blue: config.accent || "#A9CCF7"
+    readonly property color ink: config.accentText || "#16213A"
+    readonly property color pale: "#D7E7FB"
+    readonly property color pink: "#FFB8C6"
+    readonly property real unit: width / 1920
+    property real introMs: 0
+    property real exitMs: 0
+    readonly property bool ready: introMs >= 2750
     property bool busy: false
     property bool success: false
-    property var sessionNames: []
+    property bool closePending: false
+    property bool allowClose: false
+    property bool failed: false
+    property int fadingDots: 0
+    property string menu: ""
+    property int userIndex: Math.max(0, userModel.lastIndex)
+    property int sessionIndex: Math.max(0, sessionModel.lastIndex)
+    readonly property var current: users.count ? users.itemAt(Math.min(userIndex, users.count - 1)) : null
+    readonly property var session: sessions.count ? sessions.itemAt(Math.min(sessionIndex, sessions.count - 1)) : null
+    readonly property string loginName: current?.login || userModel.lastUser || ""
+    readonly property string displayName: current?.realName || loginName
+    readonly property real flight: smooth(stage(introMs, 1460, 1080))
+    readonly property real departure: smooth(stage(exitMs, 140, 520))
+    readonly property real centering: smooth(stage(exitMs, 160, 630))
+    readonly property real fromBoot: out(stage(introMs, 1400, 360))
+    readonly property real bootUnit: mix(height / 1080 / unit, 1, fromBoot)
 
-    // reloj de animación (segundos) y entrada (ms desde que aparece la pantalla)
-    property real time: 0
-    property real intro: 0
-    FrameAnimation { running: true; onTriggered: { root.time += frameTime; root.intro += frameTime * 1000; } }
-    function stage(start: real, len: real): real { return Math.max(0, Math.min(1, (intro - start) / len)); }
-    function ease(t: real): real { return 1 - Math.pow(1 - t, 3); }
-    function back(t: real): real { const c = 1.7; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); }
-
-    readonly property var current: users.count > 0 ? users.itemAt(userIndex) : null
-    function currentUser(): string { return current?.login ?? userModel.lastUser; }
-
-    function login(): void {
-        if (busy || success)
+    function stage(t: real, start: real, duration: real): real {
+        return Math.max(0, Math.min(1, (t - start) / duration));
+    }
+    function mix(a: real, b: real, t: real): real { return a + (b - a) * t; }
+    function out(t: real): real { return 1 - Math.pow(1 - t, 3); }
+    function smooth(t: real): real { return t * t * (3 - 2 * t); }
+    function back(t: real): real {
+        const q = t - 1;
+        return 1 + 2.15 * q * q * q + 1.15 * q * q;
+    }
+    function spring(t: real): real {
+        return t === 1 ? 1 : 1 - Math.exp(-6.6 * t) * Math.cos(8.4 * t);
+    }
+    function submit(): void {
+        if (!ready || busy || success || !loginName || !session)
             return;
+        dismissMenu();
+        failed = false;
         busy = true;
-        error = "";
-        sddm.login(currentUser(), password.text, sessionIndex);
+        sddm.login(loginName, password.text, session.index);
+    }
+    function selectUser(index: int): void {
+        userIndex = index;
+        failed = false;
+        password.clear();
+        fadeDots.complete();
+        dismissMenu();
+    }
+    function dismissMenu(): void {
+        menu = "";
+        password.forceActiveFocus();
+    }
+    function toggleMenu(name: string): void {
+        if (menu === name)
+            dismissMenu();
+        else
+            menu = name;
     }
 
+    NumberAnimation on introMs {
+        from: 0
+        to: 3350
+        duration: 3350
+    }
+    NumberAnimation {
+        id: exitAnimation
+        target: root
+        property: "exitMs"
+        to: 1080
+        duration: 1080
+        onFinished: {
+            if (root.closePending)
+                root.Window.window.close();
+        }
+    }
     Connections {
         target: sddm
         function onLoginFailed() {
+            if (!root.busy || root.success)
+                return;
+            root.fadingDots = Math.min(password.text.length, 12);
+            password.clear();
+            root.failed = true;
             root.busy = false;
-            root.error = "Contraseña incorrecta";
-            password.text = "";
             password.forceActiveFocus();
-            shake.start();
+            fadeDots.restart();
+            shake.restart();
         }
-        function onLoginSucceeded() { root.busy = false; root.success = true; }
-    }
-
-    // ------------------------------------------------------------------ fondo
-    // el fondo de cada usuario (lo deja quantum-theme); si no hay, el de Quantum
-    Image {
-        id: wall
-        anchors.fill: parent
-        readonly property string mine: "file:///var/lib/quantum/login/" + root.currentUser() + ".jpg"
-        source: mine
-        onStatusChanged: if (status === Image.Error && source.toString() !== "file://" + config.background) source = "file://" + config.background
-        onMineChanged: source = mine
-        fillMode: Image.PreserveAspectCrop
-        sourceSize: Qt.size(root.width / 2, root.height / 2)
-        asynchronous: true
-        scale: 1.08 - 0.04 * root.ease(root.stage(0, 1400))
-        layer.enabled: true
-        layer.effect: MultiEffect { blurEnabled: true; blur: 0.85; blurMax: 56; saturation: 0.15 }
-    }
-    Rectangle {
-        anchors.fill: parent
-        gradient: Gradient {
-            GradientStop { position: 0; color: Qt.rgba(0.02, 0.02, 0.06, 0.55) }
-            GradientStop { position: 0.5; color: Qt.rgba(0.02, 0.02, 0.06, 0.3) }
-            GradientStop { position: 1; color: Qt.rgba(0.02, 0.02, 0.06, 0.7) }
+        function onLoginSucceeded() {
+            root.success = true;
+            root.busy = false;
+            root.menu = "";
+            password.clear();
+            exitAnimation.start();
         }
     }
-    // estrellas que titilan
-    Repeater {
-        model: 60
-        Rectangle {
-            required property int index
-            function rnd(k) { const s = Math.sin(index * 12.9898 + k * 78.233) * 43758.5453; return s - Math.floor(s); }
-            x: rnd(1) * root.width; y: rnd(2) * root.height
-            width: 1.5 + rnd(3) * 2; height: width; radius: width / 2; color: "white"
-            opacity: (0.1 + 0.35 * rnd(4)) * (0.55 + 0.45 * Math.sin(root.time * (0.8 + rnd(6) * 1.6) + index)) * root.stage(200, 1200)
-        }
-    }
-
-    // ------------------------------------------------------------------ centro
-    Column {
-        id: center
-        anchors.centerIn: parent
-        anchors.verticalCenterOffset: -20
-        spacing: 0
-        opacity: root.success ? 0 : 1
-        scale: root.success ? 1.06 : 1
-        Behavior on opacity { NumberAnimation { duration: 400 } }
-        Behavior on scale { NumberAnimation { duration: 500; easing.type: Easing.InCubic } }
-
-        // hora: horas grandes y minutos al lado; cada dígito rueda al cambiar
-        Row {
-            id: clockRow
-            readonly property real e: root.ease(root.stage(100, 700))
-            anchors.horizontalCenter: parent.horizontalCenter
-            spacing: 16
-            opacity: e
-            transform: Translate { y: (1 - clockRow.e) * -40 }
-            property date now: new Date()
-            Timer { interval: 1000; running: true; repeat: true; onTriggered: clockRow.now = new Date() }
-            Row {
-                Repeater {
-                    model: 2
-                    RollDigit {
-                        required property int index
-                        ch: Qt.formatDateTime(clockRow.now, "HH").charAt(index)
-                        color: root.accent
-                        font.family: "Inter"
-                        font.pixelSize: 180
-                        font.weight: Font.Black
-                        font.letterSpacing: -5
-                        font.features: { "tnum": 1 }
+    Connections {
+        target: root.Window.window
+        function onClosing(event) {
+            // SDDM pide cerrar la ventana en la misma emisión de loginSucceeded.
+            if (!root.allowClose && root.exitMs < 1080 && (root.busy || root.success)) {
+                event.accepted = false;
+                root.closePending = true;
+                Qt.callLater(() => {
+                    if (!root.success && root.closePending) {
+                        root.closePending = false;
+                        root.allowClose = true;
+                        root.Window.window?.close();
                     }
-                }
-            }
-            Row {
-                anchors.top: parent.top
-                anchors.topMargin: 26
-                Repeater {
-                    model: 2
-                    RollDigit {
-                        required property int index
-                        ch: Qt.formatDateTime(clockRow.now, "mm").charAt(index)
-                        color: "white"
-                        font.family: "Inter"
-                        font.pixelSize: 90
-                        font.weight: Font.Black
-                        font.letterSpacing: -3
-                        font.features: { "tnum": 1 }
-                    }
-                }
+                });
             }
         }
-        Text {
-            readonly property real e: root.ease(root.stage(240, 600))
-            anchors.horizontalCenter: parent.horizontalCenter
-            text: clockRow.now.toLocaleDateString(Qt.locale("es_CL"), "dddd • d MMMM").toUpperCase()
-            font.family: "Inter"
-            font.pixelSize: 20
-            font.weight: Font.Bold
-            font.letterSpacing: 1 + 8 * (1 - e)
-            color: "white"
-            opacity: e * 0.9
-        }
+    }
 
-        Item { width: 1; height: 34 }
+    // Coordenadas del boceto. Plymouth usa escala por altura hasta el despegue.
+    Item {
+        id: scene
+        width: 1920
+        height: root.height / root.unit
+        scale: root.unit
+        transformOrigin: Item.TopLeft
+        readonly property real starY: height * (640 / 1080)
+        readonly property real formCenter: height / 2
+        readonly property real accountScale: Math.min(1, height / 900)
 
-        // foto en hexágono con las órbitas de Quantum girando detrás
         Item {
-            id: avatarBox
-            readonly property real e: root.stage(360, 800)
-            anchors.horizontalCenter: parent.horizontalCenter
-            width: 290; height: 200
-            scale: root.back(e)
-            rotation: (1 - root.ease(e)) * -12
-            opacity: Math.min(1, e * 2)
-
-            // resplandor que respira (rojo al fallar, verde al entrar)
-            Rectangle {
-                anchors.centerIn: parent
-                width: 270; height: 270; radius: 135
-                color: root.error ? root.errorColor : root.success ? "#3DDC84" : root.indigo
-                Behavior on color { ColorAnimation { duration: 300 } }
-                opacity: 0.32 + 0.1 * Math.sin(root.time * 1.6)
-                scale: 1 + 0.06 * Math.sin(root.time * 1.6)
-                layer.enabled: true
-                layer.effect: MultiEffect { blurEnabled: true; blur: 1.0; blurMax: 64 }
+            anchors.fill: parent
+            opacity: root.out(root.stage(root.introMs, 1380, 950))
+            visible: opacity > 0 && root.departure < 1
+            Image {
+                anchors.fill: parent
+                source: config.background || "nebulosas.svg"
+                sourceSize: Qt.size(1000, 720)
+                fillMode: Image.Stretch
             }
+            Repeater {
+                model: 38
+                Rectangle {
+                    id: dust
+                    required property int index
+                    function noise(salt: int): real {
+                        const n = Math.sin(index * 12.9898 + salt * 78.233) * 43758.5453;
+                        return n - Math.floor(n);
+                    }
+                    x: noise(1) * 1105
+                    y: noise(2) * scene.height
+                    width: 1.4 + noise(3) * 2.1
+                    height: width
+                    radius: width / 2
+                    color: "#D7E7FB"
+                    opacity: .06
+                    SequentialAnimation on opacity {
+                        running: root.ready && !root.success
+                        loops: Animation.Infinite
+                        NumberAnimation { to: .11 + dust.noise(4) * .18; duration: 1400 + dust.noise(5) * 3900; easing.type: Easing.InOutSine }
+                        NumberAnimation { to: .045; duration: 2000 + dust.noise(6) * 3800; easing.type: Easing.InOutSine }
+                    }
+                }
+            }
+        }
+
+        Item {
+            id: blueSide
+            readonly property real entry: root.spring(root.stage(root.introMs, 1510, 1090))
+            x: root.mix(root.mix(2070, 1090, entry), -82, root.departure)
+            width: 2052
+            height: 1080
+            visible: x < 1970
+            transformOrigin: Item.TopLeft
+            transform: Scale { yScale: scene.height / 1080 }
             Item {
+                anchors.fill: parent
+                property real drift: 0
+                y: drift
+                SequentialAnimation on drift {
+                    running: root.ready && root.exitMs < 1000
+                    loops: Animation.Infinite
+                    NumberAnimation { to: 17; duration: 4200; easing.type: Easing.InOutSine }
+                    NumberAnimation { to: -17; duration: 8400; easing.type: Easing.InOutSine }
+                    NumberAnimation { to: 0; duration: 4200; easing.type: Easing.InOutSine }
+                }
+                Image {
+                    x: -48
+                    y: -60
+                    source: "panel-azul.svg"
+                }
+                Image {
+                    x: 3
+                    y: 817
+                    source: "ondas.svg"
+                    SequentialAnimation on x {
+                        running: root.ready && root.exitMs < 1000
+                        loops: Animation.Infinite
+                        NumberAnimation { to: 52; duration: 6200; easing.type: Easing.InOutSine }
+                        NumberAnimation { to: -10; duration: 9000; easing.type: Easing.InOutSine }
+                        NumberAnimation { to: 3; duration: 2800; easing.type: Easing.InOutSine }
+                    }
+                }
+            }
+        }
+
+        Item {
+            id: clock
+            property date now: new Date()
+            readonly property real entry: root.out(root.stage(root.introMs, 2260, 590))
+            x: 1505 + (blueSide.x - 1090) * .51
+            y: scene.height * (350 / 1080) + (1 - entry) * 28
+            scale: scene.accountScale
+            opacity: entry * (1 - root.stage(root.exitMs, 25, 260))
+            visible: opacity > 0
+            Timer { interval: 1000; repeat: true; running: clock.visible; onTriggered: clock.now = new Date() }
+            Label {
                 anchors.centerIn: parent
-                width: 440; height: 440
-                rotation: Math.sin(root.time * 0.35) * 8
-                Repeater {
-                    model: [-22, 0, 22]
-                    Item {
-                        id: orb
-                        required property real modelData
-                        required property int index
-                        anchors.fill: parent
-                        rotation: modelData
-                        readonly property real a: root.time * (0.7 + index * 0.25) + index * 2.1
-                        Shape {
-                            anchors.fill: parent
-                            preferredRendererType: Shape.CurveRenderer
-                            ShapePath {
-                                strokeWidth: 2
-                                strokeColor: Qt.rgba(0.77, 0.75, 1, 0.28)
-                                fillColor: "transparent"
-                                PathAngleArc { centerX: 220; centerY: 220; radiusX: 212; radiusY: 52; startAngle: 0; sweepAngle: 360 }
+                text: Qt.formatTime(clock.now, "HH:mm")
+                color: root.ink
+                font.pixelSize: 132
+                font.weight: Font.ExtraLight
+                font.letterSpacing: -3
+            }
+            Label {
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: 69
+                text: clock.now.toLocaleDateString(Qt.locale("es_CL"), "dddd, d 'de' MMMM")
+                font.pixelSize: 26
+                font.weight: Font.Medium
+                color: Qt.alpha(root.ink, .70)
+            }
+        }
+
+        Repeater {
+            model: 4
+            Image {
+                required property int index
+                readonly property real p: root.smooth(root.stage(root.introMs, 1460 + (index + 1) * 36, 1080))
+                x: root.mix(960, 1505, p) - width / 2
+                y: root.mix(scene.height / 2 - 40 * root.bootUnit, scene.starY, p) - Math.sin(p * Math.PI) * 120 - height / 2
+                width: 170 - index * 20
+                height: width
+                source: "arranque-giro-0.png"
+                rotation: star.rotation
+                opacity: .16 * (1 - index / 4) * Math.sin(root.flight * Math.PI)
+                visible: opacity > 0
+            }
+        }
+
+        Item {
+            id: star
+            property real hoverY: 0
+            property real tilt: 0
+            readonly property real swell: root.out(root.stage(root.exitMs, 430, 610))
+            x: root.mix(root.mix(960, 1505, root.flight), 960, root.centering)
+            y: root.mix(root.mix(scene.height / 2 - 40 * root.bootUnit, scene.starY, root.flight)
+                        - Math.sin(root.flight * Math.PI) * 120 + hoverY, scene.height / 2, root.centering)
+            scale: root.mix(root.bootUnit, .91 * scene.accountScale, root.flight) * (1 + 1.7 * swell)
+            rotation: root.flight * 115 + tilt + root.centering * 75
+            SequentialAnimation on hoverY {
+                running: root.ready && !root.success
+                loops: Animation.Infinite
+                NumberAnimation { to: -8; duration: 1500; easing.type: Easing.InOutSine }
+                NumberAnimation { to: 8; duration: 3000; easing.type: Easing.InOutSine }
+                NumberAnimation { to: 0; duration: 1500; easing.type: Easing.InOutSine }
+            }
+            SequentialAnimation on tilt {
+                running: root.ready && !root.success
+                loops: Animation.Infinite
+                NumberAnimation { to: 8; duration: 2300; easing.type: Easing.InOutSine }
+                NumberAnimation { to: -8; duration: 4600; easing.type: Easing.InOutSine }
+                NumberAnimation { to: 0; duration: 2300; easing.type: Easing.InOutSine }
+            }
+            Image {
+                anchors.centerIn: parent
+                source: "arranque-glow.png"
+                opacity: root.mix(.82, .58, root.flight) + star.swell * .4
+            }
+            Rectangle {
+                id: pulse
+                anchors.centerIn: parent
+                width: 180
+                height: width
+                radius: width / 2
+                color: "transparent"
+                border.color: "white"
+                border.width: 1
+                visible: root.ready && !root.success
+                opacity: 0
+                SequentialAnimation {
+                    running: pulse.visible
+                    loops: Animation.Infinite
+                    ParallelAnimation {
+                        NumberAnimation { target: pulse; property: "scale"; from: .82; to: 2.55; duration: 2000; easing.type: Easing.OutCubic }
+                        NumberAnimation { target: pulse; property: "opacity"; from: .65; to: 0; duration: 2000; easing.type: Easing.OutQuad }
+                    }
+                }
+            }
+            Image { anchors.centerIn: parent; source: "arranque-giro-0.png" }
+        }
+
+        Image {
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: scene.height / 2 + 95 * root.bootUnit - height / 2
+            width: implicitWidth * root.bootUnit
+            height: implicitHeight * root.bootUnit
+            source: "arranque-titulo.png"
+            opacity: 1 - root.out(root.stage(root.introMs, 1400, 300))
+            visible: opacity > 0
+        }
+        Item {
+            id: loading
+            readonly property real complete: root.out(root.stage(root.introMs, 100, 1090))
+            readonly property real retract: root.smooth(root.stage(root.introMs, 1410, 330))
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: scene.height / 2 + 160 * root.bootUnit - height / 2
+            width: root.mix(180 * root.bootUnit, 220, complete) * (1 - retract)
+            height: root.mix(2 * root.bootUnit, 4, complete)
+            visible: width > 0
+            Image { anchors.fill: parent; source: "arranque-pista.png"; visible: loading.complete < 1 }
+            Image {
+                x: (loading.width - width) * .5 * (1 - loading.complete)
+                width: Math.min(loading.width, root.mix(56 * root.bootUnit, loading.width, loading.complete))
+                height: parent.height
+                source: "arranque-segmento.png"
+                opacity: 1 - loading.complete
+                visible: opacity > 0
+            }
+            Rectangle {
+                width: Math.min(parent.width, 220 * loading.complete)
+                height: parent.height
+                radius: height / 2
+                color: root.blue
+                opacity: loading.complete
+            }
+        }
+
+        Item {
+            id: account
+            x: 520 - 740 * root.departure
+            y: scene.formCenter
+            scale: scene.accountScale
+            opacity: 1 - root.departure
+            visible: opacity > 0
+            enabled: root.ready && !root.success
+            Keys.onEscapePressed: root.dismissMenu()
+
+            Entrance {
+                delay: 0
+                FaceAvatar {
+                    x: -80
+                    y: -290
+                    initials: root.displayName.charAt(0).toLocaleUpperCase(Qt.locale("es_CL"))
+                    readonly property string iconPath: root.current?.icon || ""
+                    readonly property string localPath: iconPath.replace(/^file:\/\//, "")
+                    readonly property bool sddmPlaceholder: /\/default\.face\.icon(?:\.png)?$/.test(iconPath)
+                        || (localPath.startsWith("/usr/share/sddm/faces/") && localPath.endsWith("/.face.icon"))
+                    photo: sddmPlaceholder ? "" : iconPath.startsWith("/") ? "file://" + iconPath : iconPath
+                    ink: root.ink
+                    busy: root.busy
+                    completion: root.out(root.stage(root.exitMs, 0, 165))
+                }
+            }
+
+            Entrance {
+                delay: 100
+                Label {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    y: -101
+                    width: 680
+                    horizontalAlignment: Text.AlignHCenter
+                    text: root.displayName ? "Hola, " + root.displayName : "Inicia sesión"
+                    font.pixelSize: 44
+                    font.weight: Font.Bold
+                    elide: Text.ElideRight
+                }
+                Label {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    y: -37
+                    text: "Escribe tu contraseña para entrar"
+                    font.pixelSize: 20
+                    font.weight: Font.Medium
+                    color: Qt.alpha(root.pale, .60)
+                }
+            }
+
+            Entrance {
+                delay: 200
+                Rectangle {
+                    id: field
+                    x: -230
+                    y: 26
+                    width: 460
+                    height: 68
+                    radius: height / 2
+                    color: Qt.rgba(1, 1, 1, .08)
+                    border.width: 2
+                    border.color: root.failed ? root.pink : Qt.alpha(root.blue, password.activeFocus ? .75 : .27)
+                    Behavior on border.color { ColorAnimation { duration: 135 } }
+                    transform: Translate { id: tremor }
+
+                    TextInput {
+                        id: password
+                        objectName: "password"
+                        x: 32
+                        width: 355
+                        height: parent.height
+                        verticalAlignment: TextInput.AlignVCenter
+                        font.family: "Inter"
+                        font.pixelSize: 21
+                        echoMode: TextInput.Password
+                        color: "transparent"
+                        selectionColor: "transparent"
+                        selectedTextColor: "transparent"
+                        cursorDelegate: Item {}
+                        readOnly: root.busy || root.success
+                        activeFocusOnTab: true
+                        Accessible.name: "Contraseña"
+                        onAccepted: root.submit()
+                        onTextEdited: {
+                            root.failed = false;
+                            fadeDots.complete();
+                        }
+                        Keys.onUpPressed: {
+                            if (!root.busy && users.count > 1)
+                                root.selectUser((root.userIndex + users.count - 1) % users.count);
+                        }
+                        Keys.onDownPressed: {
+                            if (!root.busy && users.count > 1)
+                                root.selectUser((root.userIndex + 1) % users.count);
+                        }
+                    }
+                    Label {
+                        x: 32
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: root.busy ? "Verificando…" : "Contraseña"
+                        visible: !password.length && !root.fadingDots && !root.success
+                        color: Qt.rgba(1, 1, 1, .45)
+                        font.pixelSize: 21
+                    }
+                    Row {
+                        x: 35
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 16
+                        Repeater {
+                            model: Math.min(password.length, 12)
+                            Rectangle {
+                                width: 14
+                                height: 14
+                                radius: 7
+                                color: "white"
+                                NumberAnimation on scale {
+                                    from: 0
+                                    to: 1
+                                    duration: 225
+                                    easing.type: Easing.OutBack
+                                }
                             }
                         }
-                        Rectangle {
-                            width: 12; height: 12; radius: 6
-                            x: 220 + 212 * Math.cos(orb.a) - 6
-                            y: 220 + 52 * Math.sin(orb.a) - 6
-                            color: [root.cyan, root.indigo, root.violet][orb.index]
-                            border.width: 2; border.color: "white"
-                            z: Math.sin(orb.a) > 0 ? 2 : -1
-                        }
                     }
-                }
-            }
-            Item {
-                id: avatar
-                anchors.centerIn: parent
-                width: 290; height: 200
-                readonly property bool hasFace: face.status === Image.Ready
-                Image {
-                    id: face
-                    visible: false
-                    anchors.fill: parent
-                    source: root.current?.icon ? "file://" + root.current.icon : ""
-                    sourceSize: Qt.size(580, 400)
-                    fillMode: Image.PreserveAspectCrop
-                }
-                Shape {
-                    anchors.fill: parent
-                    preferredRendererType: Shape.CurveRenderer
-                    ShapePath {
-                        strokeWidth: 3
-                        strokeColor: root.error ? root.errorColor : Qt.rgba(1, 1, 1, 0.14)
-                        fillColor: avatar.hasFace ? "transparent" : Qt.rgba(0.11, 0.1, 0.17, 0.92)
-                        fillItem: avatar.hasFace ? face : null
-                        startX: avatar.width * 0.22; startY: 0
-                        PathLine { x: avatar.width * 0.78; y: 0 }
-                        PathArc { x: avatar.width * 0.86; y: avatar.height * 0.08; radiusX: 28; radiusY: 28 }
-                        PathLine { x: avatar.width; y: avatar.height * 0.46 }
-                        PathArc { x: avatar.width; y: avatar.height * 0.54; radiusX: 28; radiusY: 28 }
-                        PathLine { x: avatar.width * 0.86; y: avatar.height * 0.92 }
-                        PathArc { x: avatar.width * 0.78; y: avatar.height; radiusX: 28; radiusY: 28 }
-                        PathLine { x: avatar.width * 0.22; y: avatar.height }
-                        PathArc { x: avatar.width * 0.14; y: avatar.height * 0.92; radiusX: 28; radiusY: 28 }
-                        PathLine { x: 0; y: avatar.height * 0.54 }
-                        PathArc { x: 0; y: avatar.height * 0.46; radiusX: 28; radiusY: 28 }
-                        PathLine { x: avatar.width * 0.14; y: avatar.height * 0.08 }
-                        PathArc { x: avatar.width * 0.22; y: 0; radiusX: 28; radiusY: 28 }
-                    }
-                }
-                // sin foto: el logo de Quantum, meciéndose suave
-                Image {
-                    visible: !avatar.hasFace
-                    anchors.centerIn: parent
-                    width: 130; height: 130
-                    source: "quantum-mark.svg"
-                    sourceSize: Qt.size(260, 260)
-                    rotation: Math.sin(root.time * 0.6) * 8
-                }
-            }
-            // al entrar: check verde
-            Rectangle {
-                anchors.centerIn: parent
-                width: 70; height: 70; radius: 35
-                color: "#22B573"
-                scale: root.success ? 1 : 0
-                Behavior on scale { NumberAnimation { duration: 320; easing.type: Easing.OutBack } }
-                Text { anchors.centerIn: parent; text: "check"; font.family: root.iconFont; font.pixelSize: 42; color: "white" }
-            }
-        }
-
-        Item { width: 1; height: 18 }
-
-        Text {
-            readonly property real e: root.ease(root.stage(480, 600))
-            anchors.horizontalCenter: parent.horizontalCenter
-            text: root.current ? (root.current.realName || root.current.login) : ""
-            font.family: "Inter"
-            font.pixelSize: 24
-            font.weight: Font.Bold
-            color: "white"
-            opacity: e
-        }
-
-        Item { width: 1; height: 18 }
-
-        // contraseña
-        Item {
-            id: fieldBox
-            readonly property real e: root.ease(root.stage(560, 650))
-            anchors.horizontalCenter: parent.horizontalCenter
-            width: 340; height: 54
-            opacity: e
-            transform: Translate { y: (1 - fieldBox.e) * 30 }
-
-            Rectangle {
-                id: field
-                width: parent.width; height: parent.height
-                radius: 27
-                color: Qt.rgba(0.11, 0.1, 0.17, 0.88)
-                border.width: password.activeFocus || root.error ? 2 : 1
-                border.color: root.error ? root.errorColor : password.activeFocus ? Qt.rgba(0.77, 0.75, 1, 0.7) : Qt.rgba(1, 1, 1, 0.1)
-                Behavior on border.color { ColorAnimation { duration: 200 } }
-
-                Text {
-                    x: 20; anchors.verticalCenter: parent.verticalCenter
-                    text: root.success ? "lock_open" : "lock"
-                    font.family: root.iconFont; font.pixelSize: 20
-                    color: root.success ? "#3DDC84" : Qt.rgba(1, 1, 1, 0.6)
-                }
-                TextInput {
-                    id: password
-                    anchors.fill: parent
-                    anchors.leftMargin: 54
-                    anchors.rightMargin: 56
-                    verticalAlignment: TextInput.AlignVCenter
-                    echoMode: TextInput.Password
-                    color: "transparent"
-                    selectionColor: "transparent"
-                    selectedTextColor: "transparent"
-                    cursorDelegate: Item {}
-                    font.pixelSize: 17
-                    focus: true
-                    enabled: !root.busy && !root.success
-                    onTextChanged: if (text) root.error = ""
-                    onAccepted: root.login()
-                    Keys.onUpPressed: root.userIndex = (root.userIndex + users.count - 1) % users.count
-                    Keys.onDownPressed: root.userIndex = (root.userIndex + 1) % users.count
-                    Component.onCompleted: forceActiveFocus()
-                    Text {
+                    Row {
+                        id: rejectedDots
+                        x: 35
                         anchors.verticalCenter: parent.verticalCenter
-                        visible: !password.text
-                        text: root.busy ? "Verificando…" : root.error || "Escribe tu contraseña"
-                        color: root.error ? root.errorColor : Qt.rgba(1, 1, 1, 0.55)
-                        font.family: "Inter"
-                        font.pixelSize: 15
-                    }
-                }
-                // puntos que aparecen con rebote; al verificar hacen una ola
-                Row {
-                    x: 54; anchors.verticalCenter: parent.verticalCenter
-                    width: parent.width - 54 - 56
-                    height: 24
-                    clip: true
-                    spacing: 7
-                    Repeater {
-                        model: password.text.length
-                        Rectangle {
-                            id: dot
-                            required property int index
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: 11; height: 11; radius: 5.5
-                            color: root.success ? "#3DDC84" : root.accent
-                            scale: 0
-                            NumberAnimation on scale { to: 1; duration: 260; easing.type: Easing.OutBack; easing.overshoot: 2.5 }
-                            transform: Translate { y: root.busy ? -5 * Math.max(0, Math.sin(root.time * 9 - dot.index * 0.6)) : 0 }
+                        spacing: 16
+                        opacity: 0
+                        Repeater {
+                            model: root.fadingDots
+                            Rectangle { width: 14; height: 14; radius: 7; color: "white" }
+                        }
+                        NumberAnimation {
+                            id: fadeDots
+                            target: rejectedDots
+                            property: "opacity"
+                            from: 1
+                            to: 0
+                            duration: 260
+                            onFinished: root.fadingDots = 0
                         }
                     }
-                }
-                Rectangle {
-                    anchors.right: parent.right
-                    anchors.rightMargin: 7
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 40; height: 40; radius: 20
-                    color: password.text ? root.accent : "transparent"
-                    Behavior on color { ColorAnimation { duration: 180 } }
-                    scale: password.text ? 1 : 0.85
-                    Behavior on scale { NumberAnimation { duration: 220; easing.type: Easing.OutBack } }
-                    Text {
-                        anchors.centerIn: parent
-                        text: root.busy ? "progress_activity" : "arrow_forward"
-                        font.family: root.iconFont; font.pixelSize: 22
-                        color: password.text ? root.accentText : "white"
-                        rotation: root.busy ? root.time * 360 : 0
+                    GlassButton {
+                        objectName: "submit"
+                        x: 400
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 50
+                        height: 50
+                        solid: true
+                        enabled: !root.busy && !root.success && root.loginName !== "" && root.session !== null
+                        iconName: root.busy ? "progress_activity" : root.success ? "check" : "arrow_forward"
+                        description: root.busy ? "Verificando…" : "Entrar"
+                        onClicked: root.submit()
                     }
-                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.login() }
+                    SequentialAnimation {
+                        id: shake
+                        NumberAnimation { target: tremor; property: "x"; to: 16; duration: 46; easing.type: Easing.OutQuad }
+                        NumberAnimation { target: tremor; property: "x"; to: -12; duration: 85; easing.type: Easing.InOutSine }
+                        NumberAnimation { target: tremor; property: "x"; to: 8; duration: 86; easing.type: Easing.InOutSine }
+                        NumberAnimation { target: tremor; property: "x"; to: -5; duration: 82; easing.type: Easing.InOutSine }
+                        NumberAnimation { target: tremor; property: "x"; to: 2; duration: 79; easing.type: Easing.InOutSine }
+                        NumberAnimation { target: tremor; property: "x"; to: 0; duration: 85; easing.type: Easing.OutQuad }
+                    }
+                }
+                Label {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    y: 117
+                    text: "Esa no es. Inténtalo de nuevo."
+                    color: root.pink
+                    font.pixelSize: 20
+                    font.weight: Font.Medium
+                    opacity: root.failed ? 1 : 0
+                    Behavior on opacity { NumberAnimation { duration: 160 } }
+                }
+                Label {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    y: root.failed ? 145 : 117
+                    text: "Bloq Mayús está activado"
+                    color: root.pale
+                    font.pixelSize: root.failed ? 16 : 20
+                    visible: keyboard.capsLock
                 }
             }
-            SequentialAnimation {
-                id: shake
-                NumberAnimation { target: field; property: "x"; to: 16; duration: 45 }
-                NumberAnimation { target: field; property: "x"; to: -14; duration: 70 }
-                NumberAnimation { target: field; property: "x"; to: 9; duration: 60 }
-                NumberAnimation { target: field; property: "x"; to: -5; duration: 50 }
-                NumberAnimation { target: field; property: "x"; to: 0; duration: 40 }
+
+            Entrance {
+                delay: 300
+                Rectangle {
+                    x: -230
+                    y: 184
+                    width: 460
+                    height: 1
+                    color: Qt.rgba(1, 1, 1, .10)
+                }
+                GlassButton {
+                    objectName: "usersButton"
+                    x: -230
+                    y: 206
+                    width: 180
+                    height: 48
+                    visible: users.count > 1
+                    enabled: !root.busy
+                    flat: true
+                    iconName: "group"
+                    label: "Otro usuario"
+                    description: label
+                    onClicked: root.toggleMenu("users")
+                }
+                GlassButton {
+                    objectName: "sessionsButton"
+                    x: 70
+                    y: 206
+                    width: 160
+                    height: 48
+                    visible: sessions.count > 0
+                    enabled: !root.busy
+                    starIcon: true
+                    arrow: true
+                    label: root.session?.name || "Quantum"
+                    description: "Sesión: " + label
+                    onClicked: root.toggleMenu("sessions")
+                }
             }
         }
 
-        Item { width: 1; height: 14 }
-
-        // Bloq Mayús
-        Text {
-            anchors.horizontalCenter: parent.horizontalCenter
-            text: "Bloq Mayús está activado"
-            font.family: "Inter"; font.pixelSize: 13; font.weight: Font.DemiBold
-            color: "#FFC56B"
-            opacity: keyboard.capsLock ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: 200 } }
+        Entrance {
+            delay: 400
+            x: 70 - 740 * root.departure
+            y: scene.height - 100 * scale
+            scale: Math.min(1, scene.height / 760)
+            transformOrigin: Item.TopLeft
+            opacity: reveal * (1 - root.departure)
+            enabled: root.ready && !root.busy && !root.success
+            Row {
+                spacing: 12
+                GlassButton {
+                    objectName: "layoutButton"
+                    width: Math.max(104, 63 + label.length * 11)
+                    iconName: "keyboard"
+                    readonly property var layout: keyboard.layouts[keyboard.currentLayout]
+                    label: (layout?.shortName || "").toUpperCase()
+                    description: layout?.longName || "Distribución del teclado"
+                    // con una sola distribución SDDM informa «us» aunque Xorg use otra (es, latam…): solo
+                    // confundía. Se muestra cuando hay varias para elegir
+                    visible: label !== "" && keyboard.layouts.length > 1
+                    onClicked: {
+                        if (keyboard.layouts.length > 1)
+                            keyboard.currentLayout = (keyboard.currentLayout + 1) % keyboard.layouts.length;
+                        root.dismissMenu();
+                    }
+                }
+                GlassButton { iconName: "restart_alt"; description: "Reiniciar"; visible: sddm.canReboot; onClicked: sddm.reboot() }
+                GlassButton { iconName: "power_settings_new"; description: "Apagar"; visible: sddm.canPowerOff; onClicked: sddm.powerOff() }
+                GlassButton { iconName: "bedtime"; description: "Suspender"; visible: sddm.canSuspend; onClicked: sddm.suspend() }
+            }
         }
 
-        Item { width: 1; height: 18 }
-
-        // otros usuarios: se elige con un clic (o con ↑ ↓)
-        Row {
-            anchors.horizontalCenter: parent.horizontalCenter
-            spacing: 12
-            visible: users.count > 1
-            opacity: root.ease(root.stage(700, 600))
-
-            Repeater {
-                id: users
-                model: userModel
-
-                Rectangle {
-                    id: user
+        MouseArea {
+            anchors.fill: parent
+            visible: root.menu !== ""
+            onClicked: root.dismissMenu()
+        }
+        Rectangle {
+            id: chooser
+            readonly property bool userMenu: root.menu === "users"
+            x: 520 + (userMenu ? -230 : -22) * scene.accountScale
+            y: Math.min(scene.height - height - 18, scene.formCenter + 262 * scene.accountScale)
+            width: 252
+            height: options.height + 12
+            radius: 20
+            color: "#111924"
+            border.color: Qt.alpha(root.blue, .26)
+            visible: root.menu !== ""
+            onVisibleChanged: {
+                if (visible) {
+                    options.currentIndex = userMenu ? root.userIndex : root.sessionIndex;
+                    options.forceActiveFocus();
+                }
+            }
+            ListView {
+                id: options
+                x: 6
+                y: 6
+                width: parent.width - 12
+                height: Math.min(count, 4) * 43
+                clip: true
+                model: chooser.visible ? (chooser.userMenu ? userModel : sessionModel) : 0
+                keyNavigationEnabled: true
+                Keys.onEscapePressed: root.dismissMenu()
+                Keys.onReturnPressed: choose(currentIndex)
+                Keys.onEnterPressed: choose(currentIndex)
+                function choose(index: int): void {
+                    if (index < 0 || index >= count)
+                        return;
+                    if (chooser.userMenu) {
+                        root.selectUser(index);
+                    } else {
+                        root.sessionIndex = index;
+                        root.dismissMenu();
+                    }
+                }
+                delegate: GlassButton {
                     required property int index
-                    required property string name
-                    required property string realName
-                    required property string icon
-                    readonly property string login: name
-                    readonly property bool selected: index === root.userIndex
-                    width: chip.implicitWidth + 30
-                    height: 38
-                    radius: 19
-                    color: selected ? Qt.rgba(0.77, 0.75, 1, 0.22) : Qt.rgba(0.11, 0.1, 0.17, 0.7)
-                    border.width: 1
-                    border.color: selected ? Qt.rgba(0.77, 0.75, 1, 0.6) : Qt.rgba(1, 1, 1, 0.1)
-                    Behavior on color { ColorAnimation { duration: 200 } }
-                    Text {
-                        id: chip
-                        anchors.centerIn: parent
-                        text: user.realName || user.name
-                        font.family: "Inter"; font.pixelSize: 14
-                        font.weight: user.selected ? Font.Bold : Font.Normal
-                        color: "white"
-                    }
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: { root.userIndex = user.index; root.error = ""; password.text = ""; password.forceActiveFocus(); }
-                    }
+                    required property var model
+                    width: options.width
+                    height: 43
+                    flat: !ListView.isCurrentItem
+                    label: chooser.userMenu ? (model.realName || model.name) : model.name
+                    description: label
+                    onClicked: options.choose(index)
                 }
             }
         }
+
+        Rectangle {
+            anchors.fill: parent
+            color: "#000000"
+            opacity: root.smooth(root.stage(root.exitMs, 720, 360))
+            visible: opacity > 0
+        }
     }
 
-    // ------------------------------------------------------------------ abajo
-    component Pill: Rectangle {
-        id: pill
-        property string icon: ""
-        property string label: ""
-        signal clicked
-        width: row.implicitWidth + 28
-        height: 40
-        radius: 20
-        color: area.containsMouse ? Qt.rgba(1, 1, 1, 0.16) : Qt.rgba(0.11, 0.1, 0.17, 0.72)
-        border.width: 1
-        border.color: Qt.rgba(1, 1, 1, 0.1)
-        Behavior on color { ColorAnimation { duration: 150 } }
-        Row {
-            id: row
-            anchors.centerIn: parent
-            spacing: 8
-            Text { visible: pill.icon !== ""; text: pill.icon; font.family: root.iconFont; font.pixelSize: 19; color: "white"; anchors.verticalCenter: parent.verticalCenter }
-            Text { visible: pill.label !== ""; text: pill.label; font.family: "Inter"; font.pixelSize: 14; color: "white"; anchors.verticalCenter: parent.verticalCenter }
-        }
-        MouseArea { id: area; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: pill.clicked() }
-    }
-    component RoundButton: Rectangle {
-        id: rb
-        property string icon: ""
-        property string tip: ""
-        signal clicked
-        width: 46; height: 46; radius: 23
-        color: ra.containsMouse ? Qt.rgba(1, 1, 1, 0.18) : Qt.rgba(0.11, 0.1, 0.17, 0.72)
-        border.width: 1
-        border.color: Qt.rgba(1, 1, 1, 0.1)
-        scale: ra.pressed ? 0.92 : ra.containsMouse ? 1.06 : 1
-        Behavior on scale { NumberAnimation { duration: 160; easing.type: Easing.OutBack } }
-        Behavior on color { ColorAnimation { duration: 150 } }
-        Text { anchors.centerIn: parent; text: rb.icon; font.family: root.iconFont; font.pixelSize: 22; color: "white" }
-        Text {
-            anchors.horizontalCenter: parent.horizontalCenter
-            anchors.bottom: parent.top
-            anchors.bottomMargin: 8
-            text: rb.tip
-            font.family: "Inter"; font.pixelSize: 12
-            color: "white"
-            opacity: ra.containsMouse ? 0.9 : 0
-            Behavior on opacity { NumberAnimation { duration: 150 } }
-        }
-        MouseArea { id: ra; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: rb.clicked() }
-    }
-
-    Row {
-        anchors.left: parent.left
-        anchors.bottom: parent.bottom
-        anchors.margins: 28
-        spacing: 10
-        opacity: root.ease(root.stage(800, 600))
-        Pill {
-            visible: sessionModel.rowCount() > 1
-            icon: "desktop_windows"
-            label: root.sessionNames[root.sessionIndex] ?? ""
-            onClicked: root.sessionIndex = (root.sessionIndex + 1) % sessionModel.rowCount()
-        }
-        Pill {
-            icon: "keyboard"
-            label: (keyboard.layouts[keyboard.currentLayout]?.shortName ?? "").toUpperCase()
-            visible: label !== ""
-            onClicked: if (keyboard.layouts.length > 1) keyboard.currentLayout = (keyboard.currentLayout + 1) % keyboard.layouts.length
+    Repeater {
+        id: users
+        model: userModel
+        Item {
+            required property string name
+            required property string realName
+            required property string icon
+            readonly property string login: name
         }
     }
 
     Repeater {
         id: sessions
         model: sessionModel
-        onItemAdded: (i, item) => {
-            const names = root.sessionNames.slice();
-            names[i] = item.sessionName;
-            root.sessionNames = names;
-        }
         Item {
+            required property int index
             required property string name
-            readonly property string sessionName: name
         }
     }
 
-    Row {
-        anchors.right: parent.right
-        anchors.bottom: parent.bottom
-        anchors.margins: 28
-        spacing: 12
-        opacity: root.ease(root.stage(800, 600))
-        RoundButton { icon: "bedtime"; tip: "Suspender"; visible: sddm.canSuspend; onClicked: sddm.suspend() }
-        RoundButton { icon: "restart_alt"; tip: "Reiniciar"; visible: sddm.canReboot; onClicked: sddm.reboot() }
-        RoundButton { icon: "power_settings_new"; tip: "Apagar"; visible: sddm.canPowerOff; onClicked: sddm.powerOff() }
+    onReadyChanged: if (ready) password.forceActiveFocus()
+
+    component Entrance: Item {
+        id: entrance
+        property int delay: 0
+        readonly property real t: root.stage(root.introMs, 2380 + delay, 570)
+        readonly property real reveal: root.out(t)
+        opacity: reveal
+        visible: opacity > 0
+        transform: Translate { x: -62 * (1 - root.back(entrance.t)) }
     }
 
-    // marca abajo al centro
-    Row {
-        anchors.horizontalCenter: parent.horizontalCenter
-        anchors.bottom: parent.bottom
-        anchors.bottomMargin: 38
-        spacing: 8
-        opacity: 0.7 * root.ease(root.stage(900, 600))
-        Image { source: "quantum-mark.svg"; width: 18; height: 18; sourceSize: Qt.size(36, 36); anchors.verticalCenter: parent.verticalCenter }
-        Text { text: "Quantum Linux"; font.family: "Inter"; font.pixelSize: 13; color: "white"; anchors.verticalCenter: parent.verticalCenter }
+    component Label: Text {
+        textFormat: Text.PlainText
+        font.family: "Inter"
+        color: "white"
+    }
+
+    component GlassButton: Controls.AbstractButton {
+        id: button
+        property string iconName: ""
+        property string label: ""
+        property string description: ""
+        property bool starIcon: false
+        property bool arrow: false
+        property bool solid: false
+        property bool flat: false
+        readonly property bool spinning: iconName === "progress_activity"
+        width: 52
+        height: 52
+        hoverEnabled: true
+        leftPadding: 10
+        rightPadding: 10
+        Accessible.name: description
+        scale: down ? .93 : 1
+        Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+
+        background: Rectangle {
+            radius: height / 2
+            color: button.solid ? (root.success ? "white" : button.spinning ? "#3A6DB5" : root.blue)
+                                : button.hovered || button.activeFocus ? Qt.rgba(1, 1, 1, .15)
+                                : Qt.rgba(1, 1, 1, button.flat ? 0 : .075)
+            border.width: button.solid || button.flat ? 0 : 1
+            border.color: Qt.alpha(root.blue, button.activeFocus ? .74 : .24)
+        }
+        contentItem: Item {
+            readonly property bool hasIcon: button.iconName !== "" || button.starIcon
+            Label {
+                id: glyph
+                anchors.verticalCenter: parent.verticalCenter
+                x: button.label ? 0 : (parent.width - width) / 2
+                visible: button.iconName !== ""
+                text: button.iconName
+                font.family: "Material Symbols Rounded"
+                font.pixelSize: button.solid ? 26 : 23
+                color: button.spinning ? "white" : button.solid ? (root.success ? "#3A6DB5" : root.ink)
+                                       : Qt.rgba(1, 1, 1, button.flat ? .72 : 1)
+                RotationAnimation on rotation {
+                    from: 0; to: 360; duration: 850
+                    loops: Animation.Infinite
+                    running: button.spinning
+                    onStopped: glyph.rotation = 0
+                }
+            }
+            Image {
+                x: 1
+                anchors.verticalCenter: parent.verticalCenter
+                width: 24
+                height: 24
+                source: "estrella-sesion.svg"
+                visible: button.starIcon
+            }
+            Label {
+                x: parent.hasIcon ? 34 : 9
+                width: parent.width - x - (button.arrow ? 22 : 2)
+                anchors.verticalCenter: parent.verticalCenter
+                text: button.label
+                font.pixelSize: button.flat ? 19 : 17
+                font.weight: button.flat ? Font.Medium : Font.DemiBold
+                color: Qt.rgba(1, 1, 1, button.flat ? .82 : 1)
+                elide: Text.ElideRight
+            }
+            Label {
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.right: parent.right
+                visible: button.arrow
+                text: "expand_more"
+                font.family: "Material Symbols Rounded"
+                font.pixelSize: 20
+                color: Qt.rgba(1, 1, 1, .72)
+            }
+        }
+        Controls.ToolTip.visible: hovered && description !== "" && !solid && (label === "" || iconName === "keyboard")
+        Controls.ToolTip.delay: 500
+        Controls.ToolTip.text: description
     }
 }

@@ -1,0 +1,5 @@
+
+# Kernel de CachyOS (solo para armar el ISO experimental; va al final: de aquí sale solo lo que Arch no tiene)
+[cachyos]
+SigLevel = Required
+Server = https://mirror.cachyos.org/repo/$arch/$repo

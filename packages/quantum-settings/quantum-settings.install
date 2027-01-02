@@ -1,6 +1,6 @@
 _tune_pacman_conf() {
   local f=/etc/pacman.conf
-  sed -i -e 's/^#Color$/Color/' -e 's/^#ParallelDownloads.*/ParallelDownloads = 5/' "$f"
+  sed -i -e 's/^#Color$/Color/' -e 's/^#ParallelDownloads.*/ParallelDownloads = 10/' -e 's/^ParallelDownloads = 5$/ParallelDownloads = 10/' "$f"
   grep -q '^ILoveCandy' "$f" || sed -i '/^Color$/a ILoveCandy' "$f"
   # multilib hace falta para Steam y Wine
   sed -i '/^#\[multilib\]$/{N;s/#\[multilib\]\n#Include/[multilib]\nInclude/}' "$f"
@@ -16,12 +16,49 @@ CONF
   fi
 }
 
+# Mandos por Bluetooth (reporte #24: Xbox y PlayStation «conectados» pero ningún juego los veía): desde BlueZ 5.65
+# no se crea el dispositivo de entrada de mandos que no están vinculados como BlueZ espera (DualShock 4, varios de
+# Xbox). Se permite, y el HID va por el espacio de usuario (como en SteamOS). Toma efecto al reiniciar el Bluetooth.
+_tune_bluetooth() {
+  local f=/etc/bluetooth/input.conf
+  [ -f "$f" ] || return 0
+  if grep -qE '^#?ClassicBondedOnly=' "$f"; then
+    sed -i -E 's/^#?ClassicBondedOnly=.*/ClassicBondedOnly=false/' "$f"
+  else
+    printf '\n[General]\nClassicBondedOnly=false\n' >> "$f"
+  fi
+  grep -qE '^#?UserspaceHID=' "$f" && sed -i -E 's/^#?UserspaceHID=.*/UserspaceHID=true/' "$f"
+}
+
 post_install() {
   /usr/lib/quantum/apply-os-release
   _tune_pacman_conf
+  _tune_bluetooth
+}
+
+# Las versiones 1.0.0-30 y -31 cambiaron los nombres del menú de arranque (se retiró): se vuelve a lo de antes
+_grub_revert() {
+  f=/etc/default/grub
+  [ -w "$f" ] || return 0
+  grep -q '^# Quantum: idioma del menú' "$f" || return 0
+  sed -i '/^GRUB_DISABLE_OS_PROBER=/d; /^GRUB_DISABLE_SUBMENU=/d; /^# Quantum: idioma del menú/d; /&& export LANG LANGUAGE$/d' "$f"
+  printf 'GRUB_DISABLE_OS_PROBER=false\nGRUB_DISABLE_SUBMENU=true\n' >> "$f"
+  [ -w /etc/default/grub-btrfs/config ] && sed -i '/^GRUB_BTRFS_SUBMENUNAME=/d' /etc/default/grub-btrfs/config
+  rm -f /etc/grub.d/31_quantum-otros
+  if [ -f /boot/grub/grub.cfg ] && command -v grub-mkconfig >/dev/null; then
+    echo ":: Restaurando el menú de arranque de Quantum…"
+    t=$(mktemp /boot/grub/grub.cfg.XXXXXX) || return 0
+    # solo se usa si trae entradas de Linux (nunca se cambia un menú que funciona por uno que no arranca Quantum)
+    if grub-mkconfig -o "$t" >/dev/null 2>&1 && grep -q "linux.*/vmlinuz-" "$t"; then
+      mv -f "$t" /boot/grub/grub.cfg
+    else
+      rm -f "$t"; echo ":: No se pudo regenerar el menú de arranque: se dejó el actual"
+    fi
+  fi
 }
 
 post_upgrade() {
   post_install
+  _grub_revert
   /usr/lib/quantum/fix-locales
 }

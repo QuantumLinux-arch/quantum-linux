@@ -7,7 +7,7 @@ import qs.components
 // «Uso del PC»: procesador y memoria en dos barritas. Clic: abre Mi PC en el Centro Quantum.
 DockButton {
     id: root
-    tip: "Procesador " + Math.round(SysInfo.cpu * 100) + " % · Memoria " + Math.round(SysInfo.ram * 100) + " %"
+    tip: I18n.t("Procesador ") + Math.round(SysInfo.cpu * 100) + I18n.t(" % · Memoria ") + Math.round(SysInfo.ram * 100) + " %"
     implicitWidth: row.implicitWidth + 18
     Component.onCompleted: SysInfo.users++
     Component.onDestruction: SysInfo.users--
@@ -24,7 +24,6 @@ DockButton {
             Rectangle {
                 width: parent.width * Math.min(1, value); height: parent.height; radius: 2
                 color: value > 0.85 ? Theme.error : Theme.primary
-                Behavior on width { NumberAnimation { duration: 400; easing.type: Easing.OutCubic } }
             }
         }
     }

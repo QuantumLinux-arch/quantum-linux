@@ -2,7 +2,7 @@ import QtQuick
 
 // Colores del sistema (los mismos que el shell, vía quantum-theme) y medidas.
 QtObject {
-    readonly property var c: store.colors || ({})
+    readonly property var c: store?.colors ?? ({})
     function col(n, f) { return c[n] !== undefined ? c[n] : f; }
     readonly property bool dark: (c.mode || "dark") !== "light"
 
@@ -39,6 +39,6 @@ QtObject {
         return s === "flathub" ? "#4A90E2" : s === "arch" ? "#1793D1" : s === "aur" ? "#E5A50A" : "#3DDC84";
     }
     function sourceName(s) {
-        return s === "flathub" ? "Flathub" : s === "arch" ? "Arch" : s === "aur" ? "Comunidad" : "";
+        return s === "flathub" ? tr.t("Flathub") : s === "arch" ? tr.t("Arch") : s === "aur" ? tr.t("Comunidad") : "";
     }
 }

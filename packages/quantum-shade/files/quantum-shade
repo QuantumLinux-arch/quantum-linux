@@ -1,0 +1,3 @@
+#!/bin/sh
+# Shade, la IA de Quantum
+exec python3 /usr/lib/quantum-shade/shade_app.py "$@"

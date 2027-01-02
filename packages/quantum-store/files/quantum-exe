@@ -1,2 +1,4 @@
 #!/bin/sh
+# Desde la 3.0 los programas de Windows los abre Beer; sin Beer, la ventana de siempre con Wine
+if command -v beer >/dev/null 2>&1; then exec beer "$@"; fi
 PYTHONPATH=/usr/lib/quantum-store${PYTHONPATH:+:$PYTHONPATH} exec python3 -m quantum_store.exe "$@"

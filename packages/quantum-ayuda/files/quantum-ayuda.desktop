@@ -3,6 +3,7 @@ Type=Application
 Name=Ayuda y sugerencias
 Name[en]=Help and feedback
 GenericName=Reportar un problema
+GenericName[en]=Report a problem
 Comment=Cuéntanos si algo no funciona o comparte una idea para Quantum
 Comment[en]=Report a problem or share an idea for Quantum
 Exec=quantum-ayuda
@@ -15,8 +16,10 @@ Actions=problema;sugerencia;
 
 [Desktop Action problema]
 Name=Reportar un problema
+Name[en]=Report a problem
 Exec=quantum-ayuda --problema
 
 [Desktop Action sugerencia]
 Name=Enviar una sugerencia
+Name[en]=Send a suggestion
 Exec=quantum-ayuda --sugerencia

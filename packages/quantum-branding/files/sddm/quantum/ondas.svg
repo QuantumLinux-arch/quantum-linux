@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2120" height="175" viewBox="0 0 2120 175">
+  <defs>
+    <linearGradient id="luz" gradientUnits="userSpaceOnUse" x1="0" x2="42" y1="0" y2="0">
+      <stop stop-color="white" stop-opacity="0"/>
+      <stop offset="1" stop-color="white"/>
+    </linearGradient>
+    <path id="onda" d="M 0,37 C 94,26 158,43 269,39 S 425,36 501,58 S 657,115 774,106 S 936,55 1060,37 C 1154,26 1218,43 1329,39 S 1485,36 1561,58 S 1717,115 1834,106 S 1996,55 2120,37"/>
+  </defs>
+  <g fill="none" stroke="url(#luz)" stroke-width="2.2" xmlns:xlink="http://www.w3.org/1999/xlink">
+    <use xlink:href="#onda" opacity=".78"/>
+    <use xlink:href="#onda" transform="translate(0 60)" opacity=".56"/>
+  </g>
+</svg>

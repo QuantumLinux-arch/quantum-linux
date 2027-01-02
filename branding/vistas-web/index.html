@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bocetos de la web 3.0 · Quantum Linux</title>
+<link rel="icon" href="media/quantum-mark.svg">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL@20..48,400..600,0..1&display=block" rel="stylesheet">
+<link rel="stylesheet" href="qweb.css">
+<style>
+body { padding: 80px 0 100px; }
+header { text-align: center; margin-bottom: 64px; }
+header h1 { font-size: clamp(44px, 6vw, 84px); margin: 22px 0 14px; }
+header p { color: var(--mut); max-width: 640px; margin: 0 auto; }
+.tres { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+.op { display: flex; flex-direction: column; padding: 0; }
+.op .img { aspect-ratio: 16/9; overflow: hidden; border-bottom: 1px solid var(--line); }
+.op .img img { width: 100%; height: 100%; object-fit: cover; transition: transform 1.2s var(--ease); }
+.op:hover .img img { transform: scale(1.05); }
+.op .tx { padding: 24px 26px 28px; display: flex; flex-direction: column; gap: 10px; flex: 1; }
+.op .letra { font-size: 13px; font-weight: 800; letter-spacing: .2em; color: var(--c1); }
+.op h2 { font-size: 34px; }
+.op p { color: var(--mut); font-size: 15px; }
+.op ul { list-style: none; display: grid; gap: 7px; margin: 6px 0 14px; }
+.op li { font-size: 14.5px; color: #D2D4E2; display: flex; gap: 8px; }
+.op li .ms { color: var(--menta); font-size: 18px; }
+.op .btn { margin-top: auto; align-self: flex-start; }
+.nota { margin-top: 44px; color: var(--dim); font-size: 14px; text-align: center; }
+@media (max-width: 1000px) { .tres { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <span class="kick" data-rev><i>3.0</i>Bocetos de la web · estilo Shade</span>
+    <h1 data-split="words">Tres caminos <span class="grad">para la web.</span></h1>
+    <p data-rev style="--d:300">Los tres son páginas de verdad, con animaciones, la interfaz real de la 3.0 y el agujero negro dibujado en vivo. Ábrelos, baja despacio y mueve el mouse.</p>
+  </header>
+  <div class="tres">
+    <a class="spot op" href="a-horizonte.html" data-rev data-tilt="4">
+      <div class="img"><img src="media/prev-a.jpg" alt=""></div>
+      <div class="tx"><span class="letra">BOCETO A</span><h2>Horizonte</h2><p>Cinematográfico. La web empieza dentro del agujero negro y, al bajar, la cámara cae en él y sale a tu escritorio.</p>
+        <ul><li><span class="ms">check</span>Gris hasta el golpe, después entra el color</li><li><span class="ms">check</span>Caída al horizonte → escritorio (entrelazada)</li><li><span class="ms">check</span>El «7» que se vuelve la barra del recorrido</li><li><span class="ms">check</span>Cierre estrella → logo</li></ul>
+        <span class="btn pri"><span class="ms">open_in_new</span>Abrir boceto A</span></div>
+    </a>
+    <a class="spot op" href="b-atomo.html" data-rev data-tilt="4" style="--d:120">
+      <div class="img"><img src="media/prev-b.jpg" alt=""></div>
+      <div class="tx"><span class="letra">BOCETO B</span><h2>Átomo</h2><p>Limpio y cercano. El gancho se tacha solo («da miedo» → «es fácil») y el átomo toma color.</p>
+        <ul><li><span class="ms">check</span>Gancho que se resuelve en el golpe</li><li><span class="ms">check</span>Escritorio inclinado que se endereza al bajar</li><li><span class="ms">check</span>Mosaico de novedades con videos y luz que sigue al mouse</li><li><span class="ms">check</span>«Así de fácil» en tres pasos</li></ul>
+        <span class="btn pri"><span class="ms">open_in_new</span>Abrir boceto B</span></div>
+    </a>
+    <a class="spot op" href="c-escenario.html" data-rev data-tilt="4" style="--d:240">
+      <div class="img"><img src="media/prev-c.jpg" alt=""></div>
+      <div class="tx"><span class="letra">BOCETO C</span><h2>Escenario</h2><p>Editorial. «QUÁSAR» gigante con el agujero negro adentro de las letras; al bajar, entras por la Á.</p>
+        <ul><li><span class="ms">check</span>Siete escenas: el texto pasa y la ventana cambia</li><li><span class="ms">check</span>De Quark a Quásar, la historia en una línea</li><li><span class="ms">check</span>«Hecho con la comunidad» que se enciende al leer</li><li><span class="ms">check</span>Créditos con sus fotos</li></ul>
+        <span class="btn pri"><span class="ms">open_in_new</span>Abrir boceto C</span></div>
+    </a>
+  </div>
+  <p class="nota">Se pueden mezclar: por ejemplo, la portada de C con las novedades de A y la descarga de B.</p>
+</div>
+<script src="qweb.js"></script>
+<script>Q.iniciar();</script>
+</body>
+</html>

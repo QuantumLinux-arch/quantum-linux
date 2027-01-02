@@ -28,3 +28,19 @@ HANDOFF.md
 PROMPT_INICIAL.md
 OPENCODE_*.md
 .claude/
+
+# Bocetos pesados, videos, pruebas y notas internas (no son parte de la distro)
+Videos Branding/
+datos-orion/
+LEEME-CLAUDE.md
+branding/kosmyc/
+branding/macshell-tomas/
+**/node_modules
+branding/**/*.mp4
+branding/**/*.log
+branding/**/*.ttf
+# Código que makepkg descarga solo (está en cada PKGBUILD)
+packages/aur/*/*.tar.gz
+packages/aur/waydroid-script-git/waydroid_script/
+branding/kofi/fonts
+branding/self-healing/fonts

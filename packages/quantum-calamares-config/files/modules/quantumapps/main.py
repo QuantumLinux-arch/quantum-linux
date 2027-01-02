@@ -77,48 +77,20 @@ def install_one(app_id, env, k, total):
 names = {}
 
 
-def install_ai(root, model, when):
-    """Asistente Quantum: instala Ollama en el sistema nuevo (pacman en chroot) y deja
-    anotado el modelo; con «now» además lo descarga. Nunca rompe la instalación."""
+def install_ai(root, models, when):
+    """Deja los modelos para el primer inicio (uno por línea). Si corresponde, prepara solo el paquete."""
     global status
     try:
-        status = "Instalando el asistente con IA"
-        # con tiempo máximo: con internet lento pacman podía quedarse aquí sin fin
-        r = libcalamares.utils.target_env_call(["pacman", "-Sy", "--needed", "--noconfirm", "ollama"], "", 600)
-        if r != 0:
-            libcalamares.utils.warning("quantumapps: no se pudo instalar ollama (sin internet?)")
-        libcalamares.utils.target_env_call(["systemctl", "enable", "ollama.service"])
         os.makedirs(os.path.join(root, "var/lib/quantum"), exist_ok=True)
         with open(os.path.join(root, "var/lib/quantum/ai-model"), "w") as f:
-            f.write(model + "\n")
-        if when != "now" or r != 0:
-            return
-        # descarga el modelo con un servidor temporal del sistema en vivo, en la carpeta
-        # de modelos del disco nuevo (/var/lib/ollama); al final se corrigen los permisos
-        models = os.path.join(root, "var/lib/ollama")
-        os.makedirs(models, exist_ok=True)
-        ollama = os.path.join(root, "usr/bin/ollama")
-        env = dict(os.environ, OLLAMA_MODELS=models, OLLAMA_HOST="127.0.0.1:11499", HOME="/tmp",
-                   LD_LIBRARY_PATH=os.path.join(root, "usr/lib/ollama"))
-        srv = subprocess.Popen([ollama, "serve"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        try:
-            time.sleep(3)
-            base = used_bytes(models)
-            p = subprocess.Popen([ollama, "pull", model], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-            start = time.time()
-            while p.poll() is None:
-                if time.time() - start > 40 * 60:
-                    p.kill()
-                    break
-                mb = max(0, used_bytes(models) - base) // (1024 * 1024)
-                status = f"Descargando la IA ({model}) · {mb} MB"
-                time.sleep(1)
-            if p.returncode == 0:
-                os.remove(os.path.join(root, "var/lib/quantum/ai-model"))
-        finally:
-            srv.terminate()
-            srv.wait(timeout=20)
-        libcalamares.utils.target_env_call(["chown", "-R", "ollama:ollama", "/var/lib/ollama"])
+            f.write("".join(m + "\n" for m in models))
+        if when == "now":
+            status = "Preparando Shade"
+            result = libcalamares.utils.target_env_call(
+                ["pacman", "-S", "--needed", "--noconfirm", "ollama"], "", 90
+            )
+            if result != 0:
+                libcalamares.utils.warning("quantumapps: Ollama queda pendiente para el primer inicio")
     except Exception as e:
         libcalamares.utils.warning(f"quantumapps: asistente: {e}")
 
@@ -158,9 +130,10 @@ def run():
     labels = str(gs.value("quantumAppNames") or "").split(";")
     names.update({i: (labels[k] if k < len(labels) and labels[k] else i) for k, i in enumerate(ids)})
     root = gs.value("rootMountPoint")
-    ai = str(gs.value("quantumAI") or "")
-    if ai and re.fullmatch(r"[a-z0-9._:-]+", ai):
-        install_ai(root, ai, when if when != "none" else "later")
+    # Shade: uno o los dos modelos, separados por espacios
+    ais = [m for m in dict.fromkeys(str(gs.value("quantumAI") or "").split()) if re.fullmatch(r"[a-z0-9._:-]+", m)]
+    if ais:
+        install_ai(root, ais, when if when != "none" else "later")
     pending_file = os.path.join(root, "var/lib/quantum/pending-apps")
     os.makedirs(os.path.dirname(pending_file), exist_ok=True)
     save_games(root, pending_file)

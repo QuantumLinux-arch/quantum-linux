@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="720" viewBox="0 0 1000 720">
+  <defs>
+    <radialGradient id="niebla">
+      <stop stop-color="#A9CCF7" stop-opacity=".28"/>
+      <stop offset=".32" stop-color="#A9CCF7" stop-opacity=".18"/>
+      <stop offset=".7" stop-color="#A9CCF7" stop-opacity=".055"/>
+      <stop offset="1" stop-color="#A9CCF7" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <ellipse cx="240" cy="145" rx="610" ry="485" fill="url(#niebla)" opacity=".68"/>
+  <ellipse cx="580" cy="227" rx="374" ry="352" fill="url(#niebla)" opacity=".64"/>
+  <ellipse cx="483" cy="611" rx="787" ry="427" fill="url(#niebla)" opacity=".55"/>
+  <ellipse cx="866" cy="342" rx="128" ry="343" fill="url(#niebla)" opacity=".28"/>
+</svg>

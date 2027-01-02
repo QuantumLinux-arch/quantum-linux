@@ -1,0 +1,47 @@
+# Maintainer: Quantum Linux <https://github.com/quantum-linux>
+# El escritorio de Quantum Linux: sesión sobre Wayfire (ventanas como en
+# Windows), motor de temas (quantum-theme), capturas, inactividad, apps por
+# defecto y archivos iniciales.
+
+pkgname=quantum-desktop
+pkgver=1.0.0
+pkgrel=59
+pkgdesc="Escritorio de Quantum Linux sobre Wayfire"
+arch=('any')
+url="https://github.com/quantum-linux"
+license=('GPL-3.0-or-later')
+depends=('quantum-settings' 'wayfire' 'quantum-wayfire-decor' 'quantum-display' 'quantum-files' 'quantum-shell' 'quantum-shade' 'quantum-ayuda' 'quantum-drivers' 'quantum-andromeda' 'quantum-cronos' 'ffmpeg' 'quantum-branding' 'python' 'python-pillow' 'matugen'
+         'hypridle' 'polkit-gnome' 'xdg-desktop-portal' 'xdg-desktop-portal-wlr' 'xdg-desktop-portal-gtk'
+         'kitty' 'qt6ct' 'qt5ct' 'adw-gtk-theme' 'adwaita-cursors' 'default-cursors' 'breeze-cursors' 'capitaine-cursors' 'vimix-cursors' 'xcursor-vanilla-dmz' 'papirus-icon-theme'
+         'wlr-randr' 'wlopm' 'wdisplays' 'libxcvt' 'glib2' 'grim' 'slurp' 'swappy' 'wl-clipboard' 'cliphist' 'brightnessctl' 'playerctl'
+         'libnotify' 'xdg-user-dirs' 'wireplumber')
+backup=('etc/xdg/quantum/settings.json' 'etc/xdg/mimeapps.list')
+
+_files="$startdir/files"
+
+package() {
+  cd "$_files"
+  install -Dm755 bin/quantum-theme "$pkgdir/usr/bin/quantum-theme"
+  install -Dm755 bin/quantum-displays "$pkgdir/usr/bin/quantum-displays"
+  install -Dm755 bin/quantum-screenshot "$pkgdir/usr/bin/quantum-screenshot"
+  install -Dm755 bin/quantum-session "$pkgdir/usr/bin/quantum-session"
+  install -Dm755 bin/quantum-update "$pkgdir/usr/bin/quantum-update"
+  install -Dm755 bin/quantum-shell-start "$pkgdir/usr/bin/quantum-shell-start"
+  install -Dm755 bin/betty "$pkgdir/usr/bin/betty"           # un secreto
+  install -Dm755 bin/quantum-wf "$pkgdir/usr/bin/quantum-wf"
+  install -Dm755 bin/quantum-cursors "$pkgdir/usr/bin/quantum-cursors"   # Personalizar → Cursores
+  install -Dm755 bin/quantum-profile "$pkgdir/usr/bin/quantum-profile"   # apps de cada perfil
+  install -Dm755 bin/quantum-avatar "$pkgdir/usr/bin/quantum-avatar"
+
+  install -Dm755 bin/quantum-shell-restart "$pkgdir/usr/bin/quantum-shell-restart"
+  install -Dm755 libexec/kitty "$pkgdir/usr/lib/quantum/bin/kitty"     # kitty con respaldo por software (#110)
+  install -Dm644 share/palette.json "$pkgdir/usr/share/quantum/palette.json"
+  install -Dm644 wayfire/wayfire.ini "$pkgdir/usr/share/quantum/wayfire/wayfire.ini"
+  install -Dm644 session/hypridle.conf "$pkgdir/usr/share/quantum/hypridle.conf"
+  install -Dm644 session/quantum.desktop "$pkgdir/usr/share/wayland-sessions/quantum.desktop"
+  install -Dm644 session/quantum-portals.conf "$pkgdir/usr/share/xdg-desktop-portal/quantum-portals.conf"
+  install -Dm644 etc/xdg/quantum/settings.json "$pkgdir/etc/xdg/quantum/settings.json"
+  install -Dm644 etc/xdg/mimeapps.list "$pkgdir/etc/xdg/mimeapps.list"
+  install -Dm644 skel/.config/kitty/kitty.conf "$pkgdir/etc/skel/.config/kitty/kitty.conf"
+  install -Dm644 skel/.config/quantum/seed-desktop "$pkgdir/etc/skel/.config/quantum/seed-desktop"
+}

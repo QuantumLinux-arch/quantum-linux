@@ -17,6 +17,12 @@ from PyQt6.QtGui import QGuiApplication, QIcon
 from PyQt6.QtQml import QQmlApplicationEngine
 
 from .detect import gpus
+try:
+    from quantum_i18n import _
+except ImportError:          # sin el módulo de idiomas: en español
+    def _(s):
+        return s
+
 
 HERE = Path(__file__).resolve().parent
 DEMO = bool(os.environ.get("QUANTUM_DRIVERS_DEMO"))
@@ -24,6 +30,16 @@ HELPER = "/usr/lib/quantum/drivers/install-nvidia"
 CONFIG = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
 STATE = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local" / "state")) / "quantum"
 DISMISSED = STATE / "drivers-mas-tarde"
+
+
+def headers_kernels():
+    """Headers de cada kernel instalado (linux-zen, linux-cachyos…), para que DKMS compile el driver en todos."""
+    import glob
+    ks = set()
+    for f in glob.glob("/usr/lib/modules/*/pkgbase"):
+        try: ks.add(open(f).read().strip())
+        except OSError: pass
+    return " ".join(sorted(k + "-headers" for k in ks if k)) or "linux-zen-headers"
 
 
 class Drivers(QObject):
@@ -82,9 +98,9 @@ class Drivers(QObject):
         g = next((x for x in self._info["gpus"] if x["needs"]), None)
         if not g or self._job == "running":
             return
-        self._set(1, "Descargando el driver", "running")
+        self._set(1, _("Descargando el driver"), "running")
         if DEMO:
-            for i, (k, t) in enumerate([(2, "Preparándolo para tu sistema"), (3, "Activándolo"), (4, "Listo")]):
+            for i, (k, t) in enumerate([(2, _("Preparándolo para tu sistema")), (3, _("Activándolo")), (4, _("Listo"))]):
                 QTimer.singleShot(1800 * (i + 1), lambda k=k, t=t: self._set(k, t, "done" if k == 4 else None))
             return
         p = QProcess(self)
@@ -105,7 +121,7 @@ class Drivers(QObject):
         def done(code, _status):
             read()
             if code == 0 and self._step >= 4:
-                self._set(4, "Listo", "done")
+                self._set(4, _("Listo"), "done")
             elif code in (126, 127):
                 self._set(0, "", "")
             else:
@@ -118,7 +134,7 @@ class Drivers(QObject):
             # primero se quita el driver abierto (choca con el antiguo y yay con --noconfirm no lo reemplaza)
             p.start("sh", ["-c", f"pkexec {HELPER} clean && echo 'PASO 1 Descargando el driver' && "
                                  f"yay -S --needed --noconfirm --answerdiff None "
-                                 f"--answerclean None --removemake --sudo pkexec --sudoflags '' linux-zen-headers {pk} "
+                                 f"--answerclean None --removemake --sudo pkexec --sudoflags '' {headers_kernels()} {pk} "
                                  f"&& pkexec {HELPER} post"])
         else:
             p.start("pkexec", [HELPER, "open"])
@@ -152,16 +168,16 @@ def explain(out, last):
     text = "\n".join(out).lower()
     if any(k in text for k in ("could not resolve", "failed to connect", "couldn't resolve", "network is unreachable",
                                "timed out", "no route to host", "temporary failure in name resolution")):
-        return "No hay conexión a internet. Conéctate e inténtalo de nuevo."
+        return _("No hay conexión a internet. Conéctate e inténtalo de nuevo.")
     if "in conflict" in text or "conflicting" in text:
-        return "Otro driver de NVIDIA instalado choca con este. Inténtalo de nuevo; si sigue, reporta el problema desde Ayuda."
+        return _("Otro driver de NVIDIA instalado choca con este. Inténtalo de nuevo; si sigue, reporta el problema desde Ayuda.")
     if "dkms" in text and ("error" in text or "failed" in text) or "failed to build" in text or "error making" in text or "a failure occurred" in text:
-        return "No se pudo compilar el driver para tu sistema. Actualiza Quantum, reinicia e inténtalo de nuevo."
+        return _("No se pudo compilar el driver para tu sistema. Actualiza Quantum, reinicia e inténtalo de nuevo.")
     if "not enough free disk space" in text or "no space left" in text:
-        return "No hay espacio suficiente en el disco."
-    if last and last not in ("Descargando el driver", "Quitando el driver que no sirve para tu tarjeta"):
+        return _("No hay espacio suficiente en el disco.")
+    if last and last not in (_("Descargando el driver"), _("Quitando el driver que no sirve para tu tarjeta")):
         return last[:1].upper() + last[1:] + "."
-    return "No se pudo instalar el driver."
+    return _("No se pudo instalar el driver.")
 
 
 def check():
@@ -193,6 +209,18 @@ def main():
     app.setWindowIcon(QIcon.fromTheme("quantum-drivers", QIcon(str(HERE / "assets" / "quantum-drivers.svg"))))
     dr = Drivers()
     engine = QQmlApplicationEngine()
+    try:
+        import quantum_i18n
+        quantum_i18n.qml(engine)          # tr.t("…") en QML
+    except ImportError:
+        from PyQt6.QtCore import QObject, pyqtSlot
+
+        class _Tr(QObject):
+            @pyqtSlot(str, result=str)
+            def t(self, s):
+                return s
+        _tr = _Tr(engine)
+        engine.rootContext().setContextProperty("tr", _tr)
     ctx = engine.rootContext()
     ctx.setContextProperty("drivers", dr)
     ctx.setContextProperty("assetsDir", QUrl.fromLocalFile(str(HERE / "assets")).toString())

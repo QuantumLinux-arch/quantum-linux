@@ -7,27 +7,85 @@
   quantum-wf others ID                 → JSON: las otras ventanas de esa pantalla (para completar el diseño)
   quantum-wf focus ID                  → enfoca la ventana ID
   quantum-wf cursor                    → imprime «x y» cada vez que el mouse se mueve (estela del cursor)
+  quantum-wf ws                        → imprime «actual total v0,v1,…» (ventanas por escritorio) cada vez que cambia (Nimbus)
+  quantum-wf ws N                      → cambia al escritorio N (desde 0)
+  quantum-wf fullscreen               → nombres de salidas cubiertas, una lista JSON por cambio
 """
 import json
 import os
 import socket
 import struct
 import sys
+import time
 
 GAP = 8      # espacio entre ventanas y con los bordes
 
 
-def call(method, data=None):
-    s = socket.socket(socket.AF_UNIX)
-    s.connect(os.environ["WAYFIRE_SOCKET"])
+def read_exact(sock, size):
+    buf = bytearray()
+    while len(buf) < size:
+        chunk = sock.recv(size - len(buf))
+        if not chunk:
+            raise ConnectionError("Wayfire cerró la conexión")
+        buf.extend(chunk)
+    return buf
+
+
+def request(sock, method, data=None):
     body = json.dumps({"method": method, "data": data or {}}).encode()
-    s.sendall(struct.pack("<I", len(body)) + body)
-    n = struct.unpack("<I", s.recv(4))[0]
-    buf = b""
-    while len(buf) < n:
-        buf += s.recv(n - len(buf))
-    s.close()
-    return json.loads(buf)
+    sock.sendall(struct.pack("<I", len(body)) + body)
+    (size,) = struct.unpack("<I", read_exact(sock, 4))
+    return json.loads(read_exact(sock, size))
+
+
+def call(method, data=None):
+    with socket.socket(socket.AF_UNIX) as sock:
+        sock.settimeout(3)
+        sock.connect(os.environ["WAYFIRE_SOCKET"])
+        return request(sock, method, data)
+
+
+def fullscreen_outputs(outputs, views):
+    covered = set()
+    by_id = {output["id"]: output for output in outputs}
+    for view in views:
+        if view["role"] != "toplevel" or not view["mapped"] or view["minimized"]:
+            continue
+        output = by_id.get(view["output-id"])
+        if output is None or view["wset-index"] != output["wset-index"]:
+            continue
+        g = view["geometry"]
+        screen = output["geometry"]
+        width, height = screen["width"], screen["height"]
+        # Wayfire da la geometría de la ventana relativa al escritorio actual
+        # de su salida. El centro identifica el escritorio aunque la ventana desborde.
+        if not view["sticky"] and not (0 <= g["x"] + g["width"] / 2 < width
+                                      and 0 <= g["y"] + g["height"] / 2 < height):
+            continue
+        base = view["base-geometry"]
+        borderless = (not view["tiled-edges"] and g["x"] == g["y"] == 0
+                      and g["width"] == base["width"] == width
+                      and g["height"] == base["height"] == height)
+        if view["fullscreen"] or borderless:
+            covered.add(output["name"])
+    return sorted(covered)
+
+
+def fullscreen_stream():
+    last = None
+    with socket.socket(socket.AF_UNIX) as sock:
+        sock.settimeout(3)
+        sock.connect(os.environ["WAYFIRE_SOCKET"])
+        while True:
+            outputs = request(sock, "window-rules/list-outputs")
+            views = request(sock, "window-rules/list-views")
+            if not isinstance(outputs, list) or not isinstance(views, list):
+                return 1
+            covered = fullscreen_outputs(outputs, views)
+            if covered != last:
+                print(json.dumps(covered), flush=True)
+                last = covered
+            time.sleep(0.2)
 
 
 def toplevels():
@@ -85,7 +143,6 @@ def others(vid):
 
 def cursor_stream():
     """Una sola conexión, ~60 consultas por segundo; imprime solo si el mouse se movió."""
-    import time
     s = socket.socket(socket.AF_UNIX)
     s.connect(os.environ["WAYFIRE_SOCKET"])
     body = json.dumps({"method": "window-rules/get_cursor_position", "data": {}}).encode()
@@ -105,6 +162,41 @@ def cursor_stream():
         time.sleep(1 / 60)
 
 
+def ws_counts(out):
+    """Cuántas ventanas hay en cada escritorio (las posiciones son relativas al escritorio actual)."""
+    g, geo = out["workspace"], out["geometry"]
+    n = [0] * (g["grid_width"] * g["grid_height"])
+    for v in toplevels():
+        if v.get("output-id", out["id"]) != out["id"]:
+            continue
+        vg = v["geometry"]
+        cx = g["x"] + int((vg["x"] - geo["x"] + vg["width"] / 2) // geo["width"])
+        cy = g["y"] + int((vg["y"] - geo["y"] + vg["height"] / 2) // geo["height"])
+        if 0 <= cx < g["grid_width"] and 0 <= cy < g["grid_height"]:
+            n[cy * g["grid_width"] + cx] += 1
+    return n
+
+
+def ws_stream():
+    """«actual total v0,v1,…» (ventanas por escritorio) cada vez que cambia algo (4 consultas por segundo)."""
+    last = None
+    while True:
+        out = call("window-rules/list-outputs")[0]
+        o = out["workspace"]
+        cur = (o["y"] * o["grid_width"] + o["x"], o["grid_width"] * o["grid_height"], ",".join(map(str, ws_counts(out))))
+        if cur != last:
+            print(*cur, flush=True)
+            last = cur
+        time.sleep(0.25)
+
+
+def ws_set(n):
+    o = call("window-rules/list-outputs")[0]
+    g = o["workspace"]
+    n = max(0, min(n, g["grid_width"] * g["grid_height"] - 1))
+    return call("vswitch/set-workspace", {"x": n % g["grid_width"], "y": n // g["grid_width"], "output-id": o["id"]})
+
+
 def main(a):
     if a == ["target"]:
         print(json.dumps(target()))
@@ -117,6 +209,18 @@ def main(a):
             cursor_stream()
         except (BrokenPipeError, KeyboardInterrupt, ConnectionError):
             return 0
+    elif a == ["fullscreen"]:
+        try:
+            return fullscreen_stream()
+        except (OSError, KeyboardInterrupt, KeyError, ValueError):
+            return 1
+    elif a == ["ws"]:
+        try:
+            ws_stream()
+        except (BrokenPipeError, KeyboardInterrupt, ConnectionError):
+            return 0
+    elif len(a) == 2 and a[0] == "ws":
+        print(json.dumps(ws_set(int(a[1]))))
     elif len(a) == 2 and a[0] == "focus":
         print(json.dumps(call("window-rules/focus-view", {"id": int(a[1])})))
     else:

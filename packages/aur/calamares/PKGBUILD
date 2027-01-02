@@ -4,7 +4,7 @@
 _pkgname="calamares"
 pkgname="$_pkgname"
 pkgver=3.4.2
-pkgrel=5
+pkgrel=10
 pkgdesc="Distribution-independent installer framework"
 url="https://codeberg.org/Calamares/calamares"
 license=("GPL-3.0-or-later")
@@ -37,8 +37,11 @@ makedepends=(
 )
 
 _pkgext="tar.gz"
-source=("$_pkgname-$pkgver.$_pkgext"::"$url/releases/download/v$pkgver/$_pkgname-$pkgver.$_pkgext")
-sha256sums=('733bbbb00dc9f84874bd5c22960952f317ea2537565431179fa2152b2fbfdccc')
+source=("$_pkgname-$pkgver.$_pkgext"::"$url/releases/download/v$pkgver/$_pkgname-$pkgver.$_pkgext"
+        "quantum-progress.patch"
+        "kpmcore-26.12.patch"
+        "quantum-disk.patch")
+sha256sums=('733bbbb00dc9f84874bd5c22960952f317ea2537565431179fa2152b2fbfdccc' 'SKIP' 'SKIP' 'SKIP')
 
 prepare() {
   # Quantum: la traducción al español trae «%Regresar» en vez de «&Regresar»
@@ -59,6 +62,25 @@ prepare() {
   # búsqueda de otros sistemas (os-prober): máximo 20 s (antes 60)
   sed -i 's|osprober.waitForFinished( 60000 )|osprober.waitForFinished( 20000 )|' "$s/modules/partition/core/PartUtils.cpp"
   grep -q 'waitForFinished( 20000 )' "$s/modules/partition/core/PartUtils.cpp" || { echo "parche os-prober no aplicó"; return 1; }
+  # instalador Nimbus: barra lateral QML más ancha (1/6 de la ventana, entre 260 y 340 px; antes máximo 190)
+  # y navegación QML de hasta 160 px de alto (antes 64), para los botones grandes
+  local cw="$s/calamares/CalamaresWindow.cpp"
+  sed -i 's|qBound( 100, Calamares::defaultFontHeight() \* 12, w < windowPreferredWidth ? 100 : 190 )|( w < windowPreferredWidth ? 100 : qBound( 260, w / 6, 340 ) )|' "$cw"
+  sed -i 's|w->rootObject()->height() : 48, qreal( 64 ) )|w->rootObject()->height() : 48, qreal( 160 ) )|' "$cw"
+  grep -q 'qBound( 260, w / 6, 340 )' "$cw" && grep -q 'qreal( 160 )' "$cw" || { echo "parche de tamaños no aplicó"; return 1; }
+
+  # Avance del slideshow Nimbus a partir de la cola de trabajos.
+  patch -d "$srcdir/$_pkgname-$pkgver" -Np1 -i "$srcdir/quantum-progress.patch" || return 1
+  grep -q 'storage->insert( QStringLiteral( "quantumProgress" ), percent )' \
+    "$s/libcalamaresui/viewpages/ExecutionViewStep.cpp" || { echo "parche de progreso no aplicó"; return 1; }
+
+  # kpmcore 26.12 cambió typeForName()/nameForType(): con {"C"} ya no dan el nombre sin traducir.
+  # Sin esto «btrfs» no se reconocía y el sistema se instalaba en ext4 (sin puntos de restauración).
+  patch -d "$srcdir/$_pkgname-$pkgver" -Np1 -i "$srcdir/kpmcore-26.12.patch" || return 1
+
+  # Paso «Disco»: encabezado de Quantum (paso, título, subtítulo) y, si la opción inicial no existe en
+  # ese disco (p. ej. «junto a» sin Windows), no dejarla elegida a escondidas: disco vacío → «Borrar el disco».
+  patch -d "$srcdir/$_pkgname-$pkgver" -Np1 -i "$srcdir/quantum-disk.patch" || return 1
 }
 
 build() {

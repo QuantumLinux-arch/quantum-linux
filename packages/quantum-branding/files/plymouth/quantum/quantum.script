@@ -1,141 +1,236 @@
-# Tema de arranque de Quantum Linux.
-# El logo de Quantum al centro con un halo que respira, una órbita grande e inclinada y un
-# cometa que la recorre con estela (como el cierre de los videos), y estrellas que titilan.
-# Incluye el cuadro de contraseña para discos cifrados.
+# Arranque de Quantum 3.0: un punto de luz se abre en la estrella de 4 puntas, que se redondea hasta ser el núcleo y suelta
+# los electrones, que dibujan el logo oficial (cuadros c000…c115, 30 por segundo, hechos con branding/vistas-3.0/inicio.html
+# y plymouth.js), luego el nombre y tres puntos de carga.
+# Coordenadas de 1920 × 1080, con escala por altura. Fondo negro, igual que los cuadros.
+w = Window.GetWidth();
+h = Window.GetHeight();
+cx = Window.GetX() + w / 2;
+cy = Window.GetY() + h / 2;
+u = h / 1080;
+pi = 3.14159265359;
+frame_step = 1 / 50;
+frame_count = 116;
+frame_rate = 30;
+frame_end = (frame_count - 1) / frame_rate;
+title_start = 3.58;
+title_duration = 0.8;
 
-Window.SetBackgroundTopColor(0.020, 0.016, 0.047);
-Window.SetBackgroundBottomColor(0.070, 0.043, 0.180);
+Plymouth.SetRefreshRate(50);
+Window.SetBackgroundTopColor(0, 0, 0);
+Window.SetBackgroundBottomColor(0, 0, 0);
 
-cx = Window.GetX() + Window.GetWidth() / 2;
-cy = Window.GetY() + Window.GetHeight() / 2 - 30;
-
-# ---------- estrellas ----------
-star_image = Image("star.png");
-for (i = 0; i < 70; i++) {
-    star[i] = Sprite(star_image);
-    star[i].SetX(Window.GetX() + Math.Random() * Window.GetWidth());
-    star[i].SetY(Window.GetY() + Math.Random() * Window.GetHeight());
-    star[i].SetZ(1);
-    star_phase[i] = Math.Random() * 6.28;
-    star_speed[i] = 0.02 + Math.Random() * 0.05;
-    star_base[i] = 0.15 + Math.Random() * 0.45;
+fun min(a, b) {
+    if (a < b) return a;
+    return b;
 }
 
-# ---------- halo, logo y órbita ----------
-glow.image = Image("glow.png");
-glow.sprite = Sprite(glow.image);
-glow.sprite.SetX(cx - glow.image.GetWidth() / 2);
-glow.sprite.SetY(cy - glow.image.GetHeight() / 2);
-glow.sprite.SetZ(5);
+fun max(a, b) {
+    if (a > b) return a;
+    return b;
+}
 
-logo.image = Image("orbit-logo.png");
-logo.sprite = Sprite(logo.image);
-logo.sprite.SetX(cx - logo.image.GetWidth() / 2);
-logo.sprite.SetY(cy - logo.image.GetHeight() / 2);
-logo.sprite.SetZ(10);
+fun progress(t, start, duration) {
+    return min(1, max(0, (t - start) / duration));
+}
 
-# la órbita (600x600, inclinada -24 grados): la mitad de atrás pasa detrás del logo
-orbit_back.image = Image("orbit-back.png");
-orbit_back.sprite = Sprite(orbit_back.image);
-orbit_back.sprite.SetPosition(cx - 300, cy - 300, 6);
-orbit_front.image = Image("orbit-front.png");
-orbit_front.sprite = Sprite(orbit_front.image);
-orbit_front.sprite.SetPosition(cx - 300, cy - 300, 12);
+fun scaled(image, width, height) {
+    width_px = max(1, Math.Int(width + 0.5));
+    height_px = max(1, Math.Int(height + 0.5));
+    if (image.GetWidth() == width_px && image.GetHeight() == height_px) return image;
+    return image.Scale(width_px, height_px);
+}
 
-# ---------- el cometa: cabeza y estela de 30 puntos ----------
-RX = 265; RY = 82;
-TILT = -24 * 3.14159 / 180;
-TRAIL = 30;
-for (j = 0; j < TRAIL; j++) {
-    if (j < 10) {
-        comet_image[j] = Image("comet-0" + j + ".png");
-    } else {
-        comet_image[j] = Image("comet-" + j + ".png");
+fun design(name) {
+    image = Image(name);
+    return scaled(image, image.GetWidth() * u, image.GetHeight() * u);
+}
+
+fun layer(z) {
+    sprite = Sprite();
+    sprite.SetZ(z);
+    sprite.SetOpacity(0);
+    return sprite;
+}
+
+fun at_center(sprite, image, x, y) {
+    sprite.SetImage(image);
+    sprite.SetX(Math.Int(x - image.GetWidth() / 2 + 0.5));
+    sprite.SetY(Math.Int(y - image.GetHeight() / 2 + 0.5));
+}
+
+fun frame_name(i) {
+    if (i < 10) return "c00" + i + ".png";
+    if (i < 100) return "c0" + i + ".png";
+    return "c" + i + ".png";
+}
+
+mode = Plymouth.GetMode();
+static_mode = mode == "shutdown" || mode == "reboot" || mode == "updates";
+logo_y = cy - 30 * u;
+title_y = cy + 231 * u;
+dots_y = cy + 279 * u;
+
+logo = layer(1);
+title = layer(3);
+title_image = design("titulo.png");
+at_center(title, title_image, cx, title_y);
+for (i = 0; i < 3; i++) {
+    dots[i] = layer(4);
+}
+dot_image = design("punto.png");
+for (i = 0; i < 3; i++) at_center(dots[i], dot_image, cx + (i - 1) * 15 * u, dots_y);
+
+# Los cuadros se cargan de a uno, cuando toca mostrarlos (así no se guardan 116 imágenes en memoria).
+frame_key = -1;
+fun show_frame(i) {
+    if (i == global.frame_key) return;
+    at_center(logo, design(frame_name(i)), cx, logo_y);
+    global.frame_key = i;
+}
+
+if (static_mode) {
+    show_frame(frame_count - 1);
+    logo.SetOpacity(1);
+    title.SetOpacity(1);
+} else {
+    show_frame(0);
+    logo.SetOpacity(1);
+}
+
+title_done = 0;
+dot_alpha[0] = -1;
+dot_alpha[1] = -1;
+dot_alpha[2] = -1;
+
+fun draw(t) {
+    show_frame(Math.Int(min(t, frame_end) * frame_rate + 0.5));
+
+    if (t >= title_start && !global.title_done) {
+        p = 1 - progress(t, title_start, title_duration);
+        rise = p * p * p;
+        title.SetY(Math.Int(title_y + 10 * u * rise - title_image.GetHeight() / 2 + 0.5));
+        title.SetOpacity(1 - rise);
+        global.title_done = rise == 0;
     }
-    comet[j] = Sprite(comet_image[j]);
-}
 
-fun orbit_point(u) {
-    x = RX * Math.Cos(u);
-    y = RY * Math.Sin(u);
-    p.x = cx + x * Math.Cos(TILT) - y * Math.Sin(TILT);
-    p.y = cy + x * Math.Sin(TILT) + y * Math.Cos(TILT);
-    return p;
-}
-
-t = 0;
-fun refresh_callback() {
-    t++;
-    glow.sprite.SetOpacity(0.5 + 0.2 * Math.Sin(t / 22));
-    u = t * 0.052;
-    for (j = 0; j < TRAIL; j++) {
-        uu = u - j * 0.028;
-        p = orbit_point(uu);
-        comet[j].SetX(p.x - comet_image[j].GetWidth() / 2);
-        comet[j].SetY(p.y - comet_image[j].GetHeight() / 2);
-        # por delante del logo en la mitad de abajo, por detrás en la de arriba
-        if (Math.Sin(uu) > 0) {
-            comet[j].SetZ(20);
-        } else {
-            comet[j].SetZ(8);
+    # tres puntos que laten uno tras otro
+    if (t >= title_start) {
+        q = 1 - progress(t, title_start, title_duration);
+        k = 1 - q * q * q;
+        for (i = 0; i < 3; i++) {
+            pulse = 0.3 + 0.7 * max(0, Math.Sin((t * 2.2 - i * 0.25) * pi));
+            a = Math.Int(255 * pulse * k + 0.5);
+            if (a != global.dot_alpha[i]) {
+                global.dots[i].SetOpacity(a / 255);
+                global.dot_alpha[i] = a;
+            }
         }
     }
-    for (i = 0; i < 70; i++) {
-        star[i].SetOpacity(star_base[i] * (0.55 + 0.45 * Math.Sin(t * star_speed[i] + star_phase[i])));
-    }
 }
-Plymouth.SetRefreshFunction(refresh_callback);
 
-# ---------- Contraseña (LUKS) ----------
+elapsed = 0;
+origin = -1;
+real = -1;
+done = 0;
 
-entry.image = Image("entry.png");
-bullet.image = Image("bullet.png");
+# El reloj sigue el tiempo real (boot_progress llega ~30 veces por segundo con los segundos desde el inicio).
+# Si un cuadro tarda en cargarse, la animación se salta cuadros en vez de ir en cámara lenta: antes contaba
+# cuadros dibujados y en un PC lento o una VM los 4 segundos se estiraban y se sentía pesada.
+fun boot_progress(duration, fraction) {
+    if (global.done) return;
+    if (global.origin < 0) global.origin = duration - global.elapsed;
+    global.real = duration - global.origin;
+}
+
+fun refresh_callback() {
+    if (global.done) return;
+    step = frame_step;
+    # entre aviso y aviso avanza solo; si se adelantó al reloj real, va más lento hasta que lo alcance
+    if (global.real >= 0 && global.elapsed - global.real > 0.06) step = frame_step * 0.5;
+    global.elapsed += step;
+    # atrasado (cuadros lentos): salta al tiempo real
+    if (global.real >= 0 && global.real - global.elapsed > 0.04) global.elapsed = global.real;
+    draw(global.elapsed);
+}
+
+# Avisos por debajo de la línea de carga.
+prompt_box = layer(30);
+prompt_label = layer(31);
+message_box = layer(33);
+message_label = layer(34);
+entry = design("entry.png");
+bullet = design("bullet.png");
+prompt_y = cy + 360 * u;
+message_y = cy + 450 * u;
+last_prompt = "";
+message_text = "";
+visible_bullets = 0;
+at_center(prompt_box, entry, cx, prompt_y);
+
+fun light_label(text, size, width) {
+    label = Image.Text(text, 0.92, 0.95, 1, 1, "Sans " + max(8, Math.Int(size * u + 0.5)));
+    if (!label || label.GetWidth() <= width) return label;
+    return scaled(label, width, label.GetHeight() * width / label.GetWidth());
+}
 
 fun display_normal_callback() {
-    global.status = "normal";
-    if (global.entry_sprite) global.entry_sprite.SetOpacity(0);
-    if (global.prompt_sprite) global.prompt_sprite.SetOpacity(0);
-    for (i = 0; global.bullets[i]; i++) global.bullets[i].SetOpacity(0);
+    prompt_box.SetOpacity(0);
+    prompt_label.SetOpacity(0);
+    for (i = 0; i < global.visible_bullets; i++) global.bullets[i].SetOpacity(0);
+    global.visible_bullets = 0;
 }
 
-fun display_password_callback(prompt, bullets) {
-    global.status = "password";
-
-    ex = cx - entry.image.GetWidth() / 2;
-    ey = cy + 170;
-
-    if (!global.entry_sprite) global.entry_sprite = Sprite(entry.image);
-    global.entry_sprite.SetPosition(ex, ey, 30);
-    global.entry_sprite.SetOpacity(1);
-
+fun display_password_callback(prompt, count) {
     if (prompt == "") prompt = "Contraseña del disco";
-    prompt_image = Image.Text(prompt, 0.61, 0.58, 0.72, 1, "Inter 12");
-    global.prompt_sprite = Sprite(prompt_image);
-    global.prompt_sprite.SetPosition(cx - prompt_image.GetWidth() / 2, ey - prompt_image.GetHeight() - 10, 30);
+    prompt_box.SetOpacity(1);
+    if (prompt != global.last_prompt) {
+        label = light_label(prompt, 14, max(1, min(w, entry.GetWidth()) - 32 * u));
+        if (label) at_center(prompt_label, label, cx, prompt_y - 18 * u);
+        global.last_prompt = prompt;
+    }
+    prompt_label.SetOpacity(1);
 
-    for (i = 0; global.bullets[i]; i++) global.bullets[i].SetOpacity(0);
-    max_bullets = Math.Int((entry.image.GetWidth() - 40) / (bullet.image.GetWidth() + 6));
-    for (i = 0; i < bullets && i < max_bullets; i++) {
-        if (!global.bullets[i]) global.bullets[i] = Sprite(bullet.image);
-        global.bullets[i].SetPosition(ex + 20 + i * (bullet.image.GetWidth() + 6),
-                                      ey + entry.image.GetHeight() / 2 - bullet.image.GetHeight() / 2, 31);
+    step = bullet.GetWidth() + 6 * u;
+    limit = Math.Int((min(w, entry.GetWidth()) - 40 * u) / step);
+    shown = max(0, min(count, limit));
+    for (i = 0; i < shown; i++) {
+        if (!global.bullets[i]) global.bullets[i] = layer(32);
+        x = cx + (i - (shown - 1) / 2) * step;
+        at_center(global.bullets[i], bullet, x, prompt_y + 17 * u);
         global.bullets[i].SetOpacity(1);
     }
+    for (i = shown; i < global.visible_bullets; i++) global.bullets[i].SetOpacity(0);
+    global.visible_bullets = shown;
+}
+
+fun message_callback(text) {
+    label = light_label(text, 12, max(1, w - 36 * u));
+    if (!label) return;
+    box = scaled(entry, label.GetWidth() + 28 * u, label.GetHeight() + 18 * u);
+    at_center(message_box, box, cx, message_y);
+    at_center(message_label, label, cx, message_y);
+    message_box.SetOpacity(1);
+    message_label.SetOpacity(1);
+    global.message_text = text;
+}
+
+fun hide_message_callback(text) {
+    if (text != global.message_text) return;
+    message_box.SetOpacity(0);
+    message_label.SetOpacity(0);
+}
+
+fun quit_callback() {
+    global.done = 1;
 }
 
 Plymouth.SetDisplayNormalFunction(display_normal_callback);
 Plymouth.SetDisplayPasswordFunction(display_password_callback);
-
-# ---------- Mensajes ----------
-
-fun message_callback(text) {
-    msg_image = Image.Text(text, 0.61, 0.58, 0.72, 1, "Inter 11");
-    global.msg_sprite = Sprite(msg_image);
-    global.msg_sprite.SetPosition(cx - msg_image.GetWidth() / 2, Window.GetY() + Window.GetHeight() - 60, 30);
-}
 Plymouth.SetMessageFunction(message_callback);
-
-fun quit_callback() {
-    logo.sprite.SetOpacity(1);
+Plymouth.SetHideMessageFunction(hide_message_callback);
+if (!static_mode) {
+    draw(0);
+    Plymouth.SetBootProgressFunction(boot_progress);
+    Plymouth.SetRefreshFunction(refresh_callback);
+    Plymouth.SetQuitFunction(quit_callback);
 }
-Plymouth.SetQuitFunction(quit_callback);

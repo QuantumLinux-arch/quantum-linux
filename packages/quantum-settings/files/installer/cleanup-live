@@ -17,13 +17,13 @@ rm -f /etc/systemd/journald.conf.d/volatile-storage.conf \
 
 # Arranque: el initramfs del ISO no sirve en el disco
 rm -f /etc/mkinitcpio.conf.d/archiso.conf
-install -m644 /usr/share/quantum/installer/linux-zen.preset /etc/mkinitcpio.d/linux-zen.preset
-
-# mkarchiso borra /boot; el kernel también está en /usr/lib/modules
+# mkarchiso borra /boot; cada kernel instalado (linux-zen, linux-cachyos…) también está en /usr/lib/modules.
+# Por cada uno: su vmlinuz en /boot y su preset de mkinitcpio para el disco (el del ISO solo arma el initramfs en vivo).
 for d in /usr/lib/modules/*/; do
-    if [ "$(cat "$d/pkgbase" 2>/dev/null)" = "linux-zen" ]; then
-        install -Dm644 "$d/vmlinuz" /boot/vmlinuz-linux-zen
-    fi
+    k=$(cat "$d/pkgbase" 2>/dev/null) || continue
+    [ -n "$k" ] || continue
+    install -Dm644 "$d/vmlinuz" "/boot/vmlinuz-$k"
+    sed "s/@KERNEL@/$k/g" /usr/share/quantum/installer/kernel.preset.in > "/etc/mkinitcpio.d/$k.preset"
 done
 
 # Servicios exclusivos del ISO (el llavero en tmpfs se perdería en cada arranque)
@@ -35,6 +35,18 @@ rm -f /etc/systemd/system/multi-user.target.wants/pacman-init.service \
 rm -rf /etc/pacman.d/gnupg
 pacman-key --init
 pacman-key --populate archlinux quantum
+[ -f /usr/share/pacman/keyrings/cachyos.gpg ] && pacman-key --populate cachyos
+
+# Kernel CachyOS: su repositorio (va después del llavero nuevo, para que reciba actualizaciones) y que GRUB lo arranque por defecto,
+# con linux-zen de respaldo en el menú
+if pacman -Q linux-cachyos >/dev/null 2>&1; then
+    /usr/lib/quantum/cachyos-kernel-repo add
+    if [ -f /etc/default/grub ]; then
+        sed -i '/^GRUB_TOP_LEVEL=/d' /etc/default/grub
+        echo 'GRUB_TOP_LEVEL="/boot/vmlinuz-linux-cachyos"' >> /etc/default/grub
+    fi
+fi
+
 # pacman-key deja gpg-agent corriendo dentro del disco nuevo: eso impedía desmontarlo
 # al final de la instalación
 gpgconf --homedir /etc/pacman.d/gnupg --kill all 2>/dev/null || true

@@ -1,13 +1,14 @@
 import QtQuick
-import QtQuick.Effects
+import QtQuick.Shapes
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
 import qs.services
 import qs.components
 
-// Bienvenida del primer inicio (después de instalar): en 2 pasos se elige cómo se ve el
-// escritorio (estilo) y luego los colores y el fondo. Todo se aplica al instante y se puede
+// Bienvenida del primer inicio (después de instalar): primero para qué vas a usar el PC (perfil), que deja
+// preseleccionados los pasos siguientes; después cómo se ve el escritorio, los colores y el fondo, el shell,
+// los sonidos y los íconos. Todo se aplica al instante y se puede
 // cambiar después en Personalizar. No aparece en el sistema en vivo.
 // Para probar: qs ipc call welcome open
 PanelWindow {
@@ -17,10 +18,11 @@ PanelWindow {
     property real progress: 0
     property int step: 0
     property string chosen: "quantum"
+    property string profile: "full"
     property bool live: true                         // hasta saber si es el sistema en vivo
 
     readonly property string wallDir: Quickshell.env("QUANTUM_WALLPAPERS") || "/usr/share/backgrounds/quantum"
-    readonly property string beako: wallDir + "/beako.jpg"
+    readonly property string pulsar: wallDir + "/quasar.jpg"   // fondo de fábrica (3.0: Quásar)
 
     visible: open || progress > 0.001
     screen: Wm.screen
@@ -31,15 +33,44 @@ PanelWindow {
     anchors { top: true; bottom: true; left: true; right: true }
     color: "transparent"
 
-    onOpenChanged: {
-        anim.to = open ? 1 : 0;
-        anim.duration = open ? 700 : 260;
-        anim.easing.type = open ? Easing.OutCubic : Easing.InCubic;
-        anim.restart();
-    }
-    NumberAnimation { id: anim; target: win; property: "progress" }
-    function stage(i: int): real { return Math.max(0, Math.min(1, (progress - 0.15 - i * 0.1) / 0.45)); }
 
+    readonly property string headingFont: Qt.fontFamilies().includes("Manrope") ? "Manrope" : "Inter"
+    readonly property string login: Quickshell.env("USER") || ""
+    property string firstName: login.charAt(0).toUpperCase() + login.slice(1)
+    property bool panel: false
+    property int reached: 0
+    property bool finishing: false
+
+    Process {
+        running: true
+        command: ["getent", "passwd", win.login]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const gecos = (text.split(":")[4] || "").split(",")[0].trim();
+                if (gecos) win.firstName = gecos.split(/\s+/)[0];
+            }
+        }
+    }
+    onOpenChanged: {
+        if (open) {
+            closeAnim.stop();
+            progress = 1;
+        } else closeAnim.start();
+    }
+    NumberAnimation {
+        id: closeAnim
+        target: win; property: "progress"; to: 0; duration: 900; easing.type: Easing.InOutCubic
+        onFinished: {
+            if (win.finishing) {
+                // ya se guardó al tocar «Empezar», pero si una relectura del archivo la pisó, que no vuelva a salir
+                if (!Settings.ui.welcomed) Settings.setUi("welcomed", true);
+                Quickshell.execDetached(["quantum-drivers", "--now"]);
+                win.applyIcons();
+                win.finishing = false;
+            }
+            Shell.welcomeRequested = false;
+        }
+    }
     // Se abre sola la primera vez (si no es el sistema en vivo)
     Process {
         running: true
@@ -48,52 +79,73 @@ PanelWindow {
             onStreamFinished: {
                 win.live = text.trim() === "live";
                 if (Shell.welcomeRequested) win.show();
-                else if (!win.live && !Settings.ui.welcomed) openTimer.start();
+                else if (!win.live && !Settings.ui.welcomed) win.show();
             }
         }
     }
-    Timer { id: openTimer; interval: 1800; onTriggered: win.show() }
-
     // si en el paso 2 eligió fondo o colores, Serpantium los respeta (no pone su fondo rosado)
     property bool lookTouched: false
-    function show(): void { lookTouched = false; step = 0; chosen = Settings.ui.style === "custom" ? "quantum" : chosen; open = true; }
+    function show(): void {
+        if (finishing) return;
+        intro.reset();
+        panel = false;
+        reached = 0;
+        lookTouched = false;
+        step = 0;
+        profile = Settings.ui.profile || "full";
+        if (Settings.ui.style === "custom") chosen = "quantum";
+        open = true;
+    }
     function finish(): void {
+        if (!open || finishing) return;
+        finishing = true;
+        Shell.welcomeRequested = true; // mantiene la ventana cargada durante el fundido
         Sounds.stopPreview();
+        // el perfil: control de Rendimiento, Fotón anclado, widgets y las apps que falten (después del estilo)
+        Profiles.applyExtras(win.profile, true, true);   // sin pisar el fondo ni el estilo que eligió
+        // primero «fresh» y después «welcomed»: al ponerse welcomed se crea Novedades y ya tiene que verlo
+        if (!Settings.ui.lastVersion) Settings.setUi("lastVersion", "fresh");   // recién instalado: sin Novedades
         Settings.setUi("welcomed", true);
         open = false;
-        // si hay una NVIDIA sin su driver, se ofrece instalarlo apenas termina la bienvenida
-        Quickshell.execDetached(["quantum-drivers", "--now"]);
-        applyIcons();
     }
 
-    // El IPC «welcome» vive en shell.qml (esta ventana se carga solo cuando hace falta)
     Component.onCompleted: Shell.welcome = win
     Component.onDestruction: if (Shell.welcome === win) Shell.welcome = null
-    // al terminar de cerrarse, se descarga (si ya se completó)
-    onProgressChanged: if (!open && progress <= 0.001 && Settings.ui.welcomed) Shell.welcomeRequested = false
-
     // ---------------------------------------------------------------- estilos (paso 1)
     // Usan los mismos valores que los estilos de un clic de Personalizar (styles/*.json).
     readonly property var options: [
-        { id: "windows", name: "Windows", tag: "Lo de siempre",
-          desc: "Barra pegada abajo con los íconos a la izquierda. Como siempre.",
-          style: "clasico", values: { appearance: { accent: "#2F7BFF", panelOpacity: 0.95 }, layout: { style: "single" },
+        { id: "windows", name: I18n.t("Windows"), tag: I18n.t("Lo de siempre"),
+          desc: I18n.t("Barra pegada abajo con los íconos a la izquierda. Como siempre."),
+          style: "clasico", values: { appearance: { accent: "#2F7BFF", panelOpacity: 0.95 }, layout: { style: "single", launcher: "windows" },
                                       dock: { floating: false, align: "left" }, windows: { corners: "sharp", animations: "fast" } } },
-        { id: "quantum", name: "Quantum", tag: "Recomendado",
-          desc: "Barra flotante, animaciones y los colores de tu fondo.",
-          style: "quantum", values: { appearance: { dynamicColors: true, wallpaper: win.beako } } },
+        { id: "quantum", name: I18n.t("Quantum"), tag: I18n.t("Recomendado"),
+          desc: I18n.t("Barra flotante, animaciones y los colores de tu fondo."),
+          style: "quantum", values: { appearance: { dynamicColors: true, wallpaper: win.pulsar } } },
         { id: "macos", name: "macOS", tag: "",
-          desc: "Barra arriba y un dock centrado, limpio y elegante.",
+          desc: I18n.t("Barra arriba y un dock centrado, limpio y elegante."),
           style: "muelle", values: { appearance: { accent: "#FF6B8B" }, layout: { style: "split", topBar: { floating: false, showApp: true } },
                                      dock: { floating: true, align: "center", size: "large", showSearch: false },
                                      windows: { corners: "round", buttonsLeft: true, animations: "smooth" } } },
-        { id: "minimal", name: "Minimal", tag: "",
-          desc: "Claro y limpio: la barra se esconde sola.",
+        { id: "minimal", name: I18n.t("Minimal"), tag: "",
+          desc: I18n.t("Claro y limpio: la barra se esconde sola."),
           style: "minimal", values: { appearance: { mode: "light", accent: "#5B5BD6", panelOpacity: 0.92 },
                                       layout: { topBar: { floating: false, showApp: false } },
                                       dock: { autohide: true, showSearch: false },
                                       windows: { corners: "round", animations: "smooth", openAnimation: "fade" } } },
     ]
+    // perfil (paso 1): deja preseleccionados el estilo y el shell de los pasos siguientes
+    function pickProfile(id: string): void {
+        const p = Profiles.get(id);
+        if (!p) return;
+        profile = id;
+        pick(p.look);
+        // el fondo y las animaciones del perfil van ahora (no al terminar): los pasos siguientes pueden cambiarlos
+        const extra = {};
+        if (p.wallpaper) extra.appearance = { wallpaper: p.wallpaper };
+        if (p.animations) extra.windows = { animations: p.animations };
+        if (Object.keys(extra).length) Settings.setMany(extra);
+        if (Settings.ui.shell !== p.shell) Serp.choose(p.shell, true, true);
+    }
     function pick(id: string): void {
         const o = options.find(x => x.id === id);
         if (!o) return;
@@ -101,712 +153,227 @@ PanelWindow {
         Settings.applyStyle(o.style, o.values);     // se ve al instante detrás
     }
 
-    // ---------------------------------------------------------------- fondo
-    Rectangle { anchors.fill: parent; color: "#0E0C14"; opacity: Math.min(1, win.progress * 1.4) }
-    Image {
-        anchors.fill: parent
-        opacity: 0.55 * Math.min(1, win.progress * 1.4)
-        fillMode: Image.PreserveAspectCrop
-        source: Settings.stillUrl(Settings.appearance.wallpaper)
-        sourceSize: Qt.size(960, 540)
-        asynchronous: true
-        layer.enabled: true
-        layer.effect: MultiEffect { blurEnabled: true; blur: 1.0; blurMax: 64; saturation: -0.2 }
-    }
-    Rectangle { anchors.fill: parent; color: Qt.rgba(0.06, 0.05, 0.09, 0.55); opacity: Math.min(1, win.progress * 1.4) }
-    MouseArea { anchors.fill: parent }   // no deja tocar el escritorio de atrás
-
-    // ---------------------------------------------------------------- encabezado
-    Column {
-        anchors.horizontalCenter: parent.horizontalCenter
-        y: Math.round(parent.height * 0.1)
-        spacing: 12
-        opacity: win.stage(0)
-        transform: Translate { y: (1 - win.stage(0)) * -24 }
-        Row {
-            anchors.horizontalCenter: parent.horizontalCenter
-            spacing: 12
-            Image { source: Quickshell.shellDir + "/assets/quantum-mark.svg"; width: 40; height: 40; sourceSize: Qt.size(80, 80) }
-            Txt { anchors.verticalCenter: parent.verticalCenter; text: "¡Bienvenido a Quantum!"; color: "#C5C0FF"; font.pixelSize: 24; font.weight: Font.DemiBold }
-        }
-        Txt {
-            anchors.horizontalCenter: parent.horizontalCenter
-            text: ["Elige cómo se ve tu escritorio", "Elige tus colores y tu fondo", "Elige tu Quantum Shell",
-                   "Elige cómo suena Quantum", "Elige tus íconos"][win.step]
-            color: "#EDE9F7"; font.pixelSize: 58; font.weight: Font.Black
-        }
-        Txt {
-            anchors.horizontalCenter: parent.horizontalCenter
-            text: "Puedes cambiarlo cuando quieras desde Personalizar."
-            color: "#A39DB8"; font.pixelSize: 20
-        }
-    }
-
-    // ---------------------------------------------------------------- vista previa dibujada de cada estilo
-    component Mini: Item {
-        id: mini
-        property string kind: "windows"
-        clip: true
-        Image {
-            anchors.fill: parent
-            fillMode: Image.PreserveAspectCrop
-            sourceSize: Qt.size(480, 270)
-            asynchronous: true
-            source: "file://" + win.wallDir + "/thumbs/" + (mini.kind === "quantum" ? "beako" : mini.kind === "macos" ? "aurora" : mini.kind === "minimal" ? "nucleo" : "orbita") + ".jpg"
-        }
-        Rectangle { anchors.fill: parent; color: mini.kind === "minimal" ? Qt.rgba(1, 1, 1, 0.35) : "transparent" }
-        Rectangle {
-            x: parent.width * 0.16; y: parent.height * (mini.kind === "macos" ? 0.2 : 0.14)
-            width: parent.width * 0.56; height: parent.height * 0.5; radius: mini.kind === "windows" ? 4 : 9
-            color: mini.kind === "minimal" ? Qt.rgba(1, 1, 1, 0.94) : Qt.rgba(0.1, 0.1, 0.13, 0.92)
-            border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.12)
-            Row {
-                anchors.right: mini.kind === "macos" ? undefined : parent.right; anchors.rightMargin: 8
-                x: mini.kind === "macos" ? 8 : 0; y: 6; spacing: 5
-                Repeater {
-                    model: 3
-                    Rectangle {
-                        required property int index
-                        width: mini.kind === "macos" ? 8 : 9; height: mini.kind === "macos" ? 8 : 3; radius: mini.kind === "macos" ? 4 : 1
-                        color: mini.kind === "macos" ? ["#FF5F57", "#FEBC2E", "#28C840"][index] : mini.kind === "minimal" ? "#9A98A8" : Qt.rgba(1, 1, 1, 0.55)
-                    }
-                }
-            }
-            Column {
-                x: 12; y: 24; spacing: 7
-                Repeater {
-                    model: 3
-                    Rectangle { required property int index; width: [110, 80, 95][index]; height: 6; radius: 3; color: mini.kind === "minimal" ? "#D9D7E3" : Qt.rgba(1, 1, 1, 0.16) }
-                }
-            }
-        }
-        Rectangle {   // barra superior
-            visible: mini.kind === "quantum" || mini.kind === "macos" || mini.kind === "minimal"
-            width: parent.width; height: 14; color: mini.kind === "minimal" ? Qt.rgba(1, 1, 1, 0.8) : Qt.rgba(0.06, 0.06, 0.08, mini.kind === "macos" ? 0.55 : 0.7)
-            Rectangle { x: 6; anchors.verticalCenter: parent.verticalCenter; width: 22; height: 6; radius: 3; color: mini.kind === "minimal" ? "#8E8BA0" : Qt.rgba(1, 1, 1, 0.5) }
-            Rectangle { anchors.right: parent.right; anchors.rightMargin: 6; anchors.verticalCenter: parent.verticalCenter; width: 40; height: 6; radius: 3; color: mini.kind === "minimal" ? "#8E8BA0" : Qt.rgba(1, 1, 1, 0.5) }
-        }
-        Rectangle {   // Windows: barra pegada abajo
-            visible: mini.kind === "windows"
-            anchors.bottom: parent.bottom; width: parent.width; height: 24; color: Qt.rgba(0.08, 0.08, 0.1, 0.94)
-            Row {
-                x: 8; anchors.verticalCenter: parent.verticalCenter; spacing: 6
-                Rectangle { width: 14; height: 14; radius: 3; color: "#4FB6FF" }
-                Rectangle { width: 46; height: 12; radius: 6; color: Qt.rgba(1, 1, 1, 0.14) }
-                Repeater { model: 4; Rectangle { required property int index; width: 14; height: 14; radius: 3; color: ["#FF9F43", "#F7D046", "#7BD88F", "#B39DFF"][index] } }
-            }
-            Rectangle { anchors.right: parent.right; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter; width: 44; height: 8; radius: 4; color: Qt.rgba(1, 1, 1, 0.45) }
-        }
-        Rectangle {   // Quantum y macOS: barra flotante centrada (Minimal: escondida)
-            visible: mini.kind === "quantum" || mini.kind === "macos"
-            anchors.bottom: parent.bottom; anchors.bottomMargin: 6; anchors.horizontalCenter: parent.horizontalCenter
-            width: dockRow.width + 14; height: mini.kind === "macos" ? 28 : 24; radius: 9
-            color: Qt.rgba(0.12, 0.1, 0.15, mini.kind === "macos" ? 0.55 : 0.85)
-            border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.14)
-            Row {
-                id: dockRow; anchors.centerIn: parent; spacing: 5
-                Repeater {
-                    model: mini.kind === "macos" ? 6 : 5
-                    Rectangle { required property int index; width: mini.kind === "macos" ? 18 : 15; height: width; radius: 4; color: ["#C5C0FF", "#FF9F43", "#F7D046", "#7BD88F", "#FF8A5B", "#60A5FA"][index] }
-                }
-            }
-        }
-        Rectangle {   // Minimal: una rayita donde aparece la barra
-            visible: mini.kind === "minimal"
-            anchors.bottom: parent.bottom; anchors.bottomMargin: 5; anchors.horizontalCenter: parent.horizontalCenter
-            width: 60; height: 4; radius: 2; color: "#8E8BA0"
-        }
-    }
-
-    // ---------------------------------------------------------------- paso 1: estilos
-    Row {
-        anchors.horizontalCenter: parent.horizontalCenter
-        y: Math.round(parent.height * 0.35)
-        spacing: 28
-        visible: win.step === 0
-        Repeater {
-            model: win.options
-            Rectangle {
-                id: c
-                required property var modelData
-                required property int index
-                readonly property bool on: win.chosen === modelData.id
-                readonly property real k: win.stage(1 + index)
-                width: Math.min(400, (win.width - 240) / 4 - 21); height: width * 1.1; radius: 28
-                color: on ? Qt.rgba(0.2, 0.18, 0.28, 0.92) : area.containsMouse ? Qt.rgba(0.17, 0.15, 0.22, 0.9) : Qt.rgba(0.13, 0.12, 0.17, 0.86)
-                border.width: on ? 3 : 1
-                border.color: on ? "#C5C0FF" : Qt.rgba(1, 1, 1, 0.08)
-                opacity: k
-                scale: area.pressed ? 0.97 : (on ? 1.03 : area.containsMouse ? 1.015 : 1)
-                transform: Translate { y: (1 - c.k) * 50 }
-                Behavior on scale { NumberAnimation { duration: 200; easing.type: Easing.OutBack } }
-                Behavior on color { ColorAnimation { duration: 150 } }
-                Mini { x: 18; y: 18; width: parent.width - 36; height: (parent.width - 36) * 0.6; kind: c.modelData.id }
-                Column {
-                    x: 26; y: (c.width - 36) * 0.6 + 42; width: parent.width - 52; spacing: 10
-                    Row {
-                        spacing: 12
-                        Txt { text: c.modelData.name; color: "#EDE9F7"; font.pixelSize: 28; font.weight: Font.Bold }
-                        Rectangle {
-                            visible: c.modelData.tag !== ""
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: tagTxt.implicitWidth + 22; height: 28; radius: 14
-                            color: c.modelData.tag === "Recomendado" ? Qt.rgba(0.77, 0.75, 1, 0.18) : Qt.rgba(1, 1, 1, 0.08)
-                            Txt { id: tagTxt; anchors.centerIn: parent; text: c.modelData.tag; color: c.modelData.tag === "Recomendado" ? "#C5C0FF" : "#A39DB8"; font.pixelSize: 14; font.weight: Font.DemiBold }
-                        }
-                    }
-                    Txt { width: parent.width; wrapMode: Text.WordWrap; text: c.modelData.desc; color: "#A39DB8"; font.pixelSize: 18 }
-                }
-                Rectangle {
-                    anchors.right: parent.right; anchors.top: parent.top; anchors.margins: 30
-                    width: 40; height: 40; radius: 20; color: "#C5C0FF"
-                    scale: c.on ? 1 : 0
-                    Behavior on scale { NumberAnimation { duration: 260; easing.type: Easing.OutBack } }
-                    Icon { anchors.centerIn: parent; text: "check"; size: 24; color: "#2A1A9A" }
-                }
-                MouseArea { id: area; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: win.pick(c.modelData.id) }
-            }
-        }
-    }
-
-    // ---------------------------------------------------------------- paso 2: colores y fondo
-    readonly property var walls: ["quantum:live", wallDir + "/animados/montanas.mp4", wallDir + "/beako.jpg", wallDir + "/orbita.png",
-                                  wallDir + "/nucleo.png", wallDir + "/animados/aurora.mp4"]
+    readonly property var walls: [wallDir + "/quasar.jpg", wallDir + "/pulsar.jpg", wallDir + "/animados/onda.mp4", "quantum:live", wallDir + "/animados/montanas.mp4", wallDir + "/beako.jpg",
+                                  wallDir + "/orbita.png", wallDir + "/animados/aurora.mp4"]
     readonly property var accents: ["#6A5CFF", "#2F7BFF", "#14B8A6", "#22C55E", "#F59E0B", "#FF6B8B", "#E5484D"]
-    Column {
-        anchors.horizontalCenter: parent.horizontalCenter
-        y: Math.round(parent.height * 0.33)
-        spacing: 30
-        visible: win.step === 1
-        opacity: win.step === 1 ? 1 : 0
-
-        // claro / oscuro
-        Row {
-            anchors.horizontalCenter: parent.horizontalCenter
-            spacing: 18
-            Repeater {
-                model: [{ v: "dark", n: "Oscuro", i: "dark_mode" }, { v: "light", n: "Claro", i: "light_mode" }]
-                Rectangle {
-                    id: m
-                    required property var modelData
-                    readonly property bool on: Settings.appearance.mode === modelData.v
-                    width: 230; height: 70; radius: 35
-                    color: on ? "#C5C0FF" : Qt.rgba(0.13, 0.12, 0.17, 0.86)
-                    border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.1)
-                    Behavior on color { ColorAnimation { duration: 150 } }
-                    Row {
-                        anchors.centerIn: parent; spacing: 10
-                        Icon { text: m.modelData.i; size: 24; fill: 1; color: m.on ? "#2A1A9A" : "#EDE9F7" }
-                        Txt { anchors.verticalCenter: parent.verticalCenter; text: m.modelData.n; font.pixelSize: 20; font.weight: Font.Bold; color: m.on ? "#2A1A9A" : "#EDE9F7" }
-                    }
-                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { win.lookTouched = true; Settings.set("appearance", "mode", m.modelData.v); } }
-                }
-            }
-        }
-
-        // fondos
-        Row {
-            anchors.horizontalCenter: parent.horizontalCenter
-            spacing: 18
-            Repeater {
-                model: win.walls
-                Rectangle {
-                    id: w
-                    required property string modelData
-                    readonly property bool on: Settings.appearance.wallpaper === modelData
-                    width: 260; height: 146; radius: 18
-                    color: "#1C1A24"
-                    border.width: on ? 3 : 1; border.color: on ? "#C5C0FF" : Qt.rgba(1, 1, 1, 0.1)
-                    scale: wa.pressed ? 0.95 : on ? 1.04 : 1
-                    Behavior on scale { NumberAnimation { duration: 200; easing.type: Easing.OutBack } }
-                    clip: true
-                    Image {
-                        anchors.fill: parent; anchors.margins: 3
-                        visible: w.modelData !== "quantum:live"
-                        fillMode: Image.PreserveAspectCrop; asynchronous: true; sourceSize: Qt.size(520, 292)
-                        // miniatura en la carpeta thumbs/ que está junto al fondo
-                        source: w.modelData === "quantum:live" ? "" : "file://" + w.modelData.substring(0, w.modelData.lastIndexOf("/")) + "/thumbs/"
-                                + w.modelData.split("/").pop().replace(/\.[^.]+$/, ".jpg")
-                    }
-                    Rectangle {
-                        visible: Settings.isAnimated(w.modelData)
-                        anchors.left: parent.left; anchors.bottom: parent.bottom; anchors.margins: 10
-                        width: anT.implicitWidth + 36; height: 26; radius: 13; color: Qt.rgba(0, 0, 0, 0.55)
-                        Row {
-                            anchors.centerIn: parent; spacing: 4
-                            Icon { anchors.verticalCenter: parent.verticalCenter; text: "play_circle"; size: 16; fill: 1; color: "white" }
-                            Txt { id: anT; anchors.verticalCenter: parent.verticalCenter; text: "Animado"; font.pixelSize: 13; font.weight: Font.Bold; color: "white" }
-                        }
-                    }
-                    Item {
-                        anchors.fill: parent
-                        visible: w.modelData === "quantum:live"
-                        Rectangle { anchors.fill: parent; anchors.margins: 3; radius: 15; gradient: Gradient { GradientStop { position: 0; color: "#1B1640" } GradientStop { position: 1; color: "#06050C" } } }
-                        Image { anchors.centerIn: parent; width: 70; height: 70; source: Quickshell.shellDir + "/assets/quantum-mark.svg"; sourceSize: Qt.size(140, 140) }
-                        Txt { anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: 10; text: "Fondo vivo"; color: "white"; font.pixelSize: 14; font.weight: Font.DemiBold }
-                    }
-                    MouseArea { id: wa; anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { win.lookTouched = true; Settings.set("appearance", "wallpaper", w.modelData); } }
-                }
-            }
-        }
-
-        // colores
-        Row {
-            anchors.horizontalCenter: parent.horizontalCenter
-            spacing: 26
-            Rectangle {
-                id: dyn
-                readonly property bool on: Settings.appearance.dynamicColors
-                width: 300; height: 62; radius: 31
-                color: on ? Qt.rgba(0.77, 0.75, 1, 0.2) : Qt.rgba(0.13, 0.12, 0.17, 0.86)
-                border.width: 1; border.color: on ? "#C5C0FF" : Qt.rgba(1, 1, 1, 0.1)
-                Row {
-                    anchors.centerIn: parent; spacing: 10
-                    Icon { text: "palette"; size: 22; fill: 1; color: "#EDE9F7" }
-                    Txt { anchors.verticalCenter: parent.verticalCenter; text: "Colores de tu fondo"; font.pixelSize: 18; font.weight: Font.DemiBold; color: "#EDE9F7" }
-                    Rectangle {
-                        anchors.verticalCenter: parent.verticalCenter; width: 42; height: 24; radius: 12
-                        color: dyn.on ? "#C5C0FF" : Qt.rgba(1, 1, 1, 0.2)
-                        Rectangle { width: 18; height: 18; radius: 9; y: 3; x: dyn.on ? 21 : 3; color: dyn.on ? "#2A1A9A" : "white"; Behavior on x { NumberAnimation { duration: 150 } } }
-                    }
-                }
-                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { win.lookTouched = true; Settings.set("appearance", "dynamicColors", !dyn.on); } }
-            }
-            Row {
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: 12
-                opacity: Settings.appearance.dynamicColors ? 0.35 : 1
-                Repeater {
-                    model: win.accents
-                    Rectangle {
-                        id: sw
-                        required property string modelData
-                        readonly property bool on: !Settings.appearance.dynamicColors && Settings.appearance.accent.toLowerCase() === modelData.toLowerCase()
-                        width: 44; height: 44; radius: 22; color: modelData
-                        border.width: on ? 4 : 0; border.color: "white"
-                        scale: on ? 1.12 : 1
-                        Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutBack } }
-                        MouseArea {
-                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                            onClicked: { win.lookTouched = true; Settings.setMany({ appearance: { dynamicColors: false, accent: sw.modelData } }); }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-
-    // ---------------------------------------------------------------- paso 3: la forma del shell
     function stepShell(d: int): void {
         const ids = shells.map(x => x.id);
         const i = Math.max(0, ids.indexOf(Settings.ui.shell));
         Serp.choose(ids[Math.max(0, Math.min(ids.length - 1, i + d))], win.lookTouched, true);
     }
     readonly property var shells: [
-        { id: "caelestial", name: "Caelestial", tag: "El de siempre",
-          desc: "Inspirado en Caelestia Shell, pero más liviano: barra arriba, dock flotante y paneles de vidrio con tus colores." },
-        { id: "atomic", name: "Atomic", tag: "Cristal",
-          desc: "Todo de Cristal Cuántico: los paneles refractan tu fondo como un vidrio real. Necesita una tarjeta gráfica." },
-        { id: "serpantium", name: "Serpantium", tag: "Nuevo",
-          desc: "Inspirado en Serpantinum de ilyamiro: barra de píldoras, paneles oscuros que bajan, letra monoespaciada y tonos rosados." },
+        { id: "caelestial", name: I18n.t("Caelestial"), tag: I18n.t("El de siempre"),
+          desc: I18n.t("Inspirado en Caelestia Shell, pero más liviano: barra arriba, dock flotante y paneles de vidrio con tus colores.") },
+        { id: "serpantium", ownBar: true, name: I18n.t("Serpantium"), tag: I18n.t("Píldoras"),
+          desc: I18n.t("Inspirado en Serpantinum de ilyamiro: barra de píldoras, paneles oscuros que bajan, letra monoespaciada y tonos rosados.") },
+        { id: "nimbus", ownBar: true, name: I18n.t("Nimbus"), tag: I18n.t("Píldoras"),
+          desc: I18n.t("Píldoras flotantes y un panel que se estira como una gota: tu día, tu PC y tu música, con engranajes vivos.") },
+        { id: "aurora", ownBar: true, name: I18n.t("Aurora"), tag: I18n.t("Nuevo"),
+          desc: I18n.t("Barra de menú arriba y dock de cristal abajo, con Launchpad, Spotlight y widgets. Basado en MacShell de 0-ss.") },
     ]
-    Row {
-        anchors.horizontalCenter: parent.horizontalCenter
-        y: Math.round(parent.height * 0.33)
-        spacing: 26
-        visible: win.step === 2
-        Repeater {
-            model: win.shells
-            Rectangle {
-                id: sc
-                required property var modelData
-                readonly property bool on: Settings.ui.shell === modelData.id
-                readonly property bool serp: modelData.id === "serpantium"
-                readonly property bool atomic: modelData.id === "atomic"
-                width: Math.min(520, (win.width - 260) / 3); height: width * 0.92; radius: 30
-                color: on ? Qt.rgba(0.2, 0.18, 0.28, 0.92) : sa.containsMouse ? Qt.rgba(0.17, 0.15, 0.22, 0.9) : Qt.rgba(0.13, 0.12, 0.17, 0.86)
-                border.width: on ? 3 : 1
-                border.color: on ? (serp ? "#F4A7C9" : "#C5C0FF") : Qt.rgba(1, 1, 1, 0.08)
-                scale: sa.pressed ? 0.97 + 0.04 * fill : on ? 1.02 : 1
-                Behavior on scale { NumberAnimation { duration: 220; easing.type: Easing.OutBack } }
-
-                // Serpantium se elige manteniendo presionado (como en Serpantinum): la tarjeta
-                // se llena de rosado y, al llenarse, una franja rosada barre la pantalla
-                readonly property bool needsHold: serp && !on
-                property real fill: 0
-                onOnChanged: fill = 0
-                onFillChanged: if (fill >= 1 && needsHold && !wipeAnim.running) wipeAnim.start()
-                NumberAnimation { id: fillAnim; target: sc; property: "fill" }
-                function startHold() {
-                    fillAnim.stop(); fillAnim.to = 1; fillAnim.duration = 1300 * (1 - fill);
-                    fillAnim.easing.type = Easing.InQuad; fillAnim.start();
-                }
-                function cancelHold() {
-                    if (fill >= 1) return;
-                    fillAnim.stop(); fillAnim.to = 0; fillAnim.duration = 380 * fill;
-                    fillAnim.easing.type = Easing.OutCubic; fillAnim.start();
-                }
-                // el relleno: una copia rosada de la tarjeta, recortada de izquierda a derecha
-                Item {
-                    width: sc.width * sc.fill; height: sc.height
-                    clip: true
-                    z: 1
-                    Rectangle {
-                        width: sc.width; height: sc.height; radius: sc.radius
-                        color: Qt.rgba(0.96, 0.65, 0.79, 0.30)
-                    }
-                    Rectangle {    // el borde que avanza, más brillante
-                        anchors.right: parent.right; width: 3; height: parent.height
-                        visible: sc.fill > 0.02 && sc.fill < 0.99
-                        color: "#F4A7C9"
-                    }
-                }
-
-                // vista previa dibujada
-                Item {
-                    id: pv
-                    x: 20; y: 20; width: parent.width - 40; height: width * 0.56
-                    clip: true
-                    Image {
-                        anchors.fill: parent; fillMode: Image.PreserveAspectCrop; asynchronous: true; sourceSize: Qt.size(480, 270)
-                        source: sc.atomic ? Quickshell.shellDir + "/assets/atomic-preview.jpg"
-                                          : "file://" + win.wallDir + "/thumbs/" + (sc.serp ? "serpantium" : "orbita") + ".jpg"
-                    }
-                    // Caelestial: barra arriba, dock flotante, panel de vidrio
-                    Item {
-                        anchors.fill: parent; visible: !sc.serp && !sc.atomic
-                        Rectangle { x: 8; y: 6; width: parent.width - 16; height: 16; radius: 8; color: Qt.rgba(0.08, 0.07, 0.12, 0.75) }
-                        Rectangle {
-                            anchors.right: parent.right; anchors.rightMargin: 14; y: 30; width: parent.width * 0.3; height: parent.height * 0.55; radius: 12
-                            color: Qt.rgba(0.12, 0.1, 0.2, 0.75); border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.12)
-                            Grid { x: 10; y: 10; columns: 2; spacing: 6; Repeater { model: 4; Rectangle { width: (pv.width * 0.3 - 26) / 2; height: 20; radius: 8; color: index === 0 ? "#6A5CFF" : Qt.rgba(1, 1, 1, 0.12) } } }
-                        }
-                        Rectangle {
-                            anchors.bottom: parent.bottom; anchors.bottomMargin: 10; anchors.horizontalCenter: parent.horizontalCenter
-                            width: 170; height: 30; radius: 12; color: Qt.rgba(0.1, 0.09, 0.15, 0.85); border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.14)
-                            Row { anchors.centerIn: parent; spacing: 6; Repeater { model: 6; Rectangle { width: 18; height: 18; radius: 5; color: ["#4FD8FF", "#6A5CFF", "#B14DFF", "#7BD88F", "#FF9F43", "#F7D046"][index] } } }
-                        }
-                    }
-                    // Serpantium: píldoras arriba y un panel oscuro que baja
-                    Item {
-                        anchors.fill: parent; visible: sc.serp
-                        Row {
-                            x: 6; y: 6; spacing: 4
-                            Repeater { model: [14, 14, 44, 70]; Rectangle { required property var modelData; width: modelData; height: 14; radius: 4; color: "#1F171D" } }
-                        }
-                        Row {
-                            anchors.horizontalCenter: parent.horizontalCenter; y: 6; spacing: 4
-                            Rectangle { width: 48; height: 14; radius: 4; color: "#1F171D"; Text { anchors.centerIn: parent; text: "23:40"; font.family: "JetBrains Mono"; font.pixelSize: 8; color: "#F3E7ED" } }
-                            Rectangle { width: 30; height: 14; radius: 4; color: "#1F171D" }
-                        }
-                        Row {
-                            anchors.right: parent.right; anchors.rightMargin: 6; y: 6; spacing: 4
-                            Repeater { model: [40, 30, 26, 26, 14]; Rectangle { required property var modelData; required property int index; width: modelData; height: 14; radius: 4; color: index === 4 ? "#F4A7C9" : "#1F171D" } }
-                        }
-                        Rectangle {
-                            anchors.horizontalCenter: parent.horizontalCenter; y: 26; width: parent.width * 0.55; height: parent.height * 0.5; radius: 10
-                            color: "#17111A"; border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.08)
-                            Text { x: parent.width * 0.38; anchors.verticalCenter: parent.verticalCenter; text: "23:40"; font.family: "JetBrains Mono"; font.pixelSize: 26; font.bold: true; color: "#F3E7ED" }
-                            Grid {
-                                x: 10; y: 12; columns: 7; spacing: 3
-                                Repeater { model: 28; Rectangle { width: 7; height: 7; radius: 2; color: index === 17 ? "#F4A7C9" : Qt.rgba(1, 1, 1, 0.14) } }
-                            }
-                            Text { anchors.right: parent.right; anchors.rightMargin: 10; y: 10; text: "12°"; font.family: "JetBrains Mono"; font.pixelSize: 18; font.bold: true; color: "#F3E7ED" }
-                        }
-                    }
-                }
-
-                Column {
-                    x: 30; y: pv.y + pv.height + 22; width: parent.width - 60; spacing: 10
-                    Row {
-                        spacing: 12
-                        Txt { text: sc.modelData.name; color: "#EDE9F7"; font.pixelSize: 30; font.weight: Font.Bold; font.family: sc.serp ? "JetBrains Mono" : "Inter" }
-                        Rectangle {
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: st.implicitWidth + 22; height: 28; radius: 14
-                            color: sc.serp ? Qt.rgba(0.96, 0.65, 0.79, 0.18) : Qt.rgba(1, 1, 1, 0.08)
-                            Txt { id: st; anchors.centerIn: parent; text: sc.modelData.tag; color: sc.serp ? "#F4A7C9" : "#A39DB8"; font.pixelSize: 14; font.weight: Font.DemiBold }
-                        }
-                    }
-                    Txt { width: parent.width; wrapMode: Text.WordWrap; text: sc.modelData.desc; color: "#A39DB8"; font.pixelSize: 16; elide: Text.ElideNone }
-                }
-                Rectangle {
-                    anchors.right: parent.right; anchors.top: parent.top; anchors.margins: 34
-                    width: 40; height: 40; radius: 20; color: sc.serp ? "#F4A7C9" : "#C5C0FF"
-                    scale: sc.on ? 1 : 0
-                    Behavior on scale { NumberAnimation { duration: 260; easing.type: Easing.OutBack } }
-                    Icon { anchors.centerIn: parent; text: "check"; size: 24; color: sc.serp ? "#3A1028" : "#2A1A9A" }
-                }
-                // aviso sobre la vista previa: «Mantén presionado»
-                Rectangle {
-                    z: 2
-                    visible: sc.needsHold
-                    anchors.horizontalCenter: pv.horizontalCenter; y: pv.y + pv.height - height - 14
-                    width: holdRow.implicitWidth + 28; height: 38; radius: 19
-                    color: sc.fill > 0 ? "#F4A7C9" : Qt.rgba(0.09, 0.07, 0.09, 0.85)
-                    border.width: 1; border.color: Qt.rgba(0.96, 0.65, 0.79, 0.6)
-                    Behavior on color { ColorAnimation { duration: 150 } }
-                    Row {
-                        id: holdRow
-                        anchors.centerIn: parent; spacing: 8
-                        Icon { anchors.verticalCenter: parent.verticalCenter; text: "touch_app"; size: 18; fill: 1; color: sc.fill > 0 ? "#3A1028" : "#F4A7C9" }
-                        Text {
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: sc.fill > 0 ? "Sigue presionando…" : "Mantén presionado para elegir"
-                            font.family: "JetBrains Mono"; font.pixelSize: 14; font.bold: true
-                            color: sc.fill > 0 ? "#3A1028" : "#F3E7ED"
-                        }
-                    }
-                }
-                MouseArea {
-                    id: sa
-                    z: 3
-                    anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                    onPressed: if (sc.needsHold) sc.startHold()
-                    onReleased: sc.cancelHold()
-                    onCanceled: sc.cancelHold()
-                    onClicked: if (!sc.serp) Serp.choose(sc.modelData.id, win.lookTouched, true)
-                }
-            }
-        }
-    }
-
-
-    // ---------------------------------------------------------------- paso 4: sonidos
-    onStepChanged: { if (step !== 3) Sounds.stopPreview(); if (step === 4) { Icons.refresh(); pickedIcons = Icons.current; } }
-    Column {
-        anchors.horizontalCenter: parent.horizontalCenter
-        y: Math.round(parent.height * 0.32)
-        spacing: 22
-        visible: win.step === 3
-        Grid {
-            anchors.horizontalCenter: parent.horizontalCenter
-            columns: 4; columnSpacing: 20; rowSpacing: 20
-            Repeater {
-                model: Sounds.packs
-                Rectangle {
-                    id: sp
-                    required property var modelData
-                    readonly property bool on: Settings.sounds.enabled && Settings.sounds.pack === modelData.id
-                    readonly property bool playing: Sounds.previewing === modelData.id
-                    width: Math.min(330, (win.width - 380) / 4); height: 178; radius: 24
-                    color: on ? Qt.rgba(0.2, 0.18, 0.28, 0.92) : spa.containsMouse ? Qt.rgba(0.17, 0.15, 0.22, 0.9) : Qt.rgba(0.13, 0.12, 0.17, 0.86)
-                    border.width: on ? 3 : 1
-                    border.color: on ? (Serp.on ? "#F4A7C9" : "#C5C0FF") : Qt.rgba(1, 1, 1, 0.08)
-                    scale: spa.pressed ? 0.97 : 1
-                    Behavior on scale { NumberAnimation { duration: 160; easing.type: Easing.OutBack } }
-                    MouseArea {
-                        id: spa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            Settings.setMany({ sounds: { enabled: true, pack: sp.modelData.id } });
-                            if (!sp.playing) Sounds.preview(sp.modelData.id);
-                        }
-                    }
-                    Rectangle {
-                        x: 22; y: 22; width: 48; height: 48; radius: 24
-                        color: Qt.rgba(1, 1, 1, 0.08)
-                        Icon { anchors.centerIn: parent; text: sp.modelData.icon; size: 26; fill: 1; color: Serp.on ? "#F4A7C9" : "#C5C0FF" }
-                    }
-                    Txt { x: 22; y: 84; text: sp.modelData.name; color: "#EDE9F7"; font.pixelSize: 21; font.weight: Font.Bold }
-                    Txt { x: 22; y: 114; width: parent.width - 44; wrapMode: Text.WordWrap; elide: Text.ElideNone; maximumLineCount: 2
-                          text: sp.modelData.desc; color: "#A39DB8"; font.pixelSize: 14 }
-                    // botón grande para escuchar (con barritas que bailan mientras suena)
-                    Rectangle {
-                        anchors.right: parent.right; anchors.top: parent.top; anchors.margins: 18
-                        width: 56; height: 56; radius: 28
-                        color: sp.playing ? (Serp.on ? "#F4A7C9" : "#C5C0FF") : pa.containsMouse ? Qt.rgba(1, 1, 1, 0.16) : Qt.rgba(1, 1, 1, 0.09)
-                        scale: pa.pressed ? 0.9 : 1
-                        Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutBack } }
-                        Icon { visible: !sp.playing; anchors.centerIn: parent; anchors.horizontalCenterOffset: 2; text: "play_arrow"; size: 30; fill: 1; color: "#EDE9F7" }
-                        Row {
-                            visible: sp.playing
-                            anchors.centerIn: parent; spacing: 4
-                            Repeater {
-                                model: 4
-                                Rectangle {
-                                    id: eqb
-                                    required property int index
-                                    width: 5; radius: 2; anchors.bottom: parent.bottom
-                                    color: "#2A1A3A"
-                                    property real h: 8
-                                    height: h
-                                    Behavior on h { NumberAnimation { duration: 140 } }
-                                    Timer { running: sp.playing; interval: 150 + eqb.index * 37; repeat: true; triggeredOnStart: true; onTriggered: eqb.h = 6 + Math.random() * 18 }
-                                }
-                            }
-                        }
-                        MouseArea {
-                            id: pa; anchors.fill: parent; anchors.margins: -6; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                            onClicked: Sounds.preview(sp.modelData.id)
-                        }
-                    }
-                    Rectangle {
-                        anchors.right: parent.right; anchors.bottom: parent.bottom; anchors.margins: 18
-                        width: 30; height: 30; radius: 15; color: Serp.on ? "#F4A7C9" : "#C5C0FF"
-                        scale: sp.on ? 1 : 0
-                        Behavior on scale { NumberAnimation { duration: 240; easing.type: Easing.OutBack } }
-                        Icon { anchors.centerIn: parent; text: "check"; size: 19; color: Serp.on ? "#3A1028" : "#2A1A9A" }
-                    }
-                }
-            }
-        }
-        // sin sonidos
-        Rectangle {
-            anchors.horizontalCenter: parent.horizontalCenter
-            width: offRow.implicitWidth + 40; height: 52; radius: 26
-            color: !Settings.sounds.enabled ? Qt.rgba(0.77, 0.75, 1, 0.2) : offMa.containsMouse ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0.13, 0.12, 0.17, 0.86)
-            border.width: 1; border.color: !Settings.sounds.enabled ? "#C5C0FF" : Qt.rgba(1, 1, 1, 0.1)
-            Row {
-                id: offRow; anchors.centerIn: parent; spacing: 10
-                Icon { anchors.verticalCenter: parent.verticalCenter; text: "volume_off"; size: 22; color: "#EDE9F7" }
-                Txt { anchors.verticalCenter: parent.verticalCenter; text: Settings.sounds.enabled ? "Prefiero sin sonidos" : "Sin sonidos (puedes activarlos en Personalizar)"; color: "#EDE9F7"; font.pixelSize: 16; font.weight: Font.DemiBold }
-            }
-            MouseArea { id: offMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                        onClicked: { Sounds.stopPreview(); Settings.set("sounds", "enabled", !Settings.sounds.enabled); } }
-        }
-    }
-
-    // ---------------------------------------------------------------- paso 5: íconos
-    // Se aplican al terminar la bienvenida (cambiar los íconos recarga el escritorio un
-    // segundo). Los que no vienen instalados se descargan en ese momento.
+    // los estilos «Windows» y «macOS» arman la barra y el dock de Caelestial; Serpantium, Nimbus y Aurora traen
+    // su propia barra y no los usan (reporte del dueño: eligió Windows y luego Nimbus, y la barra no cambió)
+    readonly property bool lookNeedsCaelestial: chosen === "windows" || chosen === "macos"
+    readonly property string chosenName: (options.find(o => o.id === chosen) ?? {}).name ?? ""
     property string pickedIcons: Icons.current
     function applyIcons(): void { Icons.choose(pickedIcons); }
-    Grid {
-        anchors.horizontalCenter: parent.horizontalCenter
-        y: Math.round(parent.height * 0.32)
-        columns: 3; columnSpacing: 22; rowSpacing: 22
-        visible: win.step === 4
-        Repeater {
-            model: Icons.packs
-            Rectangle {
-                id: ic
-                required property var modelData
-                readonly property bool on: win.pickedIcons === modelData.id
-                width: Math.min(440, (win.width - 400) / 3); height: 230; radius: 24
-                color: on ? Qt.rgba(0.2, 0.18, 0.28, 0.92) : ica.containsMouse ? Qt.rgba(0.17, 0.15, 0.22, 0.9) : Qt.rgba(0.13, 0.12, 0.17, 0.86)
-                border.width: on ? 3 : 1
-                border.color: on ? (Serp.on ? "#F4A7C9" : "#C5C0FF") : Qt.rgba(1, 1, 1, 0.08)
-                scale: ica.pressed ? 0.97 : on ? 1.02 : 1
-                Behavior on scale { NumberAnimation { duration: 200; easing.type: Easing.OutBack } }
-                // muestra: los mismos íconos de cada paquete (imagen preparada al compilar)
-                Rectangle {
-                    x: 16; y: 16; width: parent.width - 32; height: 120; radius: 16
-                    color: Qt.rgba(1, 1, 1, 0.05)
-                    Image {
-                        anchors.fill: parent; anchors.margins: 12
-                        fillMode: Image.PreserveAspectFit
-                        source: Icons.preview(ic.modelData.id)
-                        sourceSize: Qt.size(820, 200)
-                        asynchronous: true
-                    }
-                }
-                Row {
-                    x: 22; y: 150; spacing: 10
-                    Txt { text: ic.modelData.name; color: "#EDE9F7"; font.pixelSize: 21; font.weight: Font.Bold }
-                    Rectangle {
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: tagT.implicitWidth + 18; height: 24; radius: 12
-                        color: Icons.installed[ic.modelData.id] ? Qt.rgba(0.48, 0.85, 0.56, 0.16) : Qt.rgba(1, 1, 1, 0.08)
-                        Txt { id: tagT; anchors.centerIn: parent; font.pixelSize: 12; font.weight: Font.DemiBold
-                              text: Icons.installed[ic.modelData.id] ? "Instalado" : "Se descarga · " + ic.modelData.size
-                              color: Icons.installed[ic.modelData.id] ? "#7BE0A4" : "#A39DB8" }
-                    }
-                }
-                Txt { x: 22; y: 184; width: parent.width - 80; text: ic.modelData.desc; color: "#A39DB8"; font.pixelSize: 15 }
-                Rectangle {
-                    anchors.right: parent.right; anchors.bottom: parent.bottom; anchors.margins: 18
-                    width: 30; height: 30; radius: 15; color: Serp.on ? "#F4A7C9" : "#C5C0FF"
-                    scale: ic.on ? 1 : 0
-                    Behavior on scale { NumberAnimation { duration: 240; easing.type: Easing.OutBack } }
-                    Icon { anchors.centerIn: parent; text: "check"; size: 19; color: Serp.on ? "#3A1028" : "#2A1A9A" }
-                }
-                MouseArea { id: ica; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: win.pickedIcons = ic.modelData.id }
-            }
-        }
+    readonly property var steps: [
+        [I18n.t("Uso"), "person", I18n.t("¿Para qué vas a usar tu PC?"), I18n.t("Dejamos todo listo para ti. Lo cambias cuando quieras.")],
+        [I18n.t("Escritorio"), "desktop_windows", I18n.t("Elige cómo se ve tu escritorio"), I18n.t("Puedes cambiarlo cuando quieras desde Personalizar.")],
+        [I18n.t("Colores y fondo"), "palette", I18n.t("Elige tus colores y tu fondo"), I18n.t("Los colores se adaptan solos a tu fondo.")],
+        [I18n.t("Quantum Shell"), "dashboard", I18n.t("Elige tu Quantum Shell"), I18n.t("La forma de tu barra, tus paneles y tus animaciones.")],
+        [I18n.t("Sonidos"), "music_note", I18n.t("Elige cómo suena Quantum"), I18n.t("Toca para escuchar cada uno.")],
+        [I18n.t("Íconos"), "apps", I18n.t("Elige tus íconos"), I18n.t("Las carpetas toman el color de tu escritorio.")]
+    ]
+    function advance() {
+        if (!panel) intro.start();
+        else if (step < 5) step++;
+        else finish();
     }
-    Txt {
-        visible: win.step === 4
-        anchors.horizontalCenter: parent.horizontalCenter
-        y: Math.round(parent.height * 0.32) + 2 * 230 + 22 + 26
-        text: "Las carpetas toman el color de tu escritorio. Al terminar, el escritorio se recarga un segundo."
-        color: "#A39DB8"; font.pixelSize: 15
+    function moveChoice(delta) {
+        if (!panel) return;
+        if (step === 3) { stepShell(delta); return; }
+        if (step !== 0 && step !== 1) return;
+        const choices = step === 0 ? Profiles.list : options;
+        const i = choices.findIndex(p => p.id === (step === 0 ? profile : chosen));
+        const id = choices[Math.max(0, Math.min(choices.length-1, i+delta))].id;
+        if (step === 0) pickProfile(id);
+        else pick(id);
+    }
+    onStepChanged: {
+        reached = Math.max(reached, step);
+        if (step !== 4) Sounds.stopPreview();
+        if (step === 5) { Icons.refresh(); pickedIcons = Icons.current; }
+        tongue.move(step);
     }
 
-    // ---------------------------------------------------------------- pie
-    Row {
-        anchors.horizontalCenter: parent.horizontalCenter
-        anchors.bottom: parent.bottom; anchors.bottomMargin: Math.round(parent.height * 0.16)
-        spacing: 10
-        opacity: win.stage(5)
-        Repeater {
-            model: 5
-            Rectangle {
-                required property int index
-                width: index === win.step ? 30 : 10; height: 10; radius: 5
-                color: index === win.step ? "#C5C0FF" : Qt.rgba(1, 1, 1, 0.25)
-                Behavior on width { NumberAnimation { duration: 200 } }
-            }
-        }
-    }
-    Row {
-        anchors.right: parent.right; anchors.rightMargin: 120
-        anchors.bottom: parent.bottom; anchors.bottomMargin: Math.round(parent.height * 0.06)
-        spacing: 18
-        opacity: win.stage(5)
-        Rectangle {
-            width: 170; height: 60; radius: 30; color: "transparent"; border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.2)
-            scale: backMa.pressed ? 0.93 : 1
-            Behavior on scale { NumberAnimation { duration: 160; easing.type: Easing.OutBack } }
-            Txt { anchors.centerIn: parent; text: win.step === 0 ? "Saltar" : "Atrás"; color: "#EDE9F7"; font.pixelSize: 19; font.weight: Font.DemiBold }
-            MouseArea { id: backMa; anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { Sounds.stopPreview(); win.step === 0 ? win.finish() : win.step--; } }
-        }
-        Rectangle {
-            width: goRow.implicitWidth + 64; height: 60; radius: 30; color: goMa.containsMouse ? "#D6D2FF" : "#C5C0FF"
-            scale: goMa.pressed ? 0.93 : 1
-            Behavior on scale { NumberAnimation { duration: 160; easing.type: Easing.OutBack } }
-            Behavior on width { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
-            Row {
-                id: goRow
-                anchors.centerIn: parent; spacing: 8
-                Txt { text: win.step < 4 ? "Continuar" : "Empezar a usar Quantum"; color: "#2A1A9A"; font.pixelSize: 19; font.weight: Font.Bold }
-                Icon { anchors.verticalCenter: parent.verticalCenter; text: win.step < 4 ? "arrow_forward" : "check"; size: 20; color: "#2A1A9A" }
-            }
-            MouseArea { id: goMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: win.step < 4 ? win.step++ : win.finish() }
-        }
-    }
-
-    // Al elegir Serpantium: una franja rosada (y una gris detrás) barre la pantalla; justo
-    // cuando la cubre entera se cambia el shell, así el cambio no se ve a medias
-    property real wipe: 0
-    SequentialAnimation {
-        id: wipeAnim
-        NumberAnimation { target: win; property: "wipe"; from: 0; to: 0.5; duration: 480; easing.type: Easing.InCubic }
-        ScriptAction { script: Serp.choose("serpantium", win.lookTouched, true) }
-        PauseAnimation { duration: 160 }
-        NumberAnimation { target: win; property: "wipe"; from: 0.5; to: 1; duration: 620; easing.type: Easing.OutCubic }
-        ScriptAction { script: win.wipe = 0 }
-    }
     Item {
-        anchors.fill: parent
-        visible: win.wipe > 0
-        z: 100
-        // franja rosada de 1,6 pantallas y una gris de 0,4 detrás: en wipe = 0,5 la rosada
-        // tapa todo (de -0,1 a 1,5 del ancho) y en wipe = 1 las dos ya salieron por la derecha
-        readonly property real band: win.width * 1.6
-        readonly property real trail: win.width * 0.4
-        readonly property real x0: -band + win.wipe * (win.width + band + trail)
-        Rectangle { x: parent.x0 - parent.trail; width: parent.trail; height: parent.height; color: "#2E2A2C" }
-        Rectangle { x: parent.x0; width: parent.band; height: parent.height; color: "#F4A7C9" }
-        MouseArea { anchors.fill: parent }       // mientras pasa, no se toca nada
-    }
-
-    // teclado: flechas para elegir, Enter para seguir, Esc para saltar
-    Item {
+        id: scene
+        readonly property real u: win.height / 1080
+        width: win.width / Math.max(.001,u); height: 1080
+        scale: u; transformOrigin: Item.TopLeft
+        opacity: win.progress
+        enabled: win.open
         focus: win.open
-        Keys.onLeftPressed: if (win.step === 2) win.stepShell(-1); else if (win.step === 0) { const i = win.options.findIndex(o => o.id === win.chosen); win.pick(win.options[Math.max(0, i - 1)].id); }
-        Keys.onRightPressed: if (win.step === 2) win.stepShell(1); else if (win.step === 0) { const i = win.options.findIndex(o => o.id === win.chosen); win.pick(win.options[Math.min(win.options.length - 1, i + 1)].id); }
-        Keys.onReturnPressed: win.step < 4 ? win.step++ : win.finish()
+        Keys.onLeftPressed: win.moveChoice(-1)
+        Keys.onRightPressed: win.moveChoice(1)
+        Keys.onReturnPressed: win.advance()
+        Keys.onEnterPressed: win.advance()
+        Keys.onSpacePressed: if (!win.panel) intro.start()
         Keys.onEscapePressed: win.finish()
+
+        Rectangle { anchors.fill: parent; color: "#A9CCF7" }
+        Loader {
+            id: entryLight
+            anchors.centerIn: parent
+            active: win.panel && panelEntry < 1.2
+            property real panelEntry: win.panel ? 1.2 : 0
+            Behavior on panelEntry { enabled: win.panel; NumberAnimation { duration: 1200 } }
+            sourceComponent: Shape {
+                id: ripple
+                width: 2000; height: 2000
+                readonly property real t: entryLight.panelEntry
+                readonly property real k: Math.min(1,(t+.1)/.9)
+                ShapePath {
+                    strokeWidth: -1
+                    fillGradient: RadialGradient {
+                        centerX: 1000; centerY: 1000; focalX: 1000; focalY: 1000; centerRadius: 1000
+                        GradientStop { position: 0; color: Qt.rgba(1,1,1,.4*(1-Math.max(0,(ripple.t-.4)/.8))) }
+                        GradientStop { position: 1; color: "transparent" }
+                    }
+                    PathAngleArc { centerX: 1000; centerY: 1000; radiusX: 1000; radiusY: 1000; sweepAngle: 360 }
+                }
+                ShapePath {
+                    fillColor: "transparent"; strokeColor: Qt.rgba(1,1,1,.7*(1-ripple.k)); strokeWidth: 14-13*ripple.k
+                    PathAngleArc { centerX: 1000; centerY: 1000; radiusX: 1200-1120*Math.pow(1-ripple.k,3); radiusY: radiusX; sweepAngle: 360 }
+                }
+            }
+        }
+        Rectangle {
+            id: sheet
+            x: win.panel ? 330 : scene.width+40
+            width: Math.max(0,scene.width-330); height: parent.height
+            topLeftRadius: 34; bottomLeftRadius: 34; color: "white"
+            Rectangle { z: -1; x: -5; y: 3; width: parent.width; height: parent.height; radius: 34; color: "#1016213a" }
+            Behavior on x { enabled: win.panel; SequentialAnimation { PauseAnimation { duration: 150 } NumberAnimation { duration: 700; easing.type: Easing.OutCubic } } }
+        }
+        Item {
+            width: 330; height: parent.height
+            opacity: win.panel ? 1 : 0
+            Behavior on opacity { enabled: win.panel; SequentialAnimation { PauseAnimation { duration: 300 } NumberAnimation { duration: 500; easing.type: Easing.OutCubic } } }
+            Image { x: 28; y: 70; width: 52; height: 52; source: Quickshell.shellDir + "/assets/quantum-mark.svg" }
+            Text { x: 96; y: 86-height/2; text: I18n.t("Personaliza"); color: "#16213A"; font.family: win.headingFont; font.weight: Font.ExtraBold; font.pixelSize: 26 }
+            Text { x: 96; y: 112-height/2; text: I18n.t("tu Quantum"); color: "#a616213a"; font.family: "Inter"; font.pixelSize: 17 }
+            Rectangle { x: 28; y: 160; width: 274; height: 1.5; color: "#1f16213a" }
+            Text { x: 40; y: 206-height/2; text: I18n.t("PASOS"); color: "#8c16213a"; font.family: "Inter"; font.bold: true; font.pixelSize: 13; font.letterSpacing: 1.4 }
+
+            Shape {
+                id: tongue
+                property real fromTop: 254
+                property real fromBottom: 304
+                property int destination: 0
+                property real time: 1
+                function spring(t) { return t<=0 ? 0 : 1-Math.exp(-6.5*t)*Math.cos(10*t); }
+                function move(i) {
+                    const top = y0, bottom = y1;
+                    motion.stop(); fromTop = top; fromBottom = bottom; destination = i; motion.restart();
+                }
+                readonly property real targetTop: 254+58*destination
+                readonly property real lead: spring(Math.min(1,time/.5))
+                readonly property real lag: spring(Math.min(1,Math.max(0,(time-.1)/.65)))
+                readonly property bool down: targetTop>=fromTop
+                readonly property real y0: fromTop+(targetTop-fromTop)*(down ? lag : lead)
+                readonly property real y1: Math.max(y0+20,fromBottom+(targetTop+50-fromBottom)*(down ? lead : lag))
+                readonly property real leftEdge: 14+Math.min(40,Math.max(0,y1-y0-50)*.14)
+                NumberAnimation { id: motion; target: tongue; property: "time"; from: 0; to: 1; duration: 1000 }
+                ShapePath {
+                    fillColor: "white"; strokeWidth: -1
+                    startX: 331; startY: tongue.y0-20
+                    PathArc { x: 310; y: tongue.y0; radiusX: 20; radiusY: 20 }
+                    PathLine { x: tongue.leftEdge+18; y: tongue.y0 }
+                    PathQuad { controlX: tongue.leftEdge; controlY: tongue.y0; x: tongue.leftEdge; y: tongue.y0+18 }
+                    PathLine { x: tongue.leftEdge; y: tongue.y1-18 }
+                    PathQuad { controlX: tongue.leftEdge; controlY: tongue.y1; x: tongue.leftEdge+18; y: tongue.y1 }
+                    PathLine { x: 310; y: tongue.y1 }
+                    PathArc { x: 331; y: tongue.y1+20; radiusX: 20; radiusY: 20 }
+                    PathLine { x: 331; y: tongue.y0-20 }
+                }
+            }
+            Repeater {
+                model: win.steps
+                Item {
+                    id: row
+                    required property int index
+                    required property var modelData
+                    readonly property bool current: index === win.step
+                    readonly property bool done: index < win.reached && !current
+                    x: 0; y: 250+58*index; width: 330; height: 58
+                    property real reveal: win.panel ? 1 : 0
+                    Behavior on reveal {
+                        enabled: win.panel
+                        SequentialAnimation {
+                            PauseAnimation { duration: 350+row.index*60 }
+                            NumberAnimation { duration: 400; easing.type: Easing.OutCubic }
+                        }
+                    }
+                    opacity: reveal
+                    transform: Translate { x: -30*(1-row.reveal) }
+                    Rectangle {
+                        x: 37; y: 14; width: 30; height: 30; radius: 15
+                        color: row.done || row.current ? "#3A6DB5" : "#2e16213a"
+                        Icon { visible: row.done; anchors.centerIn: parent; text: "check"; size: 20; color: "white" }
+                        Text { visible: !row.done; anchors.centerIn: parent; text: row.index+1; color: row.current ? "white" : "#16213A"; font.family: "Inter"; font.bold: true; font.pixelSize: 15 }
+                    }
+                    Icon { x: 80; anchors.verticalCenter: parent.verticalCenter; text: row.modelData[1]; size: 24; color: row.current ? "#3A6DB5" : "#b316213a" }
+                    Text { x: 118; anchors.verticalCenter: parent.verticalCenter; text: row.modelData[0]; color: "#16213A"; font.family: "Inter"; font.weight: row.current ? Font.Bold : Font.DemiBold; font.pixelSize: 18 }
+                    MouseArea { anchors.fill: parent; enabled: row.index<=win.reached; cursorShape: Qt.PointingHandCursor; onClicked: win.step = row.index }
+                }
+            }
+            Text { x: 40; y: 984-height/2; text: I18n.t("Paso %1 de 6").arg(win.step+1); font.family: "Inter"; font.pixelSize: 15; font.weight: Font.DemiBold; color: "#b316213a" }
+            Rectangle {
+                x: 40; y: 1006; width: 250; height: 8; radius: 4; color: "#8cffffff"
+                Rectangle { width: parent.width*(win.finishing ? 6 : win.step)/6; height: 8; radius: 4; color: "#3A6DB5"; Behavior on width { NumberAnimation { duration: 300 } } }
+            }
+        }
+
+        Item {
+            x: 330; width: scene.width-x; height: scene.height; clip: true
+            visible: win.panel
+            opacity: win.panel ? 1 : 0
+            Behavior on opacity { enabled: win.panel; SequentialAnimation { PauseAnimation { duration: 600 } NumberAnimation { duration: 450; easing.type: Easing.OutCubic } } }
+            Repeater {
+                model: 6
+                Loader {
+                    id: pageLoader
+                    required property int index
+                    readonly property bool current: win.step===index && win.panel
+                    property real offset: 40
+                    anchors.fill: parent
+                    transform: Translate { y: pageLoader.offset }
+                    active: current || opacity>0
+                    enabled: current && win.open
+                    opacity: current ? 1 : 0
+                    Behavior on opacity { NumberAnimation { duration: pageLoader.current ? 450 : 200; easing.type: Easing.OutCubic } }
+                    onCurrentChanged: {
+                        slide.stop(); slide.from = current ? 40 : offset; slide.to = current ? 0 : -30;
+                        slide.duration = current ? 450 : 200; slide.start();
+                    }
+                    NumberAnimation { id: slide; target: pageLoader; property: "offset"; easing.type: Easing.OutCubic }
+                    sourceComponent: WelcomePage { controller: win; section: pageLoader.index }
+                }
+            }
+            Row {
+                anchors.right: parent.right; anchors.rightMargin: 90; y: 958; spacing: 20
+                WelcomeButton { label: win.step===0 ? I18n.t("Saltar") : I18n.t("Atrás"); onClicked: win.step===0 ? win.finish() : win.step-- }
+                WelcomeButton { primary: true; arrow: true; label: win.step===5 ? I18n.t("Empezar a usar Quantum") : I18n.t("Continuar"); onClicked: win.advance() }
+            }
+        }
+        WelcomeIntro {
+            id: intro
+            anchors.fill: parent; visible: !win.panel && win.progress>0
+            headingFont: win.headingFont
+            greeting: win.live || !win.firstName ? I18n.t("Hola.") : I18n.t("Hola, %1.").arg(win.firstName)
+            onFilled: if (win.open) win.panel = true
+        }
     }
 }

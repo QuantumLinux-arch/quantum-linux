@@ -17,14 +17,14 @@ Flickable {
 
     readonly property string greeting: {
         const h = new Date().getHours();
-        return (h < 6 ? "Buenas noches" : h < 12 ? "Buenos días" : h < 20 ? "Buenas tardes" : "Buenas noches");
+        return (h < 6 ? tr.t("Buenas noches") : h < 12 ? tr.t("Buenos días") : h < 20 ? tr.t("Buenas tardes") : tr.t("Buenas noches"));
     }
 
     Column {
         id: col
         x: 32; y: 26; width: home.width - 64; spacing: 16
         T { text: home.greeting + ", " + fm.userName.charAt(0).toUpperCase() + fm.userName.slice(1); font.pixelSize: 28; font.weight: Font.Bold }
-        T { text: "Accesos rápidos"; font.pixelSize: 15; font.weight: Font.DemiBold; color: theme.muted }
+        T { text: tr.t("Accesos rápidos"); font.pixelSize: 15; font.weight: Font.DemiBold; color: theme.muted }
         Flow {
             width: parent.width; spacing: 14
             Repeater {
@@ -42,7 +42,7 @@ Flickable {
                     Behavior on color { ColorAnimation { duration: 120 } }
                     Image { x: 16; y: 16; width: 52; height: 52; source: theme.folderIcon(pc.modelData.key); sourceSize: Qt.size(104, 104) }
                     T { x: 16; y: 80; width: parent.width - 32; text: pc.modelData.name; font.pixelSize: 15; font.weight: Font.DemiBold }
-                    T { x: 16; y: 102; text: pc.modelData.count === 1 ? "1 elemento" : pc.modelData.count + " elementos"; font.pixelSize: 12; color: theme.muted }
+                    T { x: 16; y: 102; text: pc.modelData.count === 1 ? tr.t("1 elemento") : pc.modelData.count + tr.t(" elementos"); font.pixelSize: 12; color: theme.muted }
                     MouseArea {
                         id: pma; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                         acceptedButtons: Qt.LeftButton | Qt.RightButton
@@ -55,7 +55,7 @@ Flickable {
             }
         }
         Item { width: 1; height: 4 }
-        T { text: "Discos y dispositivos"; font.pixelSize: 15; font.weight: Font.DemiBold; color: theme.muted }
+        T { text: tr.t("Discos y dispositivos"); font.pixelSize: 15; font.weight: Font.DemiBold; color: theme.muted }
         Flow {
             width: parent.width; spacing: 14
             Repeater {
@@ -93,7 +93,7 @@ Flickable {
             }
         }
         Item { width: 1; height: 4; visible: home.recent.length > 0 }
-        T { visible: home.recent.length > 0; text: "Recientes"; font.pixelSize: 15; font.weight: Font.DemiBold; color: theme.muted }
+        T { visible: home.recent.length > 0; text: tr.t("Recientes"); font.pixelSize: 15; font.weight: Font.DemiBold; color: theme.muted }
         Rectangle {
             visible: home.recent.length > 0
             width: parent.width; height: rl.implicitHeight + 44; radius: theme.r; color: theme.card
@@ -102,7 +102,7 @@ Flickable {
             Row {
                 x: 18; y: 12
                 Repeater {
-                    model: ["Nombre", "Ubicación", "Modificado", "Tamaño"]
+                    model: [tr.t("Nombre"), tr.t("Ubicación"), tr.t("Modificado"), tr.t("Tamaño")]
                     T { required property string modelData; required property int index; width: (col.width - 36) * parent.parent.cols[index]; text: modelData; font.pixelSize: 12; font.weight: Font.Bold; color: theme.muted }
                 }
             }

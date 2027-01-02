@@ -4,6 +4,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import Quickshell.Networking
+import qs.services
 
 // Estado de la red: dispositivos, Wi-Fi y lista de redes visibles.
 // Las redes las da NetworkManager a través de Quickshell (el mismo origen que
@@ -25,12 +26,12 @@ Singleton {
     readonly property string demoName: Quickshell.env("QUANTUM_DEMO_WIFI") ?? ""
     readonly property string label: {
         if (wired)
-            return "Cable";
+            return I18n.t("Cable");
         if (demo)
-            return demoConnected || demoName || "Sin conexión";
+            return demoConnected || demoName || I18n.t("Sin conexión");
         if (wifi)
             return demoName || wifi.name;
-        return wifiEnabled ? "Sin conexión" : "Wi-Fi apagado";
+        return wifiEnabled ? I18n.t("Sin conexión") : I18n.t("Wi-Fi apagado");
     }
     readonly property string icon: {
         if (wired)
@@ -70,6 +71,19 @@ Singleton {
     property string status: ""          // mensaje para el usuario
     property bool statusError: false
     property var tracked: null          // red con la que se está conectando
+    property var badPsk: ({})           // redes guardadas cuya contraseña falló: se vuelve a pedir
+    property bool trackedPsk: false     // la conexión en curso usó contraseña
+
+    // La contraseña guardada no sirvió: se pide de nuevo (antes se reintentaba con la mala para siempre).
+    function askAgain(ssid: string): void {
+        if (!ssid)
+            return;
+        const b = Object.assign({}, badPsk);
+        b[ssid] = true;
+        badPsk = b;
+        pendingSsid = ssid;
+        password = "";
+    }
 
     // Tipo de seguridad: "open", "psk", "enterprise", "wep" o "unknown".
     function securityKind(net: var): string {
@@ -138,7 +152,7 @@ Singleton {
     function select(ssid: string): void {
         const net = find(ssid);
         if (!net) {
-            setStatus("La red ya no está disponible", true);
+            setStatus(I18n.t("La red ya no está disponible"), true);
             return;
         }
         if (net.connected === true) {
@@ -146,6 +160,14 @@ Singleton {
             return;
         }
         const kind = securityKind(net);
+        if (pendingSsid === ssid)
+            return;                 // ya espera la contraseña: no reintentar con la guardada
+        if (kind === "psk" && badPsk[ssid] === true) {
+            pendingSsid = ssid;
+            password = "";
+            setStatus(I18n.t("La contraseña guardada no funcionó: escríbela de nuevo"), true);
+            return;
+        }
         if (kind === "open" || net.known === true) {
             connect(net);
             return;
@@ -157,8 +179,8 @@ Singleton {
             return;
         }
         setStatus(kind === "enterprise"
-            ? "Las redes empresariales se configuran en el editor de conexiones"
-            : "Esta red no se puede conectar desde aquí", true);
+            ? I18n.t("Las redes empresariales se configuran en el editor de conexiones")
+            : I18n.t("Esta red no se puede conectar desde aquí"), true);
     }
 
     // Conecta con la contraseña escrita.
@@ -169,7 +191,7 @@ Singleton {
             return;
         }
         if (password.trim() === "") {
-            setStatus("Escribe la contraseña de la red", true);
+            setStatus(I18n.t("Escribe la contraseña de la red"), true);
             return;
         }
         if (demo) {
@@ -179,9 +201,20 @@ Singleton {
         const psk = password;
         password = "";
         tracked = net;
+        trackedPsk = true;
         connecting = true;
-        setStatus("Conectando a " + net.name + "…", false);
+        setStatus(I18n.t("Conectando a ") + net.name + "…", false);
         net.connectWithPsk(psk);
+    }
+
+    // Cambiar la contraseña de una red guardada (clic derecho en la lista).
+    function editPassword(ssid: string): void {
+        const net = find(ssid);
+        if (!net || securityKind(net) !== "psk")
+            return;
+        pendingSsid = ssid;
+        password = "";
+        setStatus("", false);
     }
 
     function cancelPending(): void {
@@ -195,8 +228,9 @@ Singleton {
             return;
         }
         tracked = net;
+        trackedPsk = securityKind(net) === "psk";
         connecting = true;
-        setStatus("Conectando a " + net.name + "…", false);
+        setStatus(I18n.t("Conectando a ") + net.name + "…", false);
         net.connect();
     }
 
@@ -209,7 +243,7 @@ Singleton {
             return;
         }
         net.disconnect();
-        setStatus("Desconectado de " + net.name, false);
+        setStatus(I18n.t("Desconectado de ") + net.name, false);
     }
 
     // NetworkManager avisó de que la conexión falló.
@@ -219,28 +253,28 @@ Singleton {
         const ssid = net?.name ?? pendingSsid;
         switch (reason) {
         case ConnectionFailReason.NoSecrets:
-            pendingSsid = ssid;
-            password = "";
-            setStatus("Escribe la contraseña para conectarte", false);
+            askAgain(ssid);
+            setStatus(I18n.t("Escribe la contraseña para conectarte"), false);
             return;
         case ConnectionFailReason.WifiAuthTimeout:
-            setStatus("La contraseña no es correcta o la señal es muy débil", true);
-            break;
+            setStatus(I18n.t("La contraseña no es correcta o la señal es muy débil"), true);
+            askAgain(ssid);
+            return;
         case ConnectionFailReason.WifiNetworkLost:
-            setStatus("La red ya no está disponible", true);
+            setStatus(I18n.t("La red ya no está disponible"), true);
             break;
         case ConnectionFailReason.WifiClientDisconnected:
-            setStatus("Se perdió la conexión con la red", true);
+            setStatus(I18n.t("Se perdió la conexión con la red"), true);
             break;
         case ConnectionFailReason.WifiClientFailed:
-            setStatus("No se pudo conectar a la red", true);
+            setStatus(I18n.t("No se pudo conectar a la red"), true);
             break;
         default:
-            setStatus("No se pudo conectar a " + ssid, true);
+            setStatus(I18n.t("No se pudo conectar a ") + ssid, true);
         }
         // Si la red pide contraseña, la dejamos lista para reintentar.
         if (net && securityKind(net) === "psk")
-            pendingSsid = ssid;
+            askAgain(ssid);
     }
 
     // ------------------------------------------------------------------
@@ -285,7 +319,7 @@ Singleton {
         });
         pendingSsid = "";
         password = "";
-        setStatus("Conectado a " + ssid, false);
+        setStatus(I18n.t("Conectado a ") + ssid, false);
     }
 
     function demoDisconnect(ssid: string): void {
@@ -296,7 +330,7 @@ Singleton {
             copy.known = false;
             return copy;
         });
-        setStatus("Desconectado de " + ssid, false);
+        setStatus(I18n.t("Desconectado de ") + ssid, false);
     }
 
     // ------------------------------------------------------------------
@@ -322,8 +356,18 @@ Singleton {
             if (net.state === ConnectionState.Connected) {
                 root.connecting = false;
                 root.pendingSsid = "";
-                root.setStatus("Conectado a " + net.name, false);
+                if (root.badPsk[net.name]) {
+                    const b = Object.assign({}, root.badPsk);
+                    delete b[net.name];
+                    root.badPsk = b;
+                }
+                root.setStatus(I18n.t("Conectado a ") + net.name, false);
             } else if (net.state === ConnectionState.Disconnected) {
+                // Con una contraseña mala NetworkManager a veces solo se desconecta, sin avisar del fallo.
+                if (root.connecting && root.trackedPsk && root.pendingSsid === "") {
+                    root.setStatus(I18n.t("No se pudo conectar: revisa la contraseña"), true);
+                    root.askAgain(net.name);
+                }
                 root.connecting = false;
             }
         }
@@ -346,7 +390,7 @@ Singleton {
         onExited: code => {
             if (code !== 0) {
                 root.demoNetworks = [];
-                root.setStatus("No se pudo leer la lista de redes de prueba", true);
+                root.setStatus(I18n.t("No se pudo leer la lista de redes de prueba"), true);
                 return;
             }
             root.demoNetworks = root.parseDemo(demoOut.text);

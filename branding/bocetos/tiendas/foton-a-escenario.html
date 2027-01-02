@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><title>Fotón · Propuesta A · Escenario</title>
+<link rel="stylesheet" href="a/base.css"><script src="a/datos.js"></script>
+<style>
+.win { background: #0b0a10; }
+/* fondo ambiente: arte del juego muy desenfocado + color del juego */
+#amb, #amb div { position: absolute; inset: 0; }
+#amb div { background-size: cover; background-position: center; filter: blur(70px) saturate(1.4); transform: scale(1.3); opacity: 0; transition: opacity 1.1s ease; }
+#amb div.on { opacity: .55; }
+#tinte { position: absolute; inset: 0; transition: background 1.1s ease; mix-blend-mode: soft-light; }
+#amb::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(11,10,16,.2), rgba(11,10,16,.78) 62%, #0b0a10 92%); }
+/* barra superior */
+.top { position: absolute; left: 0; right: 0; top: 0; height: 64px; display: flex; align-items: center; padding: 0 22px; gap: 22px; z-index: 5; }
+.logo { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 19px; letter-spacing: -.3px; }
+.logo i { width: 32px; height: 32px; border-radius: 10px; background: var(--grad); display: grid; place-items: center; box-shadow: 0 6px 20px -6px #6A5CFF; }
+.logo i img { width: 20px; }
+.tabs { position: relative; display: flex; gap: 4px; padding: 4px; border-radius: 22px; background: rgba(255,255,255,.06); backdrop-filter: blur(20px); }
+.tabs button { position: relative; z-index: 1; height: 34px; padding: 0 16px; border-radius: 17px; font-size: 14px; font-weight: 600; color: var(--fg2); transition: color .3s; }
+.tabs button.on { color: #0b0a10; }
+.tabs .ind { position: absolute; top: 4px; height: 34px; border-radius: 17px; background: #fff; transition: left .5s var(--back), width .5s var(--back); }
+.top .esp { flex: 1; }
+.ib { width: 40px; height: 40px; border-radius: 20px; display: grid; place-items: center; color: var(--fg2); background: rgba(255,255,255,.06); transition: background .2s, transform .35s var(--back); }
+.ib:hover { background: rgba(255,255,255,.12); transform: scale(1.08); }
+.av { width: 36px; height: 36px; border-radius: 18px; background: linear-gradient(135deg, #ff8a5b, #b14dff); display: grid; place-items: center; font-weight: 800; font-size: 14px; }
+/* escenario */
+.hero { position: absolute; left: 0; right: 0; top: 0; height: 500px; overflow: hidden; }
+.hero::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(11,10,16,.92) 0, rgba(11,10,16,.7) 34%, transparent 62%),
+               linear-gradient(0deg, #0b0a10 0, transparent 45%); z-index: 1; }
+.hero .img { position: absolute; inset: 0; background-size: cover; background-position: center 30%; opacity: 0; transition: opacity .9s ease;
+             mask-image: linear-gradient(90deg, transparent 0, rgba(0,0,0,.55) 30%, #000 62%), linear-gradient(0deg, transparent 0, #000 40%);
+             mask-composite: intersect; -webkit-mask-composite: source-in; animation: kb 24s ease-in-out infinite alternate; }
+.hero .img.on { opacity: 1; }
+@keyframes kb { from { transform: scale(1.02) translateX(0); } to { transform: scale(1.12) translateX(-2%); } }
+.info { position: absolute; left: 56px; top: 132px; width: 560px; z-index: 3; }
+.info .etq { color: rgba(255,255,255,.6); display: flex; align-items: center; gap: 8px; }
+.info .etq b { width: 6px; height: 6px; border-radius: 3px; background: var(--ok); box-shadow: 0 0 10px var(--ok); animation: lat 2s infinite; }
+@keyframes lat { 50% { opacity: .35; } }
+h1 { font-size: 64px; font-weight: 850; letter-spacing: -2px; line-height: 1; margin: 14px 0 16px; min-height: 64px; }
+h1 span { display: inline-block; opacity: 0; transform: translateY(22px); filter: blur(10px); animation: letra .8s var(--quint) forwards; }
+@keyframes letra { to { opacity: 1; transform: none; filter: none; } }
+.meta { display: flex; gap: 8px; flex-wrap: wrap; }
+.desc { margin: 16px 0 26px; color: var(--fg2); font-size: 15px; line-height: 1.55; max-width: 470px; }
+.acc { display: flex; gap: 10px; align-items: center; }
+.jugar { height: 54px; padding: 0 30px 0 24px; border-radius: 27px; font-size: 17px; font-weight: 750; gap: 10px; }
+.jugar .s { font-size: 28px; }
+.jugar kbd { font: 600 11px JBM; padding: 3px 6px; border-radius: 6px; background: rgba(255,255,255,.22); margin-left: 6px; }
+.btn.vid { height: 54px; width: 54px; padding: 0; justify-content: center; border-radius: 27px; background: rgba(255,255,255,.1); backdrop-filter: blur(20px); }
+/* tarjeta lateral de rendimiento */
+.rend { position: absolute; right: 40px; top: 300px; width: 280px; padding: 16px 18px; border-radius: 18px; background: rgba(20,19,28,.55);
+        backdrop-filter: blur(24px) saturate(1.4); border: 1px solid var(--line2); z-index: 3; }
+.rend .fila { display: flex; align-items: center; justify-content: space-between; margin-top: 12px; font-size: 13px; color: var(--fg2); }
+.tog { width: 38px; height: 22px; border-radius: 11px; background: var(--highest); position: relative; transition: background .3s; cursor: pointer; }
+.tog::after { content: ""; position: absolute; left: 3px; top: 3px; width: 16px; height: 16px; border-radius: 8px; background: #fff; transition: transform .45s var(--back); }
+.tog.on { background: var(--indigo); } .tog.on::after { transform: translateX(16px); }
+.estado { display: flex; gap: 10px; align-items: center; }
+.estado i { width: 34px; height: 34px; border-radius: 10px; background: rgba(92,225,185,.15); color: var(--ok); display: grid; place-items: center; }
+/* carrusel */
+.fila-t { position: absolute; left: 56px; right: 40px; top: 512px; display: flex; align-items: center; gap: 12px; z-index: 3; }
+.fila-t h2 { font-size: 18px; font-weight: 750; }
+.fila-t .chips { display: flex; gap: 6px; margin-left: 10px; }
+.fila-t .chips button { height: 30px; padding: 0 12px; border-radius: 15px; font-size: 13px; font-weight: 600; color: var(--fg2); background: rgba(255,255,255,.05); transition: all .3s; }
+.fila-t .chips button.on { background: rgba(255,255,255,.92); color: #0b0a10; }
+.car { position: absolute; left: 0; right: 0; top: 556px; height: 240px; overflow: visible; z-index: 3; }
+.pista { position: absolute; left: 56px; top: 18px; display: flex; gap: 18px; transition: transform .7s var(--quint); }
+.port { width: 124px; height: 186px; border-radius: 14px; position: relative; flex: none; cursor: pointer; transform-style: preserve-3d;
+        transition: transform .55s var(--back), box-shadow .5s, filter .4s; filter: saturate(.75) brightness(.8); }
+.port img { width: 100%; height: 100%; object-fit: cover; border-radius: 14px; display: block; }
+.port .brillo { position: absolute; inset: 0; border-radius: 14px; background: radial-gradient(circle at var(--gx, 50%) var(--gy, 0%), rgba(255,255,255,.35), transparent 55%);
+                opacity: 0; transition: opacity .3s; mix-blend-mode: overlay; }
+.port:hover .brillo { opacity: 1; }
+.port:hover { filter: none; }
+.port.sel { transform: translateY(-14px) scale(1.14); filter: none; box-shadow: 0 0 0 3px #fff, 0 22px 50px -10px var(--amb, #6A5CFF); }
+.port.sel::after { content: attr(data-n); position: absolute; left: 0; right: 0; bottom: -30px; text-align: center; font-size: 12px; font-weight: 650; color: var(--fg2);
+                   animation: ent .5s var(--quint) both; }
+/* lanzamiento */
+#lanz { position: absolute; inset: 0; z-index: 20; display: grid; place-items: center; pointer-events: none; opacity: 0; transition: opacity .5s; }
+#lanz.on { opacity: 1; pointer-events: auto; }
+#lanz .velo { position: absolute; inset: 0; background: radial-gradient(circle at 50% 46%, rgba(20,18,32,.6), #050408 70%); backdrop-filter: blur(16px); }
+#lanz .centro { position: relative; display: flex; flex-direction: column; align-items: center; gap: 22px; }
+#lanz .anillo { position: relative; width: 230px; height: 330px; display: grid; place-items: center; }
+#lanz .anillo img { width: 170px; height: 255px; object-fit: cover; border-radius: 18px; box-shadow: 0 30px 80px -20px var(--amb, #6A5CFF);
+                    transform: scale(.6) translateY(120px); opacity: 0; transition: all .9s var(--back); }
+#lanz.on .anillo img { transform: none; opacity: 1; }
+#lanz svg { position: absolute; inset: -40px; width: calc(100% + 80px); height: calc(100% + 80px); }
+#lanz .orb { transform-origin: 155px 205px; animation: orb 1.6s linear infinite; }
+@keyframes orb { to { transform: rotate(360deg); } }
+#lanz h3 { font-size: 26px; font-weight: 800; letter-spacing: -.6px; opacity: 0; transform: translateY(10px); transition: all .7s var(--quint) .35s; }
+#lanz p { color: var(--mut); font-size: 14px; opacity: 0; transition: opacity .7s .55s; display: flex; gap: 8px; align-items: center; }
+#lanz.on h3 { opacity: 1; transform: none; } #lanz.on p { opacity: 1; }
+#lanz .barra { width: 260px; height: 4px; border-radius: 2px; background: rgba(255,255,255,.1); overflow: hidden; }
+#lanz .barra i { display: block; height: 100%; width: 0; background: var(--grad); border-radius: 2px; }
+#lanz.on .barra i { animation: carga 2.6s var(--quint) .4s forwards; }
+@keyframes carga { to { width: 100%; } }
+</style></head><body>
+<div class="win" id="win">
+  <div id="amb"><div></div><div></div></div><div id="tinte"></div>
+  <div class="hero"><div class="img"></div><div class="img"></div></div>
+
+  <div class="top">
+    <div class="logo"><i><img src="a/foton-mark.svg"></i>Fotón</div>
+    <div class="tabs" id="tabs"><span class="ind"></span>
+      <button class="on">Biblioteca</button><button>Tienda gratis</button><button>Herramientas</button></div>
+    <div class="esp"></div>
+    <button class="ib"><span class="s">search</span></button>
+    <button class="ib" title="Modo TV (para jugar con control desde el sillón)"><span class="s">tv</span></button>
+    <div class="av">S</div>
+  </div>
+
+  <div class="info">
+    <div class="etq"><b></b><span id="estadoTxt">Sigue jugando</span></div>
+    <h1 id="titulo"></h1>
+    <div class="meta" id="meta"></div>
+    <p class="desc" id="desc"></p>
+    <div class="acc">
+      <button class="btn pri jugar" id="jugar"><span class="s f">play_arrow</span>Jugar<kbd>Enter</kbd></button>
+      <button class="btn vid" title="Detalles"><span class="s">info</span></button>
+      <button class="btn vid" title="Favorito" id="fav"><span class="s">favorite</span></button>
+    </div>
+  </div>
+
+  <div class="rend ent" style="--i:6">
+    <div class="estado"><i><span class="s f">verified</span></i><div><div style="font-weight:700;font-size:14px">Funciona perfecto</div>
+      <div style="font-size:12px;color:var(--mut)">Probado en Quantum · Linux nativo</div></div></div>
+    <div class="fila"><span>Mostrar FPS</span><div class="tog"></div></div>
+    <div class="fila"><span>Modo rendimiento</span><div class="tog on"></div></div>
+    <div class="fila"><span>Gráficos papa <span style="color:var(--mut)">(PC modesto)</span></span><div class="tog"></div></div>
+  </div>
+
+  <div class="fila-t ent" style="--i:4"><h2>Tu biblioteca</h2><span class="etq">18 juegos</span>
+    <div class="chips" id="filtros"><button class="on">Todos</button><button>Steam</button><button>Epic y GOG</button><button>Windows</button><button><span class="s f" style="font-size:15px;color:#F5C542;vertical-align:-3px">star</span> Favoritos</button></div></div>
+  <div class="car"><div class="pista" id="pista"></div></div>
+
+  <div id="lanz"><div class="velo"></div><div class="centro">
+    <div class="anillo"><img id="lImg">
+      <svg viewBox="0 0 310 410"><defs><linearGradient id="g" x1="0" x2="1"><stop offset="0" stop-color="#4FD8FF"/><stop offset=".5" stop-color="#6A5CFF"/><stop offset="1" stop-color="#B14DFF"/></linearGradient>
+        <filter id="b"><feGaussianBlur stdDeviation="4"/></filter></defs>
+        <rect x="30" y="30" width="250" height="350" rx="30" fill="none" stroke="rgba(255,255,255,.06)" stroke-width="2"/>
+        <path id="ruta" d="M60 30 H250 A30 30 0 0 1 280 60 V350 A30 30 0 0 1 250 380 H60 A30 30 0 0 1 30 350 V60 A30 30 0 0 1 60 30 Z" fill="none" stroke="url(#g)" stroke-width="2.5" stroke-dasharray="120 1000" stroke-linecap="round">
+          <animate attributeName="stroke-dashoffset" from="0" to="-1120" dur="1.6s" repeatCount="indefinite"/></path>
+        <circle r="8" fill="#fff" filter="url(#b)"><animateMotion dur="1.6s" repeatCount="indefinite"><mpath href="#ruta"/></animateMotion></circle>
+        </svg></div>
+    <h3 id="lTit">Iniciando</h3>
+    <p><span class="s" style="font-size:17px">bolt</span>Modo rendimiento activado · cerrando lo que no necesitas</p>
+    <div class="barra"><i></i></div>
+  </div></div>
+</div>
+<div class="nota"><b>Fotón · Propuesta A «Escenario»</b> · ← → para cambiar de juego · Enter o «Jugar» para ver el lanzamiento · pasa el mouse por las portadas</div>
+<script>
+const J = ["mindustry","supertuxkart","zeroad","xonotic","openttd","warzone2100","supertux","osu","wesnoth","srb2kart","openra","hedgewars"];
+const INFO = {
+  mindustry: ["Flathub", "Linux nativo", "34 h jugadas", "Ayer", "Construye cadenas de producción, defiende tu base y conquista sectores. Un juego de fábrica con torres de defensa."],
+  xonotic: ["Flathub", "Linux nativo", "12 h jugadas", "Hace 3 días", "Disparos en arena, rápido y competitivo. Gratis, libre y con servidores llenos de gente."],
+  openttd: ["Flathub", "Linux nativo", "21 h jugadas", "La semana pasada", "Arma tu imperio de transporte: trenes, barcos, buses y aviones conectando ciudades."],
+  supertuxkart: ["Flathub", "Linux nativo", "8 h jugadas", "La semana pasada", "Carreras de karts con Tux y sus amigos, en línea o en pantalla dividida."],
+  minecraft: ["Prism Launcher", "Java", "120 h jugadas", "Hoy", "Tu Minecraft de siempre, con mods y versiones en un clic gracias a Prism Launcher."],
+  zeroad: ["Flathub", "Linux nativo", "5 h jugadas", "Hace 2 semanas", "Estrategia histórica en tiempo real: levanta una civilización antigua y defiéndela."],
+};
+const g = k => INFO[k] || ["Flathub", "Linux nativo", Math.round(3 + k.length * 1.7) + " h jugadas", "Este mes", "Gratis, libre y listo para jugar en Quantum."];
+const pista = document.getElementById("pista");
+J.forEach((k, i) => {
+  const d = document.createElement("div"); d.className = "port ent"; d.style.setProperty("--i", 8 + i); d.dataset.n = AMB[k].n; d.dataset.k = k;
+  d.innerHTML = `<img src="a/art/${k}-cover.jpg"><div class="brillo"></div>`;
+  d.onclick = () => elegir(i);
+  d.onmousemove = e => { const r = d.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+    d.style.setProperty("--gx", x * 100 + "%"); d.style.setProperty("--gy", y * 100 + "%");
+    if (!d.classList.contains("sel")) d.style.transform = `perspective(600px) rotateY(${(x - .5) * 16}deg) rotateX(${(.5 - y) * 16}deg) translateY(-6px)`; };
+  d.onmouseleave = () => d.style.transform = "";
+  pista.appendChild(d);
+});
+let sel = -1, capa = 0;
+function elegir(i) {
+  if (i === sel || i < 0 || i >= J.length) return;
+  sel = i; const k = J[i], a = AMB[k];
+  [...pista.children].forEach((p, j) => { p.classList.toggle("sel", j === i); p.style.transform = ""; p.style.setProperty("--amb", a.c); });
+  pista.style.transform = `translateX(${-Math.max(0, i - 3) * 142}px)`;
+  capa ^= 1;
+  const imgs = document.querySelectorAll(".hero .img"), ambs = document.querySelectorAll("#amb div");
+  imgs[capa].style.backgroundImage = ambs[capa].style.backgroundImage = `url(a/art/${k}-hero.jpg)`;
+  imgs[capa].classList.add("on"); imgs[capa ^ 1].classList.remove("on"); ambs[capa].classList.add("on"); ambs[capa ^ 1].classList.remove("on");
+  document.getElementById("tinte").style.background = `radial-gradient(circle at 70% 20%, ${a.c}, transparent 70%)`;
+  const t = document.getElementById("titulo"); t.innerHTML = "";
+  a.n.split("").forEach((ch, j) => { const s = document.createElement("span"); s.textContent = ch === " " ? "\u00a0" : ch; s.style.animationDelay = j * 28 + "ms"; t.appendChild(s); });
+  const [fuente, tipo, horas, cuando, desc] = g(k);
+  document.getElementById("meta").innerHTML = [["deployed_code", fuente], ["terminal", tipo], ["schedule", horas], ["history", cuando]]
+    .map(([ic, tx], j) => `<span class="chip pop" style="animation-delay:${200 + j * 60}ms"><span class="s" style="font-size:15px">${ic}</span>${tx}</span>`).join("");
+  const d = document.getElementById("desc"); d.textContent = desc; d.animate([{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: 700, delay: 250, easing: "cubic-bezier(.22,1,.36,1)", fill: "both" });
+  document.getElementById("estadoTxt").textContent = i === 0 ? "Sigue jugando" : "En tu biblioteca";
+}
+// pestañas con indicador que se desliza
+const tabs = document.getElementById("tabs"), ind = tabs.querySelector(".ind");
+function mover(b) { ind.style.left = b.offsetLeft + "px"; ind.style.width = b.offsetWidth + "px"; }
+tabs.querySelectorAll("button").forEach(b => b.onclick = () => { tabs.querySelector(".on").classList.remove("on"); b.classList.add("on"); mover(b); });
+document.querySelectorAll("#filtros button").forEach(b => b.onclick = () => { document.querySelector("#filtros .on").classList.remove("on"); b.classList.add("on"); });
+document.querySelectorAll(".tog").forEach(t => t.onclick = () => t.classList.toggle("on"));
+document.getElementById("fav").onclick = e => { const s = e.currentTarget.querySelector(".s"); s.classList.toggle("f"); s.style.color = s.classList.contains("f") ? "#ff5c8a" : "";
+  e.currentTarget.animate([{ transform: "scale(1)" }, { transform: "scale(1.3)" }, { transform: "scale(1)" }], { duration: 450, easing: "cubic-bezier(.34,1.56,.64,1)" }); };
+// lanzamiento
+function jugar() {
+  const k = J[sel], l = document.getElementById("lanz");
+  document.getElementById("lImg").src = `a/art/${k}-cover.jpg`; l.style.setProperty("--amb", AMB[k].c);
+  document.getElementById("lTit").textContent = "Iniciando " + AMB[k].n;
+  l.classList.add("on"); setTimeout(() => l.classList.remove("on"), 3600);
+}
+document.getElementById("jugar").onclick = jugar;
+addEventListener("keydown", e => { if (e.key === "ArrowRight") elegir(sel + 1); if (e.key === "ArrowLeft") elegir(sel - 1); if (e.key === "Enter") jugar(); });
+function escalar() { document.getElementById("win").style.setProperty("--esc", Math.min(1, innerWidth / 1320, innerHeight / 840)); }
+addEventListener("resize", escalar); escalar();
+setTimeout(() => { mover(tabs.querySelector(".on")); elegir(0); }, 60);
+</script></body></html>

@@ -2,12 +2,12 @@
 
 pkgname=quantum-cronos
 pkgver=1.0.0
-pkgrel=1
+pkgrel=3
 pkgdesc="Cronos: la máquina del tiempo de Quantum Linux (vuelve el sistema a un momento anterior)"
 arch=('any')
 url="https://github.com/quantum-linux"
 license=('GPL-3.0-or-later')
-depends=('python' 'python-pyqt6' 'qt6-declarative' 'qt6-svg' 'snapper' 'polkit' 'btrfs-progs' 'quantum-shell')
+depends=('quantum-settings' 'python' 'python-pyqt6' 'qt6-declarative' 'qt6-svg' 'snapper' 'polkit' 'btrfs-progs' 'quantum-shell')
 
 _src="$startdir/src"
 

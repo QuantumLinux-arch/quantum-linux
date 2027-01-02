@@ -2,7 +2,7 @@
 """Genera los SVG derivados de Quantum Linux (logo en variantes, ícono,
 logotipo y fondos de pantalla).
 
-La marca base está en src/quantum-mark.svg (cubo con órbita); la paleta vive
+La marca base está en src/quantum-mark.svg (logo oficial: branding/logo-3/svg.py); la paleta vive
 aquí para que todo salga coherente.
 """
 import math
@@ -29,10 +29,15 @@ PALETTE = {
 
 
 def mark_parts(orbit=None):
-    """(defs, cuerpo) de la marca; `orbit` cambia el color de la órbita."""
-    svg = (SRC / "quantum-mark.svg").read_text()
-    if orbit:
-        svg = svg.replace("#FFFFFF", orbit)
+    """(defs, cuerpo) de la marca. Con `orbit` (fondos claros) se usa src/quantum-mark-light.svg si existe
+    (logo oficial de 2026: sus estelas van mezcladas con el fondo, no basta con cambiar un color)."""
+    light = SRC / "quantum-mark-light.svg"
+    if orbit and light.exists():
+        svg = light.read_text()
+    else:
+        svg = (SRC / "quantum-mark.svg").read_text()
+        if orbit:
+            svg = svg.replace("#FFFFFF", orbit)
     defs = re.search(r"<defs>(.*?)</defs>", svg, re.S).group(1)
     body = svg.split("</defs>", 1)[1].rsplit("</svg>", 1)[0]
     return defs, body
@@ -44,6 +49,11 @@ def write(name, content):
 
 
 def mark_variants():
+    # logo oficial de 2026: las variantes vienen hechas (branding/logo-3/svg.py)
+    if (SRC / "quantum-mark-light.svg").exists() and (SRC / "quantum-mark-symbolic.svg").exists():
+        write("quantum-mark-light.svg", (SRC / "quantum-mark-light.svg").read_text())
+        write("quantum-mark-symbolic.svg", (SRC / "quantum-mark-symbolic.svg").read_text())
+        return
     defs, body = mark_parts(PALETTE["ink"])
     write("quantum-mark-light.svg", f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
   <defs>{defs}</defs>{body}</svg>
@@ -51,6 +61,8 @@ def mark_variants():
     # Versión monocroma (blanca) para el panel y bandejas
     svg = (SRC / "quantum-mark.svg").read_text()
     mono = re.sub(r'url\(#q(soft)?\)', "#FFFFFF", svg)
+    # el disco oscuro y su brillo interior no van en la versión de un solo color (quedaría una mancha)
+    mono = mono.replace('fill="#060414"', 'fill="none"').replace('fill="url(#inner)"', 'fill="none"')
     write("quantum-mark-symbolic.svg", mono)
 
 

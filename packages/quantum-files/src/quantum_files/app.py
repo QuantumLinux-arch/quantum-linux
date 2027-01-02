@@ -30,6 +30,13 @@ from PyQt6.QtCore import (Qt, QFileSystemWatcher, QMimeData, QObject, QSize, QTi
 from PyQt6.QtGui import QGuiApplication, QIcon, QImage, QImageReader  # noqa: E402
 from PyQt6.QtQml import QQmlApplicationEngine  # noqa: E402
 from PyQt6.QtQuick import QQuickImageProvider  # noqa: E402
+from . import exeicon  # noqa: E402
+try:
+    from quantum_i18n import _
+except ImportError:          # sin el módulo de idiomas: en español
+    def _(s):
+        return s
+
 
 HERE = Path(__file__).resolve().parent
 HOME = Path.home()
@@ -46,7 +53,7 @@ def human_size(n):
     for unit in ("bytes", "KB", "MB", "GB", "TB"):
         if n < 1024 or unit == "TB":
             if unit == "bytes":
-                return f"{n} bytes" if n != 1 else "1 byte"
+                return f"{n} bytes" if n != 1 else _("1 byte")
             return f"{n:.1f} {unit}".replace(".", ",").replace(",0 ", " ")
         n /= 1024.0
     return ""
@@ -104,12 +111,33 @@ class IconProvider(QQuickImageProvider):
     def requestImage(self, name, requested):
         s = requested if requested.width() > 0 else QSize(96, 96)
         for n in urllib.parse.unquote(name).split(","):
+            if n.startswith("exe:"):
+                # el ícono que trae el propio programa de Windows (se guarda en la caché de miniaturas)
+                img = exe_image(urllib.parse.unquote(n[4:]), s)
+                if not img.isNull():
+                    return img, img.size()
+                continue
             icon = QIcon.fromTheme(n)
             if not icon.isNull():
                 img = icon.pixmap(s).toImage()
                 return img, img.size()
         img = QIcon.fromTheme("text-x-generic").pixmap(s).toImage()
         return img, img.size()
+
+
+EXE_TYPES = ("application/x-msdownload", "application/x-ms-dos-executable", "application/vnd.microsoft.portable-executable",
+             "application/x-dosexec", "application/x-ms-ne-executable")
+
+
+def exe_image(path, size):
+    """Ícono de un .exe/.dll: de la caché si ya se sacó; si no, se saca y se guarda."""
+    c = exeicon.cached(path)
+    if not c:
+        return QImage()
+    img = QImage(c)
+    if not img.isNull() and (img.width() > size.width() or img.height() > size.height()):
+        img = img.scaled(size, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
+    return img
 
 
 class ThumbProvider(QQuickImageProvider):
@@ -142,6 +170,7 @@ class Files(QObject):
     searchResults = pyqtSignal(int, "QVariant", bool)
     clipboardChanged = pyqtSignal()
     toast = pyqtSignal(str)
+    permsChanged = pyqtSignal()
     # desde los hilos de fondo se avisa con señales (Qt las pasa al hilo de la ventana)
     _jobEnded = pyqtSignal(str, str)
     _searchBatch = pyqtSignal(int, "QVariant", bool)
@@ -218,10 +247,10 @@ class Files(QObject):
         fav = list(self._prefs.get("favorites", []))
         if path in fav:
             fav.remove(path)
-            self.toast.emit("Quitado de Favoritos")
+            self.toast.emit(_("Quitado de Favoritos"))
         else:
             fav.append(path)
-            self.toast.emit("Agregado a Favoritos")
+            self.toast.emit(_("Agregado a Favoritos"))
         self.setPref("favorites", fav)
 
     # ------------------------------------------------------------------ lugares
@@ -246,8 +275,8 @@ class Files(QObject):
     @pyqtProperty("QVariant", constant=True)
     def places(self):
         d = xdg_dirs()
-        names = [("desktop", "Escritorio"), ("download", "Descargas"), ("documents", "Documentos"),
-                 ("pictures", "Imágenes"), ("music", "Música"), ("videos", "Videos")]
+        names = [("desktop", _("Escritorio")), ("download", _("Descargas")), ("documents", _("Documentos")),
+                 ("pictures", _("Imágenes")), ("music", _("Música")), ("videos", _("Videos"))]
         out = []
         for key, name in names:
             p = d[key]
@@ -316,20 +345,20 @@ class Files(QObject):
             label = d.get("label") or ""
             part = (d.get("parttypename") or "").lower()
             if mp == "/":
-                name, icon, kind = "Quantum", "drive-harddisk-system", "system"
+                name, icon, kind = _("Quantum"), "drive-harddisk-system", "system"
             elif fs == "ntfs" and not removable:
                 if "recovery" in part or "recuper" in label.lower():
                     return                           # partición de recuperación de Windows
-                name, icon, kind = (label or "Windows"), "drive-harddisk", "windows"
+                name, icon, kind = (label or _("Windows")), "drive-harddisk", "windows"
             elif removable:
                 name, icon, kind = (label or "USB " + human_size(int(d.get("size") or 0))), "drive-removable-media-usb-pendrive", "usb"
             else:
-                name, icon, kind = (label or "Disco " + human_size(int(d.get("size") or 0))), "drive-harddisk", "disk"
+                name, icon, kind = (label or _("Disco ") + human_size(int(d.get("size") or 0))), "drive-harddisk", "disk"
             size = int(d.get("fssize") or d.get("size") or 0)
             avail = int(d.get("fsavail") or 0)
             out.append({"dev": d.get("path"), "name": name, "icon": icon, "kind": kind, "mount": mp or "",
                         "size": size, "free": avail, "used": (1 - avail / size) if size and mp else 0,
-                        "text": (f"{human_size(avail)} libres de {human_size(size)}" if mp and size else "Sin abrir · " + human_size(int(d.get("size") or 0))),
+                        "text": (_("{0} libres de {1}").format(human_size(avail), human_size(size)) if mp and size else _("Sin abrir · ") + human_size(int(d.get("size") or 0))),
                         "removable": bool(removable)})
         for d in devs:
             walk(d, False)
@@ -363,7 +392,7 @@ class Files(QObject):
                 m = re.search(r" at (.+?)\.?$", r.stdout.strip())
                 self._refresh_drives()
             if r.returncode != 0:
-                self.toast.emit("No se pudo abrir el disco" + (" (¿Windows está en hibernación? Apágalo del todo)" if "hibernat" in err.lower() or "unclean" in err.lower() else ""))
+                self.toast.emit(_("No se pudo abrir el disco") + (_(" (¿Windows está en hibernación? Apágalo del todo)") if "hibernat" in err.lower() or "unclean" in err.lower() else ""))
                 return ""
         return m.group(1) if m else ""
 
@@ -373,9 +402,9 @@ class Files(QObject):
             r = subprocess.run(["udisksctl", "unmount", "-b", dev], capture_output=True, text=True)
             if r.returncode == 0:
                 subprocess.run(["udisksctl", "power-off", "-b", re.sub(r"p?\d+$", "", dev)], capture_output=True)
-                self.toast.emit("Ya puedes sacar el dispositivo")
+                self.toast.emit(_("Ya puedes sacar el dispositivo"))
             else:
-                self.toast.emit("No se pudo expulsar: hay archivos abiertos o copiándose")
+                self.toast.emit(_("No se pudo expulsar: hay archivos abiertos o copiándose"))
         threading.Thread(target=run, daemon=True).start()
 
     # ------------------------------------------------------------------ carpetas
@@ -389,7 +418,10 @@ class Files(QObject):
         name = os.path.basename(path) or path
         icons = icon_names(ctype) if not is_dir else ["folder"]
         thumb = ""
-        if not is_dir:
+        if ctype in EXE_TYPES:
+            # programas de Windows: su propio ícono (como en el Explorador), con el genérico de respaldo
+            icons = ["exe:" + urllib.parse.quote(path, safe="")] + icons
+        elif not is_dir:
             if ctype in THUMB_TYPES:
                 thumb = "image://thumb/" + urllib.parse.quote(path)
             else:
@@ -398,7 +430,7 @@ class Files(QObject):
         return {"name": name, "path": path, "dir": is_dir, "size": st.st_size if st and not is_dir else 0,
                 "mtime": st.st_mtime if st else 0, "type": ctype, "icon": ",".join(icons + ["text-x-generic"]),
                 "thumb": thumb, "hidden": name.startswith("."),
-                "desc": "Carpeta" if is_dir else (Gio.content_type_get_description(ctype) or "Archivo").capitalize()}
+                "desc": _("Carpeta") if is_dir else (Gio.content_type_get_description(ctype) or _("Archivo")).capitalize()}
 
     @pyqtSlot(str, result="QVariant")
     def list(self, path):
@@ -416,11 +448,11 @@ class Files(QObject):
                             continue
                     items.append(self._entry(e.path, st))
         except PermissionError:
-            return {"ok": False, "error": "No tienes permiso para ver esta carpeta.", "items": []}
+            return {"ok": False, "error": _("No tienes permiso para ver esta carpeta."), "items": []}
         except FileNotFoundError:
-            return {"ok": False, "error": "Esta carpeta ya no existe.", "items": []}
+            return {"ok": False, "error": _("Esta carpeta ya no existe."), "items": []}
         except OSError as e:
-            return {"ok": False, "error": f"No se pudo abrir: {e.strerror}", "items": []}
+            return {"ok": False, "error": _("No se pudo abrir: {0}").format(e.strerror), "items": []}
         old = self.watcher.directories()
         if old:
             self.watcher.removePaths(old)
@@ -453,7 +485,7 @@ class Files(QObject):
             cur = HOME
         except ValueError:
             rel = p.relative_to("/") if p.is_absolute() else p
-            parts = [{"name": "Quantum", "path": "/"}]
+            parts = [{"name": _("Quantum"), "path": "/"}]
             cur = Path("/")
         for part in rel.parts:
             cur = cur / part
@@ -480,13 +512,13 @@ class Files(QObject):
         hm = time.strftime("%H:%M", t)
         days = (time.mktime(now[:3] + (0, 0, 0, 0, 0, -1)) - time.mktime(t[:3] + (0, 0, 0, 0, 0, -1))) / 86400
         if days < 1:
-            return "Hoy, " + hm
+            return _("Hoy, ") + hm
         if days < 2:
-            return "Ayer, " + hm
+            return _("Ayer, ") + hm
         months = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sept", "oct", "nov", "dic"]
         if t.tm_year == now.tm_year:
             return f"{t.tm_mday} {months[t.tm_mon - 1]}, {hm}"
-        return f"{t.tm_mday} {months[t.tm_mon - 1]} {t.tm_year}"
+        return _("{0} {1} {2}").format(t.tm_mday, months[t.tm_mon - 1], t.tm_year)
 
     @pyqtSlot(float, result=str)
     def sizeText(self, n):
@@ -539,7 +571,7 @@ class Files(QObject):
             if make_default and paths:
                 app.set_as_default_for_type(content_type(paths[0], os.path.isdir(paths[0])))
         except (GLib.Error, TypeError) as e:
-            self.toast.emit(f"No se pudo abrir: {e}")
+            self.toast.emit(_("No se pudo abrir: {0}").format(e))
 
     @pyqtSlot(str)
     def terminal(self, folder):
@@ -548,21 +580,21 @@ class Files(QObject):
     @pyqtSlot(str)
     def setWallpaper(self, path):
         subprocess.Popen(["quantum-theme", "wallpaper", path], start_new_session=True)
-        self.toast.emit("Fondo de pantalla cambiado")
+        self.toast.emit(_("Fondo de pantalla cambiado"))
 
     # ------------------------------------------------------------------ editar
     @pyqtSlot(str, str, result=str)
     def rename(self, path, new_name):
         new_name = new_name.strip()
         if not new_name or "/" in new_name or new_name in (".", ".."):
-            return "Ese nombre no sirve."
+            return _("Ese nombre no sirve.")
         dest = os.path.join(os.path.dirname(path), new_name)
         if os.path.exists(dest) and os.path.realpath(dest) != os.path.realpath(path):
-            return "Ya hay algo con ese nombre."
+            return _("Ya hay algo con ese nombre.")
         try:
             os.rename(path, dest)
         except OSError as e:
-            return f"No se pudo renombrar: {e.strerror}"
+            return _("No se pudo renombrar: {0}").format(e.strerror)
         return ""
 
     def _free_name(self, folder, name):
@@ -577,21 +609,21 @@ class Files(QObject):
 
     @pyqtSlot(str, str, result=str)
     def newFolder(self, folder, name):
-        p = self._free_name(folder, name or "Nueva carpeta")
+        p = self._free_name(folder, name or _("Nueva carpeta"))
         try:
             os.mkdir(p)
         except OSError as e:
-            self.toast.emit(f"No se pudo crear la carpeta: {e.strerror}")
+            self.toast.emit(_("No se pudo crear la carpeta: {0}").format(e.strerror))
             return ""
         return p
 
     @pyqtSlot(str, str, result=str)
     def newFile(self, folder, name):
-        p = self._free_name(folder, name or "Documento nuevo.txt")
+        p = self._free_name(folder, name or _("Documento nuevo.txt"))
         try:
             open(p, "x").close()
         except OSError as e:
-            self.toast.emit(f"No se pudo crear el archivo: {e.strerror}")
+            self.toast.emit(_("No se pudo crear el archivo: {0}").format(e.strerror))
             return ""
         return p
 
@@ -606,9 +638,9 @@ class Files(QObject):
                 bad += 1
         n = len(paths or []) - bad
         if n:
-            self.toast.emit("Enviado a la Papelera" if n == 1 else f"{n} elementos enviados a la Papelera")
+            self.toast.emit(_("Enviado a la Papelera") if n == 1 else _("{0} elementos enviados a la Papelera").format(n))
         if bad:
-            self.toast.emit("Algunos archivos no se pueden mandar a la Papelera (¿USB o sin permiso?). Usa Mayús + Supr para borrarlos.")
+            self.toast.emit(_("Algunos archivos no se pueden mandar a la Papelera (¿USB o sin permiso?). Usa Mayús + Supr para borrarlos."))
 
     @pyqtSlot("QVariant")
     def deleteForever(self, paths):
@@ -622,7 +654,7 @@ class Files(QObject):
                 else:
                     os.remove(p)
                 job["done"] = i + 1
-        self._start_job("Eliminando", len(paths), work, unit="items")
+        self._start_job(_("Eliminando"), len(paths), work, unit="items")
 
     # ------------------------------------------------------------------ papelera
     @pyqtSlot(result="QVariant")
@@ -656,8 +688,8 @@ class Files(QObject):
                 shutil.move(p, self._free_name(os.path.dirname(dest), os.path.basename(dest)))
                 info.unlink(missing_ok=True)
             except (OSError, AttributeError):
-                self.toast.emit("No se pudo restaurar " + name)
-        self.toast.emit("Restaurado")
+                self.toast.emit(_("No se pudo restaurar ") + name)
+        self.toast.emit(_("Restaurado"))
 
     @pyqtSlot()
     def emptyTrash(self):
@@ -671,7 +703,7 @@ class Files(QObject):
                     p.unlink(missing_ok=True)
                 (TRASH / "info" / (p.name + ".trashinfo")).unlink(missing_ok=True)
                 job["done"] = i + 1
-        self._start_job("Vaciando la Papelera", 1, work, unit="items")
+        self._start_job(_("Vaciando la Papelera"), 1, work, unit="items")
 
     # ------------------------------------------------------------------ portapapeles
     @pyqtSlot("QVariant", bool)
@@ -686,7 +718,7 @@ class Files(QObject):
         md.setText("\n".join(paths))
         QGuiApplication.clipboard().setMimeData(md)
         self._cut = cut
-        self.toast.emit(("Cortado: " if cut else "Copiado: ") + (os.path.basename(paths[0]) if len(paths) == 1 else f"{len(paths)} elementos"))
+        self.toast.emit((_("Cortado: ") if cut else _("Copiado: ")) + (os.path.basename(paths[0]) if len(paths) == 1 else _("{0} elementos").format(len(paths))))
 
     @pyqtProperty(bool, notify=clipboardChanged)
     def canPaste(self):
@@ -717,7 +749,7 @@ class Files(QObject):
         total = 0
         for p in paths:
             if os.path.isdir(p) and not os.path.islink(p):
-                for r, _, fs in os.walk(p):
+                for r, _dirs, fs in os.walk(p):
                     for f in fs:
                         try:
                             total += os.lstat(os.path.join(r, f)).st_size
@@ -728,8 +760,8 @@ class Files(QObject):
                     total += os.lstat(p).st_size
                 except OSError:
                     pass
-        where = "aquí" if not dest else os.path.basename(dest) or dest
-        title = ("Moviendo " if move else "Copiando ") + (f"«{os.path.basename(paths[0])}»" if len(paths) == 1 else f"{len(paths)} elementos") + f" a {where}"
+        where = _("aquí") if not dest else os.path.basename(dest) or dest
+        title = (_("Moviendo ") if move else _("Copiando ")) + (f"«{os.path.basename(paths[0])}»" if len(paths) == 1 else _("{0} elementos").format(len(paths))) + _(" a {0}").format(where)
 
         def copy_file(src, dst, job):
             with open(src, "rb") as fi, open(dst, "wb") as fo:
@@ -781,16 +813,16 @@ class Files(QObject):
     @pyqtSlot("QVariant", str)
     def compress(self, paths, folder):
         paths = paths.toVariant() if hasattr(paths, "toVariant") else paths
-        name = (os.path.splitext(os.path.basename(paths[0]))[0] if len(paths) == 1 else "Archivos") + ".zip"
+        name = (os.path.splitext(os.path.basename(paths[0]))[0] if len(paths) == 1 else _("Archivos")) + ".zip"
         out = self._free_name(folder, name)
 
         def work(job):
             r = subprocess.run(["bsdtar", "-a", "-cf", out, "-C", folder] + [os.path.relpath(p, folder) for p in paths],
                                capture_output=True, text=True)
             if r.returncode != 0:
-                raise RuntimeError(r.stderr.strip().splitlines()[-1] if r.stderr.strip() else "error al comprimir")
+                raise RuntimeError(r.stderr.strip().splitlines()[-1] if r.stderr.strip() else _("error al comprimir"))
             job["done"] = 1
-        self._start_job(f"Comprimiendo en «{os.path.basename(out)}»", 1, work, unit="items")
+        self._start_job(_("Comprimiendo en «{0}»").format(os.path.basename(out)), 1, work, unit="items")
 
     @pyqtSlot(str)
     def extract(self, path):
@@ -806,9 +838,36 @@ class Files(QObject):
             os.makedirs(out)
             r = subprocess.run(["bsdtar", "-xf", path, "-C", out], capture_output=True, text=True)
             if r.returncode != 0:
-                raise RuntimeError("No se pudo descomprimir (¿archivo dañado o con contraseña?)")
+                raise RuntimeError(_("No se pudo descomprimir (¿archivo dañado o con contraseña?)"))
             job["done"] = 1
-        self._start_job(f"Descomprimiendo «{os.path.basename(path)}»", 1, work, unit="items")
+        self._start_job(_("Descomprimiendo «{0}»").format(os.path.basename(path)), 1, work, unit="items")
+
+    @pyqtSlot(str, result="QVariant")
+    def perms(self, path):
+        """Permisos simples para el panel de detalles."""
+        try:
+            m = os.stat(path).st_mode
+        except OSError:
+            return {}
+        return {"exec": bool(m & stat.S_IXUSR), "readonly": not (m & stat.S_IWUSR), "mine": os.access(path, os.W_OK) or os.stat(path).st_uid == os.getuid()}
+
+    @pyqtSlot(str, str, bool)
+    def setPerm(self, path, which, on):
+        """which: «exec» (permitir ejecutar como programa) o «readonly» (solo lectura)."""
+        try:
+            m = os.stat(path).st_mode
+            if which == "exec":
+                bits = stat.S_IXUSR | (stat.S_IXGRP if m & stat.S_IRGRP else 0) | (stat.S_IXOTH if m & stat.S_IROTH else 0)
+                m = (m | bits) if on else (m & ~(stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH))
+            elif which == "readonly":
+                m = (m & ~(stat.S_IWUSR | stat.S_IWGRP | stat.S_IWOTH)) if on else (m | stat.S_IWUSR)
+            os.chmod(path, stat.S_IMODE(m))
+            self.toast.emit(_("Listo: se cambiaron los permisos"))
+        except PermissionError:
+            self.toast.emit(_("No tienes permiso para cambiar este archivo."))
+        except OSError as e:
+            self.toast.emit(_("No se pudo: {0}").format(e.strerror or e))
+        self.permsChanged.emit()
 
     @pyqtSlot(str, result=bool)
     def isArchive(self, path):
@@ -827,11 +886,11 @@ class Files(QObject):
             try:
                 work(job)
             except InterruptedError:
-                err = "Cancelado"
+                err = _("Cancelado")
             except PermissionError:
-                err = "No tienes permiso para escribir ahí."
+                err = _("No tienes permiso para escribir ahí.")
             except OSError as e:
-                err = "No hay espacio suficiente." if e.errno == 28 else f"Error: {e.strerror or e}"
+                err = _("No hay espacio suficiente.") if e.errno == 28 else _("Error: {0}").format(e.strerror or e)
             except Exception as e:  # nunca dejar la ventana colgada
                 err = str(e)
             self._jobs.pop(jid, None)
@@ -855,7 +914,7 @@ class Files(QObject):
             left = ""
             if j["unit"] == "bytes" and frac > 0.02 and elapsed > 1:
                 secs = elapsed / frac - elapsed
-                left = "quedan unos %d segundos" % max(1, secs) if secs < 90 else "quedan unos %d minutos" % (secs / 60 + 0.5)
+                left = _("quedan unos %d segundos") % max(1, secs) if secs < 90 else _("quedan unos %d minutos") % (secs / 60 + 0.5)
             out.append({"id": j["id"], "title": j["title"], "frac": frac, "label": j["label"], "left": left,
                         "paused": j["paused"], "cancellable": j["cancellable"],
                         "detail": f"{human_size(j['done'])} de {human_size(j['total'])}" if j["unit"] == "bytes" else ""})
@@ -902,6 +961,18 @@ class Files(QObject):
         return token
 
     # ------------------------------------------------------------------ arrastrar fuera
+    # ------------------------------------------------------------------ Quantum Link
+    @pyqtSlot(result=bool)
+    def hasLink(self):
+        conf = Path(os.environ.get("XDG_CONFIG_HOME", HOME / ".config"))
+        return bool(shutil.which("quantum-link")) and (conf / "quantum" / "link-on").exists()
+
+    @pyqtSlot("QVariant")
+    def sendToPhone(self, paths):
+        paths = paths.toVariant() if hasattr(paths, "toVariant") else paths
+        if paths:
+            subprocess.Popen(["quantum-link", "--send"] + [str(p) for p in paths], start_new_session=True)
+
     @pyqtSlot("QVariant", result="QVariant")
     def uriList(self, paths):
         paths = paths.toVariant() if hasattr(paths, "toVariant") else paths
@@ -914,8 +985,25 @@ class Files(QObject):
         for u in urls or []:
             u = u.toString() if hasattr(u, "toString") else str(u)
             if u.startswith("file://"):
-                out.append(urllib.parse.unquote(u[7:]))
+                out.append(urllib.parse.unquote(re.sub(r"^file://[^/]*", "", u)))
         return out
+
+    @pyqtSlot(str, result="QVariant")
+    def portalPaths(self, key):
+        """Rutas de lo que otra app de Qt (el escritorio, Dolphin…) soltó a través del portal de archivos: Qt entrega
+        la clave del portal en vez de las rutas, y aquí se cambian por las rutas reales."""
+        key = (key or "").strip()
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", key):
+            return []
+        try:
+            bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+            r = bus.call_sync("org.freedesktop.portal.Documents", "/org/freedesktop/portal/documents",
+                              "org.freedesktop.portal.FileTransfer", "RetrieveFiles",
+                              GLib.Variant("(sa{sv})", (key, {})), GLib.VariantType("(as)"),
+                              Gio.DBusCallFlags.NONE, 5000, None)
+            return list(r.unpack()[0])
+        except GLib.Error:
+            return []
 
 
 def main():
@@ -928,6 +1016,18 @@ def main():
         QIcon.setThemeName("Papirus-Dark")
     fm = Files()
     engine = QQmlApplicationEngine()
+    try:
+        import quantum_i18n
+        quantum_i18n.qml(engine)          # tr.t("…") en QML
+    except ImportError:
+        from PyQt6.QtCore import QObject, pyqtSlot
+
+        class _Tr(QObject):
+            @pyqtSlot(str, result=str)
+            def t(self, s):
+                return s
+        _tr = _Tr(engine)
+        engine.rootContext().setContextProperty("tr", _tr)
     engine.addImageProvider("icon", IconProvider())
     engine.addImageProvider("thumb", ThumbProvider())
     # carpetas (o file://… como las pasan otras apps); si es un archivo, se abre su carpeta

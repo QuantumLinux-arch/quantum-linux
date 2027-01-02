@@ -2,13 +2,13 @@
 
 pkgname=quantum-foton
 pkgver=1.0.0
-pkgrel=6
+pkgrel=14
 pkgdesc="Fotón: la biblioteca y tienda de juegos de Quantum Linux (Steam, Epic, GOG, Windows y juegos gratis)"
 arch=('any')
 url="https://quantumlinux-arch.github.io"
 license=('GPL-3.0-or-later')
-depends=('python' 'python-pyqt6' 'qt6-declarative' 'qt6-svg' 'quantum-store' 'quantum-desktop'
-         'gamemode' 'mangohud' 'flatpak' 'umu-launcher')
+depends=('quantum-settings' 'python' 'python-pyqt6' 'qt6-declarative' 'qt6-svg' 'quantum-store' 'quantum-desktop'
+         'gamemode' 'mangohud' 'flatpak' 'umu-launcher' 'python-evdev')
 optdepends=('steam: juegos de Steam'
             'heroic-games-launcher: juegos de Epic, GOG y Amazon (también en Flathub)')
 

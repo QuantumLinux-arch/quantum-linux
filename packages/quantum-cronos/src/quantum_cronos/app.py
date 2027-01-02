@@ -19,6 +19,12 @@ from pathlib import Path
 from PyQt6.QtCore import QObject, QProcess, QTimer, QUrl, pyqtProperty, pyqtSignal, pyqtSlot
 from PyQt6.QtGui import QGuiApplication, QIcon
 from PyQt6.QtQml import QQmlApplicationEngine
+try:
+    from quantum_i18n import _
+except ImportError:          # sin el módulo de idiomas: en español
+    def _(s):
+        return s
+
 
 HERE = Path(__file__).resolve().parent
 DEMO = bool(os.environ.get("QUANTUM_CRONOS_DEMO"))
@@ -30,14 +36,25 @@ MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agost
 DAYS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
 
 
+def quantum_lang():
+    try:
+        import quantum_i18n
+        return quantum_i18n.LANG
+    except ImportError:
+        return "es"
+
+
 def when(date):
     """«Hoy, 13:02», «Ayer, 21:40», «Jueves 29 de octubre, 10:15»."""
     today = dt.date.today()
     hm = date.strftime("%H:%M")
     if date.date() == today:
-        return f"Hoy, {hm}"
+        return _("Hoy, {0}").format(hm)
     if date.date() == today - dt.timedelta(days=1):
-        return f"Ayer, {hm}"
+        return _("Ayer, {0}").format(hm)
+    if quantum_lang() != "es":                 # en inglés: «Thursday, October 29, 10:15»
+        d = date.strftime("%A, %B %-d") + (date.strftime(", %Y") if date.year != today.year else "")
+        return f"{d}, {hm}"
     d = f"{DAYS[date.weekday()].capitalize()} {date.day} de {MONTHS[date.month - 1]}"
     if date.year != today.year:
         d += f" de {date.year}"
@@ -47,12 +64,12 @@ def when(date):
 def ago(date):
     s = (dt.datetime.now() - date).total_seconds()
     if s < 3600:
-        return "hace un rato"
+        return _("hace un rato")
     if s < 86400:
         h = int(s // 3600)
-        return f"hace {h} hora{'s' if h > 1 else ''}"
+        return _("hace {0} hora{1}").format(h, 's' if h > 1 else '')
     d = int(s // 86400)
-    return f"hace {d} día{'s' if d > 1 else ''}"
+    return _("hace {0} día{1}").format(d, 's' if d > 1 else '')
 
 
 def packages_text(pk):
@@ -60,7 +77,7 @@ def packages_text(pk):
         return ""
     if len(pk) <= 3:
         return ", ".join(pk[:-1]) + (" y " if len(pk) > 1 else "") + pk[-1]
-    return f"{pk[0]}, {pk[1]} y {len(pk) - 2} más"
+    return _("{0}, {1} y {2} más").format(pk[0], pk[1], len(pk) - 2)
 
 
 def moments(snaps):
@@ -77,26 +94,26 @@ def moments(snaps):
             continue
         desc = (s.get("description") or "").strip()
         important = "important=yes" in json.dumps(s.get("userdata") or {}) or (s.get("userdata") or {}).get("important") == "yes"
-        kind, title, detail = "save", desc or "Punto guardado", ""
+        kind, title, detail = "save", desc or _("Punto guardado"), ""
         if s.get("type") == "pre":
             post = by_pre.get(n)
             pk = (post.get("description") or "").split() if post else []
             cmd = desc
             if re.search(r"-S\w*u|-Syu|quantum-update|-Su", cmd):
-                kind, title = "update", "Antes de la actualización"
+                kind, title = "update", _("Antes de la actualización")
             elif re.search(r"\s-R", cmd):
-                kind, title = "remove", "Antes de quitar " + (pk[0] if len(pk) == 1 else "programas")
+                kind, title = "remove", _("Antes de quitar ") + (pk[0] if len(pk) == 1 else "programas")
             elif re.search(r"\s-U|\s-S", cmd):
-                kind, title = "install", "Antes de instalar " + (pk[0] if len(pk) == 1 else "programas")
+                kind, title = "install", _("Antes de instalar ") + (pk[0] if len(pk) == 1 else "programas")
             else:
-                kind, title = "update", "Antes de un cambio en el sistema"
-            detail = packages_text(pk) + (f" ({len(pk)} paquetes)" if len(pk) > 3 else "")
+                kind, title = "update", _("Antes de un cambio en el sistema")
+            detail = packages_text(pk) + (_(" ({0} paquetes)").format(len(pk)) if len(pk) > 3 else "")
         elif "Instalación" in desc:
-            kind, title, detail = "origin", "Quantum recién instalado", "Como el primer día"
+            kind, title, detail = "origin", _("Quantum recién instalado"), _("Como el primer día")
         elif "Cronos" in desc and "Antes" in desc:
-            kind, title, detail = "jump", "Antes de un viaje con Cronos", "Para deshacer un viaje"
+            kind, title, detail = "jump", _("Antes de un viaje con Cronos"), _("Para deshacer un viaje")
         elif desc:
-            kind, detail = "save", "Guardado a mano"
+            kind, detail = "save", _("Guardado a mano")
         out.append({"number": n, "kind": kind, "title": title, "detail": detail, "when": when(date),
                     "ago": ago(date), "important": important, "ts": date.timestamp()})
     out.sort(key=lambda m: -m["ts"])
@@ -108,17 +125,17 @@ def demo_snaps():
     f = lambda d: (now - d).strftime("%Y-%m-%d %H:%M:%S")
     H, D = dt.timedelta(hours=1), dt.timedelta(days=1)
     return [
-        {"number": 1, "type": "single", "date": f(12 * D), "description": "Instalación limpia de Quantum Linux", "userdata": {"important": "yes"}},
-        {"number": 2, "type": "pre", "date": f(9 * D), "description": "pacman -S steam"},
-        {"number": 3, "type": "post", "pre-number": 2, "date": f(9 * D), "description": "steam lib32-mesa lib32-vulkan-radeon"},
-        {"number": 4, "type": "pre", "date": f(5 * D + 3 * H), "description": "pacman -Syu"},
-        {"number": 5, "type": "post", "pre-number": 4, "date": f(5 * D + 3 * H), "description": "linux-zen mesa firefox quantum-shell " + " ".join(f"p{i}" for i in range(19)),
+        {"number": 1, "type": "single", "date": f(12 * D), "description": _("Instalación limpia de Quantum Linux"), "userdata": {"important": "yes"}},
+        {"number": 2, "type": "pre", "date": f(9 * D), "description": _("pacman -S steam")},
+        {"number": 3, "type": "post", "pre-number": 2, "date": f(9 * D), "description": _("steam lib32-mesa lib32-vulkan-radeon")},
+        {"number": 4, "type": "pre", "date": f(5 * D + 3 * H), "description": _("pacman -Syu")},
+        {"number": 5, "type": "post", "pre-number": 4, "date": f(5 * D + 3 * H), "description": _("linux-zen mesa firefox quantum-shell ") + " ".join(f"p{i}" for i in range(19)),
          "userdata": {"important": "yes"}},
-        {"number": 6, "type": "single", "date": f(3 * D), "description": "Guardado con Cronos"},
-        {"number": 7, "type": "pre", "date": f(1 * D + 2 * H), "description": "pacman -S obs-studio"},
+        {"number": 6, "type": "single", "date": f(3 * D), "description": _("Guardado con Cronos")},
+        {"number": 7, "type": "pre", "date": f(1 * D + 2 * H), "description": _("pacman -S obs-studio")},
         {"number": 8, "type": "post", "pre-number": 7, "date": f(1 * D + 2 * H), "description": "obs-studio"},
-        {"number": 9, "type": "pre", "date": f(2 * H), "description": "pacman -Syu"},
-        {"number": 10, "type": "post", "pre-number": 9, "date": f(2 * H), "description": "nvidia-utils kitty quantum-cronos wayfire " + " ".join(f"q{i}" for i in range(8))},
+        {"number": 9, "type": "pre", "date": f(2 * H), "description": _("pacman -Syu")},
+        {"number": 10, "type": "post", "pre-number": 9, "date": f(2 * H), "description": _("nvidia-utils kitty quantum-cronos wayfire ") + " ".join(f"q{i}" for i in range(8))},
     ]
 
 
@@ -192,14 +209,14 @@ class Cronos(QObject):
     def saveNow(self):
         """Guarda el momento actual (sin contraseña: el grupo wheel puede crear puntos)."""
         if DEMO:
-            self.toast.emit("Guardé este momento")
+            self.toast.emit(_("Guardé este momento"))
             return
         r = subprocess.run(["snapper", "-c", "root", "create", "--description", "Guardado con Cronos",
                             "--cleanup-algorithm", "number"], capture_output=True, text=True)
         if r.returncode != 0:
             r = subprocess.run(["pkexec", "snapper", "-c", "root", "create", "--description", "Guardado con Cronos",
                                 "--cleanup-algorithm", "number"], capture_output=True, text=True)
-        self.toast.emit("Guardé este momento" if r.returncode == 0 else "No pude guardar este momento")
+        self.toast.emit(_("Guardé este momento") if r.returncode == 0 else _("No pude guardar este momento"))
         self.refresh()
 
     # ------------------------------------------------------------- el viaje
@@ -222,9 +239,9 @@ class Cronos(QObject):
     def travelTo(self, n):
         if self._travel == "running":
             return
-        self._set(0, "Abriendo el portal…", "running")
+        self._set(0, _("Abriendo el portal…"), "running")
         if DEMO:
-            steps = [(1, "Guardando el presente"), (2, "Volviendo en el tiempo"), (3, "Preparando el arranque"), (4, "Listo")]
+            steps = [(1, _("Guardando el presente")), (2, _("Volviendo en el tiempo")), (3, _("Preparando el arranque")), (4, _("Listo"))]
             for i, (k, t) in enumerate(steps):
                 QTimer.singleShot(1600 * (i + 1), lambda k=k, t=t: self._set(k, t, "done" if k == 4 else None))
             return
@@ -243,12 +260,12 @@ class Cronos(QObject):
         def done(code, _status):
             read()
             if code == 0 and self._step >= 4:
-                self._set(4, "Listo", "done")
+                self._set(4, _("Listo"), "done")
             elif code in (126, 127):     # se cerró la ventana de la contraseña
                 self._set(0, "", "")
-                self.toast.emit("No escribiste la contraseña: no cambió nada")
+                self.toast.emit(_("No escribiste la contraseña: no cambió nada"))
             else:
-                self._set(self._step, self._stepText or "Algo salió mal", "error")
+                self._set(self._step, self._stepText or _("Algo salió mal"), "error")
             self.refresh()
         p.readyRead.connect(read)
         p.finished.connect(done)
@@ -261,7 +278,7 @@ class Cronos(QObject):
     @pyqtSlot()
     def reboot(self):
         if DEMO:
-            self.toast.emit("[demostración] aquí se reiniciaría el PC")
+            self.toast.emit(_("[demostración] aquí se reiniciaría el PC"))
             return
         QProcess.startDetached("systemctl", ["reboot"])
 
@@ -274,6 +291,18 @@ def main():
     app.setWindowIcon(QIcon.fromTheme("quantum-cronos", QIcon(str(HERE / "assets" / "quantum-cronos.svg"))))
     cr = Cronos()
     engine = QQmlApplicationEngine()
+    try:
+        import quantum_i18n
+        quantum_i18n.qml(engine)          # tr.t("…") en QML
+    except ImportError:
+        from PyQt6.QtCore import QObject, pyqtSlot
+
+        class _Tr(QObject):
+            @pyqtSlot(str, result=str)
+            def t(self, s):
+                return s
+        _tr = _Tr(engine)
+        engine.rootContext().setContextProperty("tr", _tr)
     ctx = engine.rootContext()
     ctx.setContextProperty("cronos", cr)
     ctx.setContextProperty("demoMode", DEMO)

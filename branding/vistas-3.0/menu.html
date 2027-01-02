@@ -1,0 +1,197 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+  @font-face { font-family: Inter; src: url(Inter.ttf); }
+  @font-face { font-family: 'Material Symbols Rounded'; src: url(MaterialSymbolsRounded.ttf); }
+  html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; font-family: Inter, sans-serif; }
+  #fondo { position: absolute; inset: 0; background: url(quasar.jpg) center/cover; }
+  .ms { font-family: 'Material Symbols Rounded'; font-variation-settings: 'FILL' 0, 'wght' 400, 'opsz' 24; font-size: 20px; line-height: 1; }
+
+  /* escritorio */
+  #iconos { position: absolute; left: 22px; top: 22px; display: flex; flex-direction: column; gap: 6px; }
+  .di { width: 104px; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 0; border-radius: 12px; }
+  .di img { width: 56px; height: 56px; filter: drop-shadow(0 6px 10px rgba(0,0,0,.35)); }
+  .di span { color: #fff; font-size: 13px; font-weight: 500; text-align: center; text-shadow: 0 1px 3px rgba(0,0,0,.9), 0 0 12px rgba(0,0,0,.5); }
+
+  /* cristal */
+  .glass { position: absolute; border-radius: 16px; overflow: hidden;
+    background: linear-gradient(180deg, rgba(34,38,62,.64), rgba(18,20,34,.74));
+    backdrop-filter: blur(32px) saturate(180%); -webkit-backdrop-filter: blur(32px) saturate(180%);
+    border: 1px solid rgba(255,255,255,.14);
+    box-shadow: 0 32px 80px rgba(0,0,0,.55), 0 4px 14px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.18); }
+  .glass::before { content: ''; position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(120% 60% at 20% -10%, rgba(255,255,255,.12), transparent 60%); }
+
+  #barra { left: 50%; bottom: 14px; transform: translateX(-50%); height: 60px; padding: 0 12px; display: flex; align-items: center; gap: 6px; border-radius: 18px; }
+  #barra img { width: 38px; height: 38px; padding: 5px; border-radius: 10px; }
+  #barra .ms { color: #fff; font-size: 24px; padding: 12px; }
+
+  #menu { width: 296px; padding: 6px; transform-origin: 0 0; }
+  .rapidas { display: flex; gap: 4px; padding: 2px 2px 6px; }
+  .rap { flex: 1; height: 44px; border-radius: 10px; display: flex; align-items: center; justify-content: center; color: #dfe3ff; background: rgba(255,255,255,.045); }
+  .rap .ms { font-size: 21px; }
+  .sep { height: 1px; margin: 5px 10px; background: linear-gradient(90deg, transparent, rgba(255,255,255,.12), transparent); }
+  .it { position: relative; z-index: 2; height: 36px; display: flex; align-items: center; gap: 12px; padding: 0 12px; border-radius: 9px; color: #eef0ff; font-size: 14px; font-weight: 500; }
+  .it .ms { color: #b9bfe6; width: 22px; text-align: center; transition: none; }
+  .it .hint { margin-left: auto; color: #8a90b8; font-size: 12px; font-weight: 500; }
+  .it .chev { margin-left: auto; color: #8a90b8; font-size: 18px; }
+  .hl { position: absolute; z-index: 1; left: 6px; right: 6px; height: 36px; border-radius: 9px;
+    background: linear-gradient(90deg, rgba(120,140,255,.20), rgba(255,255,255,.08));
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,.10); }
+  .hl::before { content: ''; position: absolute; left: 0; top: 9px; bottom: 9px; width: 3px; border-radius: 3px; background: linear-gradient(#4FD8FF, #B14DFF); }
+
+  #sub { width: 268px; padding: 6px; transform-origin: 0 0; }
+  .radio { width: 22px; display: flex; justify-content: center; }
+  .radio i { width: 8px; height: 8px; border-radius: 50%; background: linear-gradient(135deg, #4FD8FF, #B14DFF); box-shadow: 0 0 10px rgba(120,140,255,.8); }
+  .sw { margin-left: auto; width: 34px; height: 20px; border-radius: 10px; background: linear-gradient(90deg, #4FD8FF, #8a5cff); position: relative; }
+  .sw::after { content: ''; position: absolute; right: 2px; top: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; }
+
+  #cursor { position: absolute; left: 0; top: 0; width: 26px; height: 26px; z-index: 50; pointer-events: none; }
+  #onda { position: absolute; z-index: 49; width: 40px; height: 40px; margin: -20px 0 0 -20px; border-radius: 50%; border: 2px solid rgba(255,255,255,.8); opacity: 0; }
+</style></head>
+<body>
+<div id="fondo"></div>
+<div id="iconos"></div>
+<div id="barra" class="glass"><span class="ms">search</span></div>
+
+<div id="menu" class="glass">
+  <div class="rapidas">
+    <div class="rap"><span class="ms">content_paste</span></div>
+    <div class="rap"><span class="ms">create_new_folder</span></div>
+    <div class="rap"><span class="ms">refresh</span></div>
+    <div class="rap"><span class="ms">terminal</span></div>
+  </div>
+  <div class="sep"></div>
+  <div class="hl" id="hl"></div>
+  <div class="it" data-k="ver"><span class="ms">visibility</span>Ver<span class="ms chev">chevron_right</span></div>
+  <div class="it"><span class="ms">sort</span>Ordenar por<span class="ms chev">chevron_right</span></div>
+  <div class="it"><span class="ms">add_box</span>Nuevo<span class="ms chev">chevron_right</span></div>
+  <div class="it"><span class="ms">widgets</span>Widgets<span class="ms chev">chevron_right</span></div>
+  <div class="sep"></div>
+  <div class="it"><span class="ms">folder_open</span>Abrir la carpeta Escritorio</div>
+  <div class="sep"></div>
+  <div class="it"><span class="ms">wallpaper</span>Cambiar fondo de pantalla</div>
+  <div class="it"><span class="ms">desktop_windows</span>Pantalla<span class="hint">Super + P</span></div>
+  <div class="it"><span class="ms">dashboard_customize</span>Editar escritorio</div>
+  <div class="it"><span class="ms">palette</span>Personalizar<span class="hint">Super + I</span></div>
+</div>
+
+<div id="sub" class="glass">
+  <div class="hl" id="hl2"></div>
+  <div class="it" data-k="g"><span class="radio" id="rg"></span>Íconos grandes</div>
+  <div class="it" data-k="m"><span class="radio" id="rm"><i></i></span>Íconos medianos</div>
+  <div class="it"><span class="radio"></span>Íconos pequeños</div>
+  <div class="sep"></div>
+  <div class="it"><span class="ms">grid_view</span>Mostrar íconos<span class="sw"></span></div>
+</div>
+
+<div id="onda"></div>
+<svg id="cursor" viewBox="0 0 26 26"><path d="M3 2 L3 21 L8 16.5 L11.5 24 L15 22.5 L11.5 15 L18 15 Z" fill="#fff" stroke="#000" stroke-width="1.4" stroke-linejoin="round"/></svg>
+
+<script>
+// Vista previa del clic derecho del escritorio (3.0). Determinista: render(t).
+window.DUR = 6.4;
+const $ = s => document.querySelector(s);
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const lerp = (a, b, k) => a + (b - a) * k;
+const seg = (t, a, b) => clamp((t - a) / (b - a));
+const eio = k => k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+const eout = k => 1 - Math.pow(1 - k, 3);
+const eback = k => { const c = 1.25; return 1 + (c + 1) * Math.pow(k - 1, 3) + c * Math.pow(k - 1, 2); };
+
+// íconos del escritorio y de la barra
+const APPS = [['quantum-files', 'Archivos'], ['foton', 'Fotón'], ['quantum-store', 'Quantum Store'], ['quantum-center', 'Centro Quantum'], ['quantum-shade', 'Shade']];
+$('#iconos').innerHTML = APPS.map(([i, n]) => `<div class="di"><img src="iconos/${i}.svg"><span>${n}</span></div>`).join('');
+$('#barra').innerHTML += ['quantum-files', 'foton', 'quantum-store', 'quantum-shade', 'quantum-center', 'quantum-personalize'].map(i => `<img src="iconos/${i}.svg">`).join('');
+
+const MX = 760, MY = 300;               // donde se hace clic derecho
+const menu = $('#menu'), sub = $('#sub');
+menu.style.left = MX + 'px'; menu.style.top = MY + 'px';
+let items, subItems, subX, subY;
+
+// recorrido del cursor: [tiempo, x, y]
+const RUTA = [[0, 1180, 640], [0.55, MX, MY], [1.15, MX, MY], [1.45, MX + 120, MY + 112], [1.75, MX + 130, MY + 150], [2.05, MX + 110, MY + 192],
+              [2.35, MX + 120, MY + 112], [2.65, MX + 90, MY + 72], [3.25, MX + 90, MY + 72], [3.55, MX + 300, MY + 80], [3.85, MX + 380, MY + 80], [4.6, MX + 380, MY + 80], [5.4, MX + 520, MY + 420]];
+function cursor(t) {
+  for (let i = 1; i < RUTA.length; i++) if (t <= RUTA[i][0]) {
+    const [t0, x0, y0] = RUTA[i - 1], [t1, x1, y1] = RUTA[i], k = eio(seg(t, t0, t1));
+    return [lerp(x0, x1, k), lerp(y0, y1, k)];
+  }
+  const l = RUTA[RUTA.length - 1]; return [l[1], l[2]];
+}
+const T_CLIC = 0.6, T_SUB = 2.9, T_ELIGE = 4.35, T_CIERRA = 4.5;
+function bajo(lista, x, y) {   // índice del elemento bajo el cursor
+  for (let i = 0; i < lista.length; i++) { const r = lista[i].r; if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) return i; }
+  return -1;
+}
+// el resaltado sigue al elemento con un resorte (se simula desde 0 hasta t, siempre igual)
+function resorte(t, lista, abierto) {
+  let y = null, v = 0, a = 0; const k = 520, c = 2 * Math.sqrt(k) * .78, dt = 1 / 240;
+  for (let s = 0; s <= t; s += dt) {
+    const [cx, cy] = cursor(s), i = abierto(s) ? bajo(lista, cx, cy) : -1;
+    if (i >= 0) { const ty = lista[i].top; if (y === null) y = ty; v += (-k * (y - ty) - c * v) * dt; y += v * dt; a = Math.min(1, a + dt * 10); }
+    else a = Math.max(0, a - dt * 8);
+  }
+  return [y ?? 0, a];
+}
+
+window.render = function (t) {
+  const [cx, cy] = cursor(t);
+  $('#cursor').style.transform = `translate(${cx}px, ${cy}px)`;
+  // onda del clic
+  const o = seg(t, T_CLIC, T_CLIC + .45), o2 = seg(t, T_ELIGE, T_ELIGE + .45);
+  const on = o > 0 && o < 1 ? o : (o2 > 0 && o2 < 1 ? o2 : 0), ox = o2 > 0 && o2 < 1 ? cursor(T_ELIGE) : [MX, MY];
+  $('#onda').style.cssText = `left:${ox[0]}px;top:${ox[1]}px;opacity:${on ? (1 - on) * .8 : 0};transform:scale(${.3 + on * 1.4})`;
+
+  // abrir y cerrar el menú
+  const ab = seg(t, T_CLIC + .02, T_CLIC + .34), ci = seg(t, T_CIERRA, T_CIERRA + .2);
+  const vis = ab * (1 - ci);
+  menu.style.opacity = eout(ab) * (1 - eio(ci));
+  menu.style.transform = `translateY(${lerp(-8, 0, eout(ab))}px) scale(${lerp(.9, 1, eback(ab)) * lerp(1, .97, ci)})`;
+  menu.style.visibility = vis > 0 ? 'visible' : 'hidden';
+  // las opciones entran en cascada
+  menu.querySelectorAll('.rap, .it, .sep').forEach((el, i) => {
+    const k = eout(seg(t, T_CLIC + .08 + i * .018, T_CLIC + .36 + i * .018));
+    el.style.opacity = k; el.style.transform = `translateY(${lerp(7, 0, k)}px)`;
+  });
+  // resaltado del menú principal
+  const abiertoM = s => s > T_CLIC + .3 && s < T_CIERRA;
+  const [hy, ha] = resorte(t, items, abiertoM);
+  const hl = $('#hl'); hl.style.top = hy + 'px'; hl.style.opacity = ha * (t > T_SUB - .1 && t < T_CIERRA ? 1 : 1);
+  const iM = abiertoM(t) ? bajo(items, cx, cy) : -1;
+  items.forEach((it, i) => { it.el.querySelector('.ms').style.color = (i === iM || (i === 0 && t > T_SUB && t < T_CIERRA)) ? '#7fe3ff' : '#b9bfe6'; });
+  if (t > T_SUB && t < T_CIERRA) { hl.style.top = items[0].top + 'px'; hl.style.opacity = 1; }
+
+  // submenú «Ver»
+  const sa = seg(t, T_SUB, T_SUB + .28), sc = seg(t, T_CIERRA, T_CIERRA + .2);
+  sub.style.left = subX + 'px'; sub.style.top = subY + 'px';
+  sub.style.opacity = eout(sa) * (1 - eio(sc));
+  sub.style.transform = `translateX(${lerp(-12, 0, eout(sa))}px) scale(${lerp(.95, 1, eback(sa)) * lerp(1, .97, sc)})`;
+  sub.style.visibility = sa > 0 && sc < 1 ? 'visible' : 'hidden';
+  const abiertoS = s => s > T_SUB + .2 && s < T_CIERRA;
+  const [hy2, ha2] = resorte(t, subItems, abiertoS);
+  $('#hl2').style.top = hy2 + 'px'; $('#hl2').style.opacity = ha2;
+  // al elegir «Íconos grandes» el punto salta de opción y el elemento se hunde un poco
+  const el = seg(t, T_ELIGE, T_ELIGE + .12);
+  $('#rg').innerHTML = t >= T_ELIGE ? `<i style="transform:scale(${eback(seg(t, T_ELIGE, T_ELIGE + .25))})"></i>` : '';
+  $('#rm').innerHTML = t < T_ELIGE ? '<i></i>' : '';
+  subItems[0].el.style.transform = `scale(${t > T_ELIGE && t < T_ELIGE + .14 ? .97 : 1})`;
+
+  // los íconos del escritorio crecen
+  const g = eback(seg(t, T_CIERRA + .1, T_CIERRA + .65));
+  const tam = lerp(56, 76, g);
+  document.querySelectorAll('.di img').forEach(im => { im.style.width = im.style.height = tam + 'px'; });
+  document.querySelectorAll('.di').forEach(d => { d.style.width = lerp(104, 122, g) + 'px'; });
+};
+
+document.fonts.load('20px "Material Symbols Rounded"').then(() => document.fonts.load('500 14px Inter')).then(() => document.fonts.ready).then(() => {
+  // medidas reales de cada opción (para saber cuál está bajo el cursor)
+  menu.style.visibility = 'hidden'; sub.style.visibility = 'hidden';
+  const mr = menu.getBoundingClientRect();
+  items = [...menu.querySelectorAll('.it')].map(el => { const r = el.getBoundingClientRect(); return { el, top: el.offsetTop, r: { x: r.left, y: r.top, w: r.width, h: r.height } }; });
+  subX = mr.right + 4; subY = items[0].r.y - 6;
+  sub.style.left = subX + 'px'; sub.style.top = subY + 'px';
+  subItems = [...sub.querySelectorAll('.it')].map(el => { const r = el.getBoundingClientRect(); return { el, top: el.offsetTop, r: { x: r.left, y: r.top, w: r.width, h: r.height } }; });
+  window.render(0); window.listo = true;
+});
+</script></body></html>

@@ -58,13 +58,13 @@ Rectangle {
             T {
                 width: parent.width; wrapMode: Text.WrapAnywhere; maximumLineCount: 3
                 font.pixelSize: 17; font.weight: Font.Bold
-                text: d.entries.length > 1 ? d.entries.length + " elementos seleccionados"
+                text: d.entries.length > 1 ? d.entries.length + tr.t(" elementos seleccionados")
                     : d.one ? d.one.name : (d.folderInfo ? d.folderInfo.name : "")
             }
             T {
                 visible: d.entries.length > 1
                 width: parent.width
-                text: d.entries.length > 1 ? d.entries[0].name + " y " + (d.entries.length - 1) + " más" : ""
+                text: d.entries.length > 1 ? d.entries[0].name + " y " + (d.entries.length - 1) + tr.t(" más") : ""
                 color: theme.muted; font.pixelSize: 13
             }
             Rectangle { width: parent.width; height: 1; color: theme.line }
@@ -73,18 +73,18 @@ Rectangle {
                 model: {
                     if (d.entries.length > 1) {
                         const types = [...new Set(d.entries.map(e => e.desc))];
-                        return [["Tipo", types.length === 1 ? types[0] : "Varios tipos"],
-                                ["Tamaño total", fm.totalSize(d.entries.map(e => e.path))],
-                                ["Carpetas", String(d.entries.filter(e => e.dir).length)]];
+                        return [[tr.t("Tipo"), types.length === 1 ? types[0] : tr.t("Varios tipos")],
+                                [tr.t("Tamaño total"), fm.totalSize(d.entries.map(e => e.path))],
+                                [tr.t("Carpetas"), String(d.entries.filter(e => e.dir).length)]];
                     }
                     const e = d.one || d.folderInfo;
                     if (!e) return [];
                     const where = fm.parentOf(e.path);
-                    const out = [["Tipo", e.desc]];
-                    if (!e.dir) out.push(["Tamaño", fm.sizeText(e.size)]);
-                    out.push(["Ubicación", where.indexOf(fm.home) === 0 ? (where.slice(fm.home.length + 1).split("/").join(" › ") || fm.userName) : where]);
-                    out.push(["Modificado", fm.dateText(e.mtime)]);
-                    if (e.origin) out.push(["Estaba en", e.origin]);
+                    const out = [[tr.t("Tipo"), e.desc]];
+                    if (!e.dir) out.push([tr.t("Tamaño"), fm.sizeText(e.size)]);
+                    out.push([tr.t("Ubicación"), where.indexOf(fm.home) === 0 ? (where.slice(fm.home.length + 1).split("/").join(" › ") || fm.userName) : where]);
+                    out.push([tr.t("Modificado"), fm.dateText(e.mtime)]);
+                    if (e.origin) out.push([tr.t("Estaba en"), e.origin]);
                     return out;
                 }
                 Item {
@@ -101,15 +101,48 @@ Rectangle {
                     }
                 }
             }
+            // permisos (solo para un archivo)
+            Column {
+                id: permBox
+                visible: !!d.one && !d.one.dir
+                width: parent.width; spacing: 6
+                property var p: ({})
+                function refresh() { p = d.one && !d.one.dir ? fm.perms(d.one.path) : ({}); }
+                Connections { target: d; function onOneChanged() { permBox.refresh(); } }
+                Connections { target: fm; function onPermsChanged() { permBox.refresh(); } }
+                Component.onCompleted: refresh()
+                Rectangle { width: parent.width; height: 1; color: theme.line }
+                T { text: tr.t("Permisos"); font.pixelSize: 13; font.weight: Font.DemiBold }
+                Repeater {
+                    model: [{ k: "exec", t: tr.t("Permitir ejecutar como programa") }, { k: "readonly", t: tr.t("Solo lectura") }]
+                    Item {
+                        required property var modelData
+                        width: permBox.width; height: 30
+                        T { anchors.verticalCenter: parent.verticalCenter; text: parent.modelData.t; font.pixelSize: 13; width: parent.width - 56; elide: Text.ElideRight }
+                        Rectangle {
+                            id: sw
+                            readonly property bool on: !!permBox.p[parent.modelData.k]
+                            anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                            width: 42; height: 24; radius: 12
+                            color: on ? theme.accent : theme.line
+                            opacity: permBox.p.mine === false ? 0.4 : 1
+                            Rectangle { width: 18; height: 18; radius: 9; y: 3; x: sw.on ? 21 : 3; color: "white"
+                                        Behavior on x { NumberAnimation { duration: 120 } } }
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; enabled: permBox.p.mine !== false
+                                        onClicked: fm.setPerm(d.one.path, sw.parent.modelData.k, !sw.on) }
+                        }
+                    }
+                }
+            }
             Rectangle { width: parent.width; height: 1; color: theme.line; visible: !!d.one }
 
             Flow {
                 width: parent.width; spacing: 8
                 visible: !!d.one
-                Btn { icon: "open_in_new"; label: "Abrir"; primary: true; onClicked: d.openEntry(d.one) }
-                Btn { visible: d.isImage; icon: "wallpaper"; label: "Usar como fondo"; on: true; onClicked: fm.setWallpaper(d.one.path) }
-                Btn { visible: !!d.one && fm.isArchive(d.one.path); icon: "unarchive"; label: "Descomprimir aquí"; on: true; onClicked: fm.extract(d.one.path) }
-                Btn { visible: !!d.one && d.one.dir; icon: "star"; label: (fm.prefs.favorites || []).indexOf(d.one ? d.one.path : "") >= 0 ? "Quitar de Favoritos" : "Agregar a Favoritos"; on: true; onClicked: fm.toggleFavorite(d.one.path) }
+                Btn { icon: "open_in_new"; label: tr.t("Abrir"); primary: true; onClicked: d.openEntry(d.one) }
+                Btn { visible: d.isImage; icon: "wallpaper"; label: tr.t("Usar como fondo"); on: true; onClicked: fm.setWallpaper(d.one.path) }
+                Btn { visible: !!d.one && fm.isArchive(d.one.path); icon: "unarchive"; label: tr.t("Descomprimir aquí"); on: true; onClicked: fm.extract(d.one.path) }
+                Btn { visible: !!d.one && d.one.dir; icon: "star"; label: (fm.prefs.favorites || []).indexOf(d.one ? d.one.path : "") >= 0 ? tr.t("Quitar de Favoritos") : tr.t("Agregar a Favoritos"); on: true; onClicked: fm.toggleFavorite(d.one.path) }
             }
         }
     }

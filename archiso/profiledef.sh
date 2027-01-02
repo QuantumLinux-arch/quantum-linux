@@ -5,7 +5,7 @@ iso_name="quantumlinux"
 iso_label="QUANTUM_$(date --date="@${SOURCE_DATE_EPOCH:-$(date +%s)}" +%Y%m)"
 iso_publisher="Quantum Linux <https://github.com/quantum-linux>"
 iso_application="Quantum Linux Live"
-iso_version="1.0-$(date --date="@${SOURCE_DATE_EPOCH:-$(date +%s)}" +%Y.%m.%d)"
+iso_version="2.8-$(date --date="@${SOURCE_DATE_EPOCH:-$(date +%s)}" +%Y.%m.%d)"
 install_dir="quantum"
 buildmodes=('iso')
 bootmodes=('bios.syslinux'

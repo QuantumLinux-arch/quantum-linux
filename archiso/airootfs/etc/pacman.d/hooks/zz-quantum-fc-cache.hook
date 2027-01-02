@@ -1,0 +1,15 @@
+# remove from airootfs!
+# El caché de fuentes que dejaba el armado del ISO conocía solo /usr/share/fonts/Adwaita (fontconfig 2.19,
+# 29-dic-2026): sin Inter ni los íconos Material Symbols, la barra mostraba «search», «volume_up»… como texto.
+# Se rehace entero al final, con todas las fuentes ya instaladas (corre después de fontconfig.hook).
+[Trigger]
+Type = Path
+Operation = Install
+Operation = Upgrade
+Target = usr/share/fonts/*
+
+[Action]
+Description = Rehaciendo el caché de fuentes del sistema en vivo...
+When = PostTransaction
+Depends = fontconfig
+Exec = /usr/bin/fc-cache -f

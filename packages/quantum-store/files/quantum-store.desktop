@@ -2,7 +2,9 @@
 Type=Application
 Name=Quantum Store
 GenericName=Tienda de apps
+GenericName[en]=App store
 Comment=Instala apps y juegos con un clic
+Comment[en]=Install apps and games in one click
 Exec=quantum-store %U
 Icon=quantum-store
 Terminal=false

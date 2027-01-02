@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Beer
+GenericName=Programas de Windows
+GenericName[en]=Windows programs
+Comment=Abre programas y juegos de Windows con doble clic
+Comment[en]=Open Windows programs and games with a double click
+Exec=beer %f
+Icon=beer
+Terminal=false
+Categories=System;Emulator;
+Keywords=wine;windows;exe;msi;proton;programas;juegos;
+MimeType=application/x-ms-dos-executable;application/x-msdownload;application/vnd.microsoft.portable-executable;application/x-msi;application/x-ms-installer;application/x-wine-extension-msp;application/x-ms-shortcut;application/x-bat;
+StartupWMClass=beer

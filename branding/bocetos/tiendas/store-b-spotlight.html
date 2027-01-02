@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><title>Quantum Store · Propuesta B · Spotlight</title>
+<link rel="stylesheet" href="a/base.css">
+<style>
+.win { background: #0d0c13; }
+.aura { position: absolute; left: 50%; top: -260px; width: 1100px; height: 620px; margin-left: -550px; border-radius: 50%; pointer-events: none;
+        background: conic-gradient(from var(--a, 0deg), #4FD8FF33, #6A5CFF44, #B14DFF33, #FF8A5B22, #4FD8FF33); filter: blur(90px); animation: aura 16s linear infinite; }
+@property --a { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+@keyframes aura { to { --a: 360deg; } }
+.malla { position: absolute; inset: 0; pointer-events: none; opacity: .5;
+         background-image: radial-gradient(rgba(255,255,255,.07) 1px, transparent 1px); background-size: 26px 26px;
+         mask-image: radial-gradient(ellipse at 50% 20%, #000, transparent 65%); }
+/* cabecera mínima */
+.top { position: absolute; left: 0; right: 0; top: 0; height: 64px; display: flex; align-items: center; padding: 0 26px; gap: 16px; z-index: 5; }
+.logo { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 16px; } .logo img { width: 30px; }
+.top .tabs { margin: 0 auto; display: flex; gap: 2px; padding: 4px; border-radius: 20px; background: rgba(255,255,255,.04); border: 1px solid var(--line); position: relative; }
+.top .tabs button { position: relative; z-index: 1; height: 32px; padding: 0 16px; font-size: 13px; font-weight: 600; color: var(--fg2); transition: color .3s; }
+.top .tabs button.on { color: #fff; }
+.top .tabs .ind { position: absolute; top: 4px; height: 32px; border-radius: 16px; background: rgba(255,255,255,.1); transition: all .5s var(--back); }
+.ib { width: 38px; height: 38px; border-radius: 19px; display: grid; place-items: center; color: var(--fg2); background: rgba(255,255,255,.05); position: relative; }
+.ib .pt { position: absolute; right: 7px; top: 7px; width: 8px; height: 8px; border-radius: 4px; background: #ff5c8a; box-shadow: 0 0 0 2px #0d0c13; }
+/* escena */
+.escena { position: absolute; inset: 64px 0 0; transition: transform .8s var(--quint); }
+.centro { position: absolute; left: 50%; width: 900px; margin-left: -450px; top: 70px; text-align: center; transition: top .8s var(--quint); }
+.win.busca .centro { top: 6px; }
+.centro h1 { font-size: 46px; font-weight: 850; letter-spacing: -1.6px; line-height: 1.05; transition: opacity .4s, transform .6s var(--quint), height .6s var(--quint); height: 104px; overflow: hidden; }
+.centro h1 em { font-style: normal; background: var(--grad); -webkit-background-clip: text; color: transparent; }
+.win.busca .centro h1 { opacity: 0; transform: translateY(-20px); height: 0; }
+.campo { position: relative; width: 720px; margin: 26px auto 0; height: 64px; border-radius: 32px; background: rgba(24,23,33,.8); backdrop-filter: blur(20px);
+         display: flex; align-items: center; padding: 0 10px 0 24px; gap: 14px; text-align: left; transition: margin .6s var(--quint); }
+.win.busca .campo { margin-top: 0; }
+.campo::before { content: ""; position: absolute; inset: -1.5px; border-radius: 33px; padding: 1.5px; background: conic-gradient(from var(--a, 0deg), #4FD8FF, #6A5CFF, #B14DFF, #FF8A5B, #4FD8FF);
+                 -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; animation: aura 6s linear infinite; opacity: .55; transition: opacity .3s; }
+.campo:focus-within::before { opacity: 1; }
+.campo::after { content: ""; position: absolute; inset: 8px; border-radius: 30px; box-shadow: 0 0 60px rgba(106,92,255,.25); pointer-events: none; z-index: -1; }
+.campo .s { color: #a49cff; font-size: 26px; }
+.campo input { flex: 1; background: none; border: 0; outline: 0; color: var(--fg); font: 500 18px Inter; }
+.ph { position: absolute; left: 64px; right: 140px; color: var(--mut); font-size: 18px; pointer-events: none; white-space: nowrap; overflow: hidden; }
+.ph span { display: inline-block; animation: ph .6s var(--quint) both; }
+@keyframes ph { from { opacity: 0; transform: translateY(14px); filter: blur(6px); } }
+.campo kbd { font: 600 11px JBM; padding: 4px 8px; border-radius: 7px; background: var(--high); color: var(--mut); }
+.campo .ir { width: 46px; height: 46px; border-radius: 23px; background: var(--grad); display: grid; place-items: center; }
+.campo .ir .s { color: #fff; font-size: 22px; }
+.suger { display: flex; gap: 8px; justify-content: center; margin-top: 16px; flex-wrap: wrap; transition: opacity .3s; }
+.win.busca .suger { visibility: hidden; }
+.suger button { height: 34px; padding: 0 14px; border-radius: 17px; border: 1px solid var(--line2); font-size: 13px; color: var(--fg2); display: flex; gap: 6px; align-items: center;
+                transition: all .35s var(--back); background: rgba(255,255,255,.02); }
+.suger button:hover { transform: translateY(-3px); border-color: rgba(106,92,255,.6); color: #fff; }
+/* bento */
+.bento { position: absolute; left: 40px; right: 40px; top: 330px; bottom: 30px; display: grid; gap: 14px;
+         grid-template-columns: 1.5fr 1fr 1fr 1fr; grid-template-rows: 1fr 1fr; transition: opacity .45s, transform .7s var(--quint); }
+.win.busca .bento, .win.busca .centro h1 { visibility: hidden; }
+.win.busca .bento { opacity: 0; transform: translateY(60px) scale(.97); pointer-events: none; }
+.t { position: relative; border-radius: 22px; overflow: hidden; padding: 20px; cursor: pointer; transform-style: preserve-3d; transition: transform .5s var(--back);
+     display: flex; flex-direction: column; justify-content: flex-end; }
+.t::after { content: ""; position: absolute; inset: 0; border-radius: 22px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); pointer-events: none; }
+.t .lz { position: absolute; inset: 0; background: radial-gradient(circle at var(--x, 50%) var(--y, 50%), rgba(255,255,255,.18), transparent 50%); opacity: 0; transition: opacity .3s; }
+.t:hover .lz { opacity: 1; }
+.t b { position: relative; font-size: 19px; font-weight: 800; letter-spacing: -.3px; } .t span.d { position: relative; font-size: 12px; color: rgba(255,255,255,.7); margin-top: 3px; }
+.t .ics { position: absolute; top: 18px; right: 18px; display: flex; }
+.t .ics img { width: 40px; margin-left: -10px; filter: drop-shadow(0 6px 10px rgba(0,0,0,.4)); transition: transform .5s var(--back); }
+.t:hover .ics img:nth-child(1) { transform: translate(-8px, 4px) rotate(-10deg); } .t:hover .ics img:nth-child(3) { transform: translate(8px, 4px) rotate(10deg); }
+.t.g { grid-row: span 2; } .t.g b { font-size: 28px; } .t.g .ics { top: 50px; left: 34px; right: auto; } .t.g .ics img { width: 88px; margin-left: -18px; }
+.t.g .ics img:nth-child(2) { transform: translateY(-10px); }
+.t .num { position: absolute; left: 20px; top: 18px; font: 600 11px JBM; letter-spacing: .2em; color: rgba(255,255,255,.6); }
+/* resultados */
+.res { position: absolute; left: 50%; width: 820px; margin-left: -410px; top: 96px; bottom: 20px; display: flex; flex-direction: column; gap: 10px; opacity: 0; pointer-events: none; transition: opacity .3s; }
+.win.busca .res { opacity: 1; pointer-events: auto; }
+.intento { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-radius: 16px; background: linear-gradient(90deg, rgba(106,92,255,.16), rgba(177,77,255,.06)); border: 1px solid rgba(106,92,255,.28); font-size: 14px; color: var(--fg2); }
+.intento .s { color: #b9b2ff; } .intento b { color: #fff; }
+.r { display: flex; align-items: center; gap: 16px; padding: 14px 16px; border-radius: 18px; background: var(--card); border: 1px solid var(--line); transition: transform .4s var(--back), border-color .3s; }
+.r:hover { transform: translateX(6px); border-color: rgba(106,92,255,.4); }
+.r img { width: 54px; } .r .tx { flex: 1; } .r b { font-size: 16px; } .r .tx div { font-size: 13px; color: var(--mut); margin-top: 3px; }
+.r .tags { display: flex; gap: 6px; margin-top: 8px; } .r .tags span { font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 8px; background: var(--high); color: var(--fg2); }
+.r .tags span.v { color: var(--ok); background: rgba(92,225,185,.12); }
+.r .tags span.match { color: #c5c0ff; background: rgba(106,92,255,.18); }
+.r .get { height: 38px; padding: 0 18px; border-radius: 19px; font-weight: 700; font-size: 14px; background: #fff; color: #111; position: relative; overflow: hidden; min-width: 98px; transition: min-width .5s var(--back), background .3s, color .3s; }
+.r .get i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: var(--grad); opacity: .9; }
+.r .get.carga { background: var(--high); color: #fff; } .r .get.ok { background: rgba(92,225,185,.15); color: var(--ok); }
+.r .get span { position: relative; }
+/* isla de descargas */
+.isla { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); height: 44px; min-width: 44px; padding: 0 6px; border-radius: 22px; background: #000;
+        display: flex; align-items: center; gap: 10px; box-shadow: 0 14px 40px rgba(0,0,0,.6), inset 0 0 0 1px rgba(255,255,255,.08); z-index: 8;
+        transition: all .6s var(--back); overflow: hidden; white-space: nowrap; }
+.isla.oculta { transform: translate(-50%, 90px); }
+.isla img { width: 30px; flex: none; } .isla .tx { font-size: 13px; font-weight: 600; } .isla .tx small { color: var(--mut); font-weight: 500; margin-left: 6px; }
+.isla svg { width: 30px; height: 30px; flex: none; transform: rotate(-90deg); margin-right: 4px; }
+.isla.grande { height: 64px; border-radius: 32px; padding: 0 12px; min-width: 360px; }
+.isla.grande img { width: 40px; }
+.isla .bar { position: absolute; left: 0; bottom: 0; height: 2px; background: var(--grad); }
+</style></head><body>
+<div class="win" id="win">
+  <div class="aura"></div><div class="malla"></div>
+  <div class="top">
+    <div class="logo"><img src="a/quantum-store.svg">Quantum Store</div>
+    <div class="tabs" id="tabs"><span class="ind"></span><button class="on">Explorar</button><button>Juegos</button><button>Tus apps</button><button>Actualizaciones</button></div>
+    <button class="ib"><span class="s">notifications</span><span class="pt"></span></button>
+  </div>
+  <div class="escena">
+    <div class="centro">
+      <h1 class="ent">¿Qué quieres <em>hacer</em> hoy?</h1>
+      <div class="campo ent" style="--i:2"><span class="s">search</span><input id="q" autocomplete="off"><div class="ph" id="ph"></div><kbd>Ctrl K</kbd>
+        <button class="ir" id="ir"><span class="s">arrow_forward</span></button></div>
+      <div class="suger ent" style="--i:3">
+        <button data-q="algo como Photoshop"><span class="s" style="font-size:16px">auto_awesome</span>algo como Photoshop</button>
+        <button data-q="editar videos para TikTok"><span class="s" style="font-size:16px">movie</span>editar videos para TikTok</button>
+        <button data-q="hacer trabajos del colegio"><span class="s" style="font-size:16px">school</span>trabajos del colegio</button>
+        <button data-q="hablar con mis amigos"><span class="s" style="font-size:16px">forum</span>hablar con amigos</button></div>
+    </div>
+    <div class="bento" id="bento">
+      <div class="t g ent" style="--i:4;background:radial-gradient(circle at 80% 10%,#B14DFF,transparent 60%),radial-gradient(circle at 10% 90%,#4FD8FF,transparent 55%),#2a1f6e">
+        <div class="lz"></div><span class="num">COLECCIÓN</span><div class="ics"><img src="a/ico/krita.svg"><img src="a/ico/Blender.svg"><img src="a/ico/kdenlive.svg"></div>
+        <b>Para crear</b><span class="d">Dibujo, 3D, video y música. Lo que usan los profesionales, gratis.</span>
+        <button class="btn" style="position:relative;margin-top:14px;align-self:flex-start;background:#fff;color:#111">Ver colección<span class="s">arrow_forward</span></button></div>
+      <div class="t ent" style="--i:5;background:linear-gradient(135deg,#ff8a5b,#e0407b)"><div class="lz"></div><div class="ics"><img src="a/ico/steam.svg"><img src="a/ico/heroic.svg"><img src="a/ico/lutris.svg"></div><b>Jugar</b><span class="d">Steam, Epic y GOG</span></div>
+      <div class="t ent" style="--i:6;background:linear-gradient(135deg,#1f9e6e,#0e5d6b)"><div class="lz"></div><div class="ics"><img src="a/ico/libreoffice-writer.svg"><img src="a/ico/onlyoffice-desktopeditors.svg"><img src="a/ico/obsidian.svg"></div><b>Estudiar</b><span class="d">Documentos y apuntes</span></div>
+      <div class="t ent" style="--i:7;background:linear-gradient(135deg,#5865F2,#3b2a9e)"><div class="lz"></div><div class="ics"><img src="a/ico/discord.svg"><img src="a/ico/telegram.svg"><img src="a/ico/signal-desktop.svg"></div><b>Conversar</b><span class="d">Chat, voz y llamadas</span></div>
+      <div class="t ent" style="--i:8;background:linear-gradient(135deg,#232230,#16151f)"><div class="lz"></div><div class="ics"><img src="a/ico/com.usebottles.bottles.svg"></div><b>Apps de Windows</b><span class="d">Abre .exe con un doble clic</span></div>
+      <div class="t ent" style="--i:9;background:linear-gradient(135deg,#ea7600,#a33d00)"><div class="lz"></div><div class="ics"><img src="a/ico/com.obsproject.Studio.svg"><img src="a/ico/audacity.svg"></div><b>Streamear</b><span class="d">Graba y transmite</span></div>
+      <div class="t ent" style="--i:10;background:linear-gradient(135deg,#1DB954,#0a6b31)"><div class="lz"></div><div class="ics"><img src="a/ico/spotify-client.svg"><img src="a/ico/vlc.svg"></div><b>Música y video</b><span class="d">Escucha y mira</span></div>
+    </div>
+    <div class="res" id="res"></div>
+  </div>
+  <div class="isla oculta" id="isla"><svg viewBox="0 0 30 30"><circle cx="15" cy="15" r="12" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="3"/>
+    <circle id="iaro" cx="15" cy="15" r="12" fill="none" stroke="#6A5CFF" stroke-width="3" stroke-linecap="round" stroke-dasharray="75.4" stroke-dashoffset="75.4"/></svg>
+    <img id="iimg"><div class="tx" id="itx"></div><div class="bar" id="ibar"></div></div>
+</div>
+<div class="nota"><b>Quantum Store · Propuesta B «Spotlight»</b> · escribe lo que quieres hacer (prueba «algo como Photoshop») o toca una sugerencia · Esc para volver · «Obtener» abre la isla de descargas</div>
+<script>
+const win = document.getElementById("win"), q = document.getElementById("q"), ph = document.getElementById("ph"), res = document.getElementById("res");
+// texto de ejemplo que va rotando
+const EJ = ["algo como Photoshop", "un programa para editar videos", "jugar con mis amigos", "hacer una presentación", "grabar mi pantalla", "abrir un .exe de Windows"];
+let ei = 0; function rotar() { if (q.value) return; ph.innerHTML = `<span>Prueba: «${EJ[ei++ % EJ.length]}»</span>`; } rotar(); setInterval(rotar, 2600);
+q.oninput = () => { ph.style.opacity = q.value ? 0 : 1; };
+// intención → resultados
+const INT = [
+  { k: /photo|foto|retoc|imagen|dibuj/i, t: "Buscas un <b>editor de fotos</b>, como Photoshop en Windows", r: [
+    ["gimp", "GIMP", "Retoque de fotos con capas, máscaras y filtros. El más parecido a Photoshop.", ["Se parece a Photoshop", "Flathub verificada", "Gratis"]],
+    ["krita", "Krita", "Ideal si dibujas con tableta. Pinceles realistas y animación.", ["Para dibujar", "Flathub verificada"]],
+    ["darktable", "darktable", "Revela fotos RAW de tu cámara, como Lightroom.", ["Se parece a Lightroom", "Flathub"]],
+    ["pinta", "Pinta", "Simple y liviano, como Paint.NET.", ["Fácil", "Arch"]]] },
+  { k: /video|tiktok|youtube|edit/i, t: "Buscas <b>editar videos</b>", r: [
+    ["kdenlive", "Kdenlive", "Línea de tiempo, efectos, títulos y exporta para TikTok o YouTube.", ["Se parece a Premiere", "Flathub verificada", "Gratis"]],
+    ["shotcut", "Shotcut", "Más simple, ideal para empezar.", ["Fácil", "Flathub"]],
+    ["com.obsproject.Studio", "OBS Studio", "Graba tu pantalla o tu juego para después editarlo.", ["Grabar", "Flathub verificada"]]] },
+  { k: /coleg|estudi|trabaj|document|presenta|word|office/i, t: "Buscas <b>hacer trabajos</b>: documentos, planillas y presentaciones", r: [
+    ["libreoffice-writer", "LibreOffice", "Abre y guarda archivos de Word, Excel y PowerPoint.", ["Se parece a Office", "Arch", "Gratis"]],
+    ["onlyoffice-desktopeditors", "ONLYOFFICE", "Se ve casi igual que Office.", ["Se parece a Office", "Flathub"]],
+    ["obsidian", "Obsidian", "Apuntes ordenados con enlaces entre ellos.", ["Apuntes", "Flathub"]]] },
+  { k: /.*/, t: "Buscas <b>hablar con tus amigos</b>", r: [
+    ["discord", "Discord", "Chat, voz y servidores. Comparte pantalla mientras juegas.", ["Más usado", "Flathub verificada"]],
+    ["telegram", "Telegram", "Mensajes y grupos, en el PC y el celular.", ["Flathub verificada"]],
+    ["signal-desktop", "Signal", "Mensajes privados, cifrados de punta a punta.", ["Privado", "Flathub"]],
+    ["whatsapp", "WhatsApp", "Tus chats de WhatsApp en el escritorio.", ["Flathub"]]] }];
+function buscar(texto) {
+  if (!texto.trim()) return;
+  q.value = texto; ph.style.opacity = 0; win.classList.add("busca");
+  const it = INT.find(i => i.k.test(texto));
+  res.innerHTML = `<div class="intento ent" style="--i:1"><span class="s">auto_awesome</span><span>${it.t}. Esto es lo que te recomendamos:</span></div>` +
+    it.r.map(([ic, n, d, tags], i) => `<div class="r ent" style="--i:${2 + i}"><img src="a/ico/${ic}.svg"><div class="tx"><b>${n}</b><div>${d}</div>
+      <div class="tags">${tags.map((t, j) => `<span class="${/Se parece/.test(t) ? "match" : /verificada/.test(t) ? "v" : ""}">${t}</span>`).join("")}</div></div>
+      <button class="get" data-ic="${ic}" data-n="${n}"><i></i><span>Obtener</span></button></div>`).join("");
+  res.querySelectorAll(".get").forEach(b => b.onclick = () => obtener(b));
+}
+function volver() { win.classList.remove("busca"); q.value = ""; ph.style.opacity = 1; }
+document.getElementById("ir").onclick = () => buscar(q.value);
+q.onkeydown = e => { if (e.key === "Enter") buscar(q.value); };
+addEventListener("keydown", e => { if (e.key === "Escape") volver(); if (e.key === "k" && e.ctrlKey) { e.preventDefault(); q.focus(); } });
+document.querySelectorAll(".suger button").forEach(b => b.onclick = () => buscar(b.dataset.q));
+// isla de descargas que crece y se encoge
+const isla = document.getElementById("isla");
+function obtener(b) {
+  if (b.classList.contains("carga") || b.classList.contains("ok")) return;
+  b.classList.add("carga"); b.querySelector("span").textContent = "0 %";
+  document.getElementById("iimg").src = `a/ico/${b.dataset.ic}.svg`;
+  isla.classList.remove("oculta"); isla.classList.add("grande");
+  let p = 0; const t = setInterval(() => { p = Math.min(100, p + 1.6 + Math.random() * 2);
+    b.querySelector("i").style.width = p + "%"; b.querySelector("span").textContent = Math.round(p) + " %";
+    document.getElementById("iaro").style.strokeDashoffset = 75.4 * (1 - p / 100); document.getElementById("ibar").style.width = p + "%";
+    document.getElementById("itx").innerHTML = isla.classList.contains("grande") ? `Instalando ${b.dataset.n}<small>${Math.round(p * 1.8)} de 180 MB</small>` : "";
+    if (p > 30) isla.classList.remove("grande");
+    if (p >= 100) { clearInterval(t); b.classList.remove("carga"); b.classList.add("ok"); b.querySelector("i").style.width = 0; b.querySelector("span").textContent = "Abrir";
+      isla.classList.add("grande"); document.getElementById("itx").innerHTML = `${b.dataset.n} está lista<small>Ábrela desde Inicio</small>`;
+      setTimeout(() => { isla.classList.remove("grande"); setTimeout(() => isla.classList.add("oculta"), 500); }, 2200); } }, 60);
+}
+// bento con inclinación y luz que sigue al mouse
+document.querySelectorAll(".t").forEach(t => { t.onmousemove = e => { const r = t.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+  t.style.setProperty("--x", x * 100 + "%"); t.style.setProperty("--y", y * 100 + "%"); t.style.transform = `perspective(800px) rotateY(${(x - .5) * 8}deg) rotateX(${(.5 - y) * 8}deg) scale(1.02)`; };
+  t.onmouseleave = () => t.style.transform = ""; });
+const tabs = document.getElementById("tabs"), ind = tabs.querySelector(".ind");
+const pon = () => { const b = tabs.querySelector(".on"); ind.style.left = b.offsetLeft + "px"; ind.style.width = b.offsetWidth + "px"; };
+tabs.querySelectorAll("button").forEach(b => b.onclick = () => { tabs.querySelector(".on").classList.remove("on"); b.classList.add("on"); pon(); }); setTimeout(pon, 50);
+function escalar() { win.style.setProperty("--esc", Math.min(1, innerWidth / 1320, innerHeight / 840)); }
+addEventListener("resize", escalar); escalar();
+</script></body></html>

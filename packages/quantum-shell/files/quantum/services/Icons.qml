@@ -4,6 +4,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import qs.services
+import "../components/IconSource.js" as IconSource
 
 // Paquetes de íconos (bienvenida y Personalizar → Colores y fondo). Vienen del repo
 // [quantum]: el que no está instalado se descarga al elegirlo (pide la contraseña).
@@ -13,16 +14,18 @@ Singleton {
     id: root
 
     readonly property var packs: [
-        { id: "papirus", name: "Papirus", desc: "Los de siempre: claros y completos.", pkg: "papirus-icon-theme", size: "" },
-        { id: "tela", name: "Tela", desc: "Redondeados y muy coloridos.", pkg: "tela-icon-theme", size: "19 MB" },
-        { id: "fluent", name: "Fluent", desc: "Como Windows 11.", pkg: "fluent-icon-theme", size: "11 MB" },
-        { id: "whitesur", name: "WhiteSur", desc: "Como macOS.", pkg: "whitesur-icon-theme", size: "10 MB" },
-        { id: "colloid", name: "Colloid", desc: "Planos, suaves y modernos.", pkg: "colloid-icon-theme", size: "21 MB" },
-        { id: "candy", name: "Candy", desc: "Degradados de neón, para gamers.", pkg: "candy-icons-git", size: "2 MB" },
+        { id: "papirus", name: I18n.t("Papirus"), desc: I18n.t("Los de siempre: claros y completos."), pkg: "papirus-icon-theme", size: "" },
+        { id: "tela", name: I18n.t("Tela"), desc: I18n.t("Redondeados y muy coloridos."), pkg: "tela-icon-theme", size: I18n.t("19 MB") },
+        { id: "fluent", name: I18n.t("Fluent"), desc: I18n.t("Como Windows 11."), pkg: "fluent-icon-theme", size: I18n.t("11 MB") },
+        { id: "whitesur", name: I18n.t("WhiteSur"), desc: I18n.t("Como macOS."), pkg: "whitesur-icon-theme", size: I18n.t("10 MB") },
+        { id: "colloid", name: I18n.t("Colloid"), desc: I18n.t("Planos, suaves y modernos."), pkg: "colloid-icon-theme", size: I18n.t("21 MB") },
+        { id: "candy", name: I18n.t("Candy"), desc: I18n.t("Degradados de neón, para gamers."), pkg: "candy-icons-git", size: I18n.t("2 MB") },
     ]
     readonly property string current: Settings.appearance.iconTheme || "papirus"
     property var installed: ({ papirus: true })
     property string installing: ""
+
+    function src(name: var, fallback: string): string { return IconSource.resolve(name, fallback); }
 
     function preview(id: string): string {
         return Quickshell.shellDir + "/assets/icon-previews/" + id + "-" + (Serp.on ? "pink" : "purple") + ".png";
@@ -34,8 +37,8 @@ Singleton {
         if (!pk) return;
         if (installed[id]) { Settings.set("appearance", "iconTheme", id); return; }
         installing = id;
-        Quickshell.execDetached(["notify-send", "-a", "Quantum", "-i", "folder-download", "Descargando los íconos " + pk.name,
-                                 "Te pedirá tu contraseña. El escritorio se recarga un segundo al terminar."]);
+        Quickshell.execDetached(["notify-send", "-a", "Quantum", "-i", "folder-download", I18n.t("Descargando los íconos ") + pk.name,
+                                 I18n.t("Te pedirá tu contraseña. El escritorio se recarga un segundo al terminar.")]);
         install.command = ["pkexec", "pacman", "-S", "--needed", "--noconfirm", pk.pkg];
         install.running = true;
     }
@@ -63,8 +66,8 @@ Singleton {
                 const inst = Object.assign({}, root.installed); inst[pk.id] = true; root.installed = inst;
                 Settings.set("appearance", "iconTheme", pk.id);
             } else if (pk) {
-                Quickshell.execDetached(["notify-send", "-a", "Quantum", "-i", "dialog-warning", "No se pudieron descargar los íconos " + pk.name,
-                                         "Revisa tu internet e inténtalo de nuevo en Personalizar → Colores y fondo."]);
+                Quickshell.execDetached(["notify-send", "-a", "Quantum", "-i", "dialog-warning", I18n.t("No se pudieron descargar los íconos ") + pk.name,
+                                         I18n.t("Revisa tu internet e inténtalo de nuevo en Personalizar → Colores y fondo.")]);
             }
             root.installing = "";
         }

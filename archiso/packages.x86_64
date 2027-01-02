@@ -58,6 +58,13 @@ openssh
 avahi
 nss-mdns
 cups
+system-config-printer
+cups-pk-helper
+ghostscript
+gutenprint
+foomatic-db-engine
+foomatic-db-gutenprint-ppds
+hplip
 reflector
 
 # ---- Audio
@@ -108,6 +115,10 @@ qt6ct
 qt5ct
 adw-gtk-theme
 adwaita-cursors
+breeze-cursors
+capitaine-cursors
+vimix-cursors
+xcursor-vanilla-dmz
 nwg-look
 upower
 rtkit
@@ -117,6 +128,7 @@ grim
 slurp
 swappy
 wl-clipboard
+wtype
 cliphist
 brightnessctl
 playerctl
@@ -126,7 +138,10 @@ polkit
 flatpak
 quantum-store
 quantum-foton
+quantum-andromeda
 quantum-cronos
+quantum-salud
+quantum-link
 quantum-ayuda
 quantum-drivers
 yay-bin

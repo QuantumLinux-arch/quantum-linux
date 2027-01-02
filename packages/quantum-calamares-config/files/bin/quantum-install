@@ -27,10 +27,29 @@ keep=WAYLAND_DISPLAY,XDG_RUNTIME_DIR,XDG_SESSION_TYPE,XDG_CURRENT_DESKTOP,DISPLA
     env | grep -E "^(WAYLAND_DISPLAY|XDG_RUNTIME_DIR|DISPLAY|QT_QPA_PLATFORM|XDG_SESSION_TYPE)="
 } > "$log"
 
+# Instalar junto a Windows: antes se revisa que Windows se pueda achicar (hibernación, BitLocker, espacio)
+# Solo «Cancelar» (código 10) detiene la instalación. Si la revisión falla por cualquier otra cosa (no abre su
+# ventana, un disco raro…), se anota y se abre el instalador igual: antes se cerraba en silencio (reporte #26).
+if [ -x /usr/lib/quantum/quantum-windows-check ]; then
+    sudo --preserve-env="$keep" /usr/lib/quantum/quantum-windows-check >> "$log" 2>&1
+    check=$?
+    [ $check -eq 10 ] && exit 0
+    [ $check -ne 0 ] && echo "== la revisión de Windows terminó con código $check: se abre el instalador igual" >> "$log"
+fi
+
+intro_pid=
+if [ -n "${WAYLAND_DISPLAY:-}" ] && [ -x /usr/lib/quantum/quantum-install-intro ]; then
+    /usr/lib/quantum/quantum-install-intro >> "$log" 2>&1 &
+    intro_pid=$!
+fi
+
 sudo --preserve-env="$keep" calamares "$@" >> "$log" 2>&1
 status=$?
 
 if [ $status -ne 0 ]; then
+    if [ -n "$intro_pid" ]; then
+        kill "$intro_pid" 2>/dev/null
+    fi
     notify-send -u critical -a "Instalador" "No se pudo abrir el instalador" \
         "Código $status. El detalle está en $log" 2>/dev/null
     echo "El instalador terminó con código $status. Revisa $log" >&2

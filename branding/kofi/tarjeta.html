@@ -1,0 +1,40 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+@font-face{font-family:Manrope;src:url(fonts/manrope.woff2) format('woff2');font-weight:200 800}
+@font-face{font-family:Inter;src:url(fonts/inter.woff2) format('woff2');font-weight:100 900}
+@font-face{font-family:Parisienne;src:url(fonts/parisienne.woff2) format('woff2')}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:1200px;height:630px;overflow:hidden;background:#0b0f14}
+.c{position:relative;width:1200px;height:630px;overflow:hidden;
+ background:radial-gradient(55% 75% at 22% 50%,rgba(92,225,185,.20),transparent 62%),radial-gradient(60% 80% at 92% 18%,rgba(123,92,255,.30),transparent 60%),radial-gradient(70% 60% at 70% 115%,rgba(177,77,255,.18),transparent 65%),#0b0f14}
+canvas{position:absolute;inset:0}
+.orb{position:absolute;left:-60px;top:110px;width:620px;height:420px;border:2px solid rgba(159,245,221,.18);border-radius:50%;transform:rotate(-18deg)}
+.orb2{position:absolute;left:40px;top:40px;width:420px;height:560px;border:1.5px solid rgba(184,166,255,.14);border-radius:50%;transform:rotate(28deg)}
+.logo{position:absolute;left:95px;top:150px;width:330px;height:330px;filter:drop-shadow(0 0 45px rgba(120,140,255,.55))}
+.dot{position:absolute;width:14px;height:14px;border-radius:50%;background:#e8fff7;box-shadow:0 0 18px #9ff5dd,0 0 40px #5ce1b9}
+.r{position:absolute;left:520px;top:118px;width:640px}
+.kk{font:600 17px Inter;letter-spacing:.24em;text-transform:uppercase;color:#8b9c97}
+.h{font:800 82px Manrope;letter-spacing:-.045em;line-height:.95;color:#f2f7f5;margin-top:18px}
+.s{font:400 74px Parisienne;color:#5ce1b9;line-height:1;margin-top:4px;text-shadow:0 0 26px rgba(92,225,185,.55)}
+.chips{display:flex;gap:10px;margin-top:30px}
+.chip{font:600 19px Inter;color:#c3d0cc;padding:9px 18px;border-radius:999px;background:rgba(255,255,255,.06);border:1.5px solid rgba(255,255,255,.10)}
+.btn{display:inline-flex;align-items:center;gap:12px;margin-top:30px;padding:16px 30px;border-radius:999px;background:#5ce1b9;color:#0f1a17;font:800 26px Manrope;box-shadow:0 12px 40px rgba(92,225,185,.35)}
+.btn svg{width:26px;height:26px}
+.url{position:absolute;right:42px;bottom:30px;font:600 17px Inter;color:#6f7f7a;letter-spacing:.06em}
+</style></head><body><div class="c">
+<canvas id="st" width="1200" height="630"></canvas>
+<div class="orb"></div><div class="orb2"></div>
+<img class="logo" src="logo.png">
+<div class="dot" style="left:470px;top:250px"></div><div class="dot" style="left:60px;top:430px;width:10px;height:10px"></div>
+<div class="r">
+ <div class="kk">Quantum Linux · Ko-fi</div>
+ <div class="h">Apoya a<br>Quantum Linux</div>
+ <div class="s">hecho con la comunidad</div>
+ <div class="chips"><span class="chip">Gratis</span><span class="chip">En español</span><span class="chip">Sin anuncios</span></div>
+ <div class="btn"><svg viewBox="0 0 24 24" fill="#0f1a17"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>Apoyar el proyecto</div>
+</div>
+<div class="url">quantumlinux-arch.github.io</div>
+</div>
+<script>
+const c=document.getElementById('st').getContext('2d');let s=7;const r=()=>(s=(s*16807)%2147483647)/2147483647;
+for(let i=0;i<230;i++){const x=r()*1200,y=r()*630,k=r(),a=.15+r()*.6;c.fillStyle=k<.15?`rgba(159,245,221,${a})`:k<.3?`rgba(184,166,255,${a})`:`rgba(235,240,245,${a})`;c.beginPath();c.arc(x,y,.5+r()*1.6,0,6.283);c.fill();}
+</script></body></html>

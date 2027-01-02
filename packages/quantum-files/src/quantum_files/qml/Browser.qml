@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls.Basic
 
 // Contenido de una carpeta, en cuadrícula (miniaturas) o en lista (detalles).
 // Selección como en Windows: clic, Ctrl + clic, Mayús + clic y arrastrar un recuadro
@@ -10,8 +11,8 @@ Item {
     property string folder: ""            // carpeta donde caen los archivos soltados ("" = no se puede)
     property bool trashMode: false
     property bool searchMode: false
-    property string emptyText: "Esta carpeta está vacía"
-    property string emptyHint: "Arrastra archivos aquí o usa «Nuevo»."
+    property string emptyText: tr.t("Esta carpeta está vacía")
+    property string emptyHint: tr.t("Arrastra archivos aquí o usa «Nuevo».")
     readonly property bool listMode: fm.prefs.view === "list"
     readonly property real zoom: fm.prefs.iconSize || 1
 
@@ -120,17 +121,26 @@ Item {
     function startDrag(entry) {
         if (!sel[entry.path]) { const s = {}; s[entry.path] = true; sel = s; selCount = 1; }
         const uris = fm.uriList(selectedPaths());
-        dragProxy.Drag.mimeData = { "text/uri-list": uris.join("\r\n") };
+        // las rutas también en un formato propio: entre Archivos y el escritorio no dependen del portal de archivos
+        dragProxy.Drag.mimeData = { "text/uri-list": uris.join("\r\n"), "application/x-quantum-paths": selectedPaths().join("\n") };
         dragProxy.Drag.imageSource = "";
         br.dragging = true;
         dragProxy.Drag.active = true;
     }
     function handleDrop(drop, dest) {
         if (!dest || !drop.hasUrls) return;
-        const paths = fm.localPaths(drop.urls).filter(p => p !== dest);
+        let paths = drop.formats.indexOf("application/x-quantum-paths") >= 0
+            ? drop.getDataAsString("application/x-quantum-paths").split("\n").filter(p => p.indexOf("/") === 0)
+            : fm.localPaths(drop.urls);
+        // desde otra app de Qt (p. ej. el escritorio) llega la clave del portal de archivos en vez de las rutas
+        if (!paths.length && drop.formats.indexOf("application/vnd.portal.filetransfer") >= 0)
+            paths = fm.portalPaths(drop.getDataAsString("application/vnd.portal.filetransfer") || drop.getDataAsString("text/uri-list"));
+        paths = paths.filter(p => p !== dest);
         if (!paths.length) return;
-        // desde esta misma ventana se mueve (Ctrl = copiar); desde otras apps se copia
-        const copy = !br.dragging || (drop.modifiers & Qt.ControlModifier);
+        // como en Windows: dentro del mismo disco (tu carpeta personal) se mueve, desde otro disco o USB se copia;
+        // Ctrl siempre copia. Desde esta misma ventana siempre se mueve.
+        const sameDisk = dest.indexOf(fm.home + "/") === 0 && paths.every(p => p.indexOf(fm.home + "/") === 0);
+        const copy = (drop.modifiers & Qt.ControlModifier) || (!br.dragging && !sameDisk);
         drop.acceptProposedAction();
         br.dropped(paths, dest, copy);
     }
@@ -146,15 +156,39 @@ Item {
         cellWidth: br.listMode ? width : Math.round(176 * br.zoom)
         cellHeight: br.listMode ? 44 : Math.round(176 * br.zoom) + 4
         boundsBehavior: Flickable.StopAtBounds
-        interactive: false                    // la rueda sigue funcionando; arrastrar = recuadro
+        interactive: false                    // arrastrar = recuadro de selección
+        // rueda y touchpad: el ángulo de la rueda si viene; si no (mouse de alta resolución y touchpads en Wayland
+        // mandan solo píxeles), los píxeles. Antes solo se leía el ángulo y en esos equipos no se movía.
+        WheelHandler {
+            target: null                      // solo desplaza (no escala ni mueve la vista)
+            // cualquier dispositivo: algunos touchpads llegan como «desconocidos» o como mouse y se descartaban (#105)
+            acceptedDevices: PointerDevice.AllDevices
+            onWheel: e => {
+                // Si vienen píxeles (touchpad con dos dedos, mouse de alta resolución) se usan esos: el «ángulo» de un
+                // touchpad es chiquito y casi no movía la vista (#36, #105). Rueda común: el ángulo (120 por muesca).
+                const dy = e.pixelDelta.y !== 0 ? e.pixelDelta.y * 1.6 : e.angleDelta.y * 1.2;
+                view.contentY = Math.max(view.originY, Math.min(view.contentY - dy,
+                                         view.originY + Math.max(0, view.contentHeight - view.height)));
+            }
+        }
+        // barra de desplazamiento visible (Discord: «el navegador de archivos no tiene barra para bajar»)
+        ScrollBar.vertical: ScrollBar {
+            id: vbar
+            policy: view.contentHeight > view.height ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+            width: hovered || pressed ? 12 : 8
+            Behavior on width { NumberAnimation { duration: 140 } }
+            background: Item {}
+            contentItem: Rectangle {
+                implicitWidth: 8
+                radius: width / 2
+                color: vbar.pressed ? theme.accent : theme.alpha(theme.fg, vbar.hovered ? 0.45 : 0.25)
+                Behavior on color { ColorAnimation { duration: 140 } }
+            }
+        }
         header: br.listMode ? listHeader : null
         cacheBuffer: 600
         delegate: br.listMode ? rowDelegate : tileDelegate
 
-        WheelHandler {
-            onWheel: e => view.contentY = Math.max(view.originY, Math.min(view.contentY - e.angleDelta.y * 1.2,
-                                                   view.originY + Math.max(0, view.contentHeight - view.height)))
-        }
 
         // recuadro de selección sobre el espacio vacío (coordenadas del contenido)
         MouseArea {
@@ -350,7 +384,7 @@ Item {
             Row {
                 x: 18; anchors.verticalCenter: parent.verticalCenter
                 Repeater {
-                    model: [["name", "Nombre"], ["mtime", "Modificado"], ["type", "Tipo"], ["size", "Tamaño"]]
+                    model: [["name", tr.t("Nombre")], ["mtime", tr.t("Modificado")], ["type", tr.t("Tipo")], ["size", tr.t("Tamaño")]]
                     Item {
                         required property var modelData
                         required property int index

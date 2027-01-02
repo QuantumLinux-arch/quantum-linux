@@ -1,0 +1,108 @@
+#!/usr/bin/bash
+# Aplica el límite de carga y lo guarda para el próximo arranque.
+set -euo pipefail
+
+state=/etc/quantum/battery-limit
+unit=quantum-battery-limit.service
+
+fail() {
+    echo "$1" >&2
+    exit 1
+}
+
+[[ $EUID == 0 ]] || fail "Se necesitan permisos de administrador."
+[[ $# == 1 ]] || fail "Indica 60, 80 o 100."
+case "$1" in
+    60|80|100|--restore) ;;
+    *) fail "Indica 60, 80 o 100." ;;
+esac
+
+exec 9>/run/lock/quantum-battery-limit.lock
+flock 9
+
+limit=$1
+if [[ $1 == --restore ]]; then
+    [[ -f "$state" ]] || exit 0
+    read -r limit < "$state"
+    case "$limit" in
+        60|80) ;;
+        100) exit 0 ;;
+        *) fail "El límite de carga guardado no es válido." ;;
+    esac
+fi
+
+# Respeta la relación inicio < fin, tanto al subir como al bajar el límite.
+write_thresholds() {
+    local bat=$1 end=$2 start=${3:-} current_end
+    read -r current_end < "$bat/charge_control_end_threshold" || return 1
+    if [[ -n $start ]] && (( start < current_end )); then
+        printf '%s\n' "$start" > "$bat/charge_control_start_threshold" || return 1
+        start=
+    fi
+    printf '%s\n' "$end" > "$bat/charge_control_end_threshold" || return 1
+    if [[ -n $start ]]; then
+        printf '%s\n' "$start" > "$bat/charge_control_start_threshold" || return 1
+    fi
+}
+
+batteries=() old_ends=() old_starts=()
+for bat in /sys/class/power_supply/BAT*; do
+    [[ -e "$bat/charge_control_end_threshold" ]] || continue
+    read -r end < "$bat/charge_control_end_threshold"
+    start=
+    if [[ -e "$bat/charge_control_start_threshold" ]]; then
+        read -r start < "$bat/charge_control_start_threshold"
+    fi
+    batteries+=("$bat")
+    old_ends+=("$end")
+    old_starts+=("$start")
+done
+if (( ${#batteries[@]} == 0 )); then
+    [[ $1 == --restore ]] && exit 0
+    fail "El equipo no admite un límite de carga."
+fi
+
+# Si falla un cambio, restaura los umbrales que ya se intentaron modificar.
+attempted=0
+tmp=
+cleanup() {
+    local result=$? i
+    if (( result != 0 )); then
+        for ((i = attempted - 1; i >= 0; i--)); do
+            write_thresholds "${batteries[i]}" "${old_ends[i]}" "${old_starts[i]}" ||
+                echo "No se pudieron restaurar los umbrales de ${batteries[i]##*/}." >&2
+        done
+    fi
+    [[ -z $tmp ]] || rm -f -- "$tmp"
+}
+trap cleanup EXIT
+
+for i in "${!batteries[@]}"; do
+    attempted=$((i + 1))
+    start=
+    if (( limit < 100 )) && [[ -n ${old_starts[i]} ]]; then
+        start=$((limit - 5))
+    fi
+    write_thresholds "${batteries[i]}" "$limit" "$start" ||
+        fail "No se pudo aplicar el límite de carga a ${batteries[i]##*/}."
+done
+
+if [[ $1 != --restore ]]; then
+    install -d -m 0755 "${state%/*}"
+    tmp=$(mktemp "${state}.XXXXXX")
+    printf '%s\n' "$limit" > "$tmp"
+    if (( limit < 100 )); then
+        systemctl enable "$unit" || fail "No se pudo habilitar el servicio de límite de carga."
+    else
+        systemctl disable "$unit" || fail "No se pudo deshabilitar el servicio de límite de carga."
+    fi
+    if ! mv -fT -- "$tmp" "$state"; then
+        if [[ $(cat "$state" 2>/dev/null || true) =~ ^(60|80)$ ]]; then
+            systemctl enable "$unit"
+        else
+            systemctl disable "$unit"
+        fi
+        fail "No se pudo guardar el límite de carga."
+    fi
+    tmp=
+fi

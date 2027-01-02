@@ -1,0 +1,178 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+  @font-face { font-family: Inter; src: url(Inter.ttf); }
+  html, body { margin: 0; background: #000; overflow: hidden; }
+  canvas { display: block; }
+</style></head>
+<body><canvas id="c" width="1920" height="1080"></canvas>
+<script>
+// Animación de encendido de Quantum 3.0: cuatro ventanas que se transforman en el logo oficial.
+// Cada ventana es una superelipse |x/a|^n + |y/b|^n = 1 (n alto = cuadrado redondeado, n = 2 = elipse): la forma cambia
+// de manera continua. Tres ventanas se ahuecan y quedan como las órbitas del logo (104x38, giradas 90°, -30° y 30°);
+// la cuarta se ahueca y queda como el anillo del núcleo (radio 27). Después los electrones dibujan sus estelas: esos
+// cuadros los genera el propio generador del logo (branding/logo-3/logo3.py), así el final es el logo exacto.
+// Determinista: render(t) dibuja el cuadro del segundo t.
+const FR = new URLSearchParams(location.search).get('cuadros') || '/tmp/claude-1000/s/090243452530/scratchpad/logo-frames';
+const NF = 91;
+// ?ply: cuadros para Plymouth (sin el nombre, los puntos ni la respiración: los dibuja el tema)
+const PLY = new URLSearchParams(location.search).has('ply');
+const cv = document.getElementById('c'), g = cv.getContext('2d');
+const W = cv.width, H = cv.height, CX = W / 2, CY = H / 2 - 30;
+window.DUR = 6.6;
+const U = 2.5;                                  // px por unidad del logo (256 unidades = 640 px)
+const PANE = 70, GAP = 9;                       // medio lado de cada ventana y media separación (px)
+const RX = 104 * U, RY = 38 * U, TH = 2.6 * U;  // órbitas
+const NR = 27 * U, NTH = 3.4 * U;               // anillo del núcleo
+const N = 220;
+
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const lerp = (a, b, k) => a + (b - a) * k;
+const seg = (t, a, b) => clamp((t - a) / (b - a));
+const eio = k => k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+const eout = k => 1 - Math.pow(1 - k, 3);
+const eback = k => { const c = 1.4; return 1 + (c + 1) * Math.pow(k - 1, 3) + c * Math.pow(k - 1, 2); };
+const mixc = (c1, c2, k) => c1.map((v, i) => Math.round(lerp(v, c2[i], k)));
+const rgb = (c, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+const D2R = Math.PI / 180;
+
+function superelipse(a, b, n) {
+  const pts = [];
+  for (let i = 0; i < N; i++) {
+    const th = i / N * Math.PI * 2, c = Math.cos(th), s = Math.sin(th);
+    pts.push([a * Math.sign(c) * Math.pow(Math.abs(c), 2 / n), b * Math.sign(s) * Math.pow(Math.abs(s), 2 / n)]);
+  }
+  return pts;
+}
+function trazar(pts, cx, cy, rot, skew) {
+  const cr = Math.cos(rot), sr = Math.sin(rot);
+  pts.forEach(([x, y], i) => {
+    let X = x * cr - y * sr, Y = x * sr + y * cr;
+    Y += X * skew;
+    i ? g.lineTo(cx + X, cy + Y) : g.moveTo(cx + X, cy + Y);
+  });
+  g.closePath();
+}
+
+const AZ1 = [0, 170, 255], AZ2 = [0, 96, 205];
+const ORB1 = [120, 98, 255], ORB2 = [78, 60, 190];          // órbitas: violeta del logo, un poco más vivo
+const NUC1 = [143, 230, 255], NUC2 = [106, 92, 255];         // anillo del núcleo (degradado qc)
+const PANES = [
+  { x: -1, y: -1, rot: 150, d: 0.00 },                // arriba izquierda → órbita a -30° (con media vuelta)
+  { x: 1, y: -1, rot: -150, d: 0.06 },                // arriba derecha  → órbita a 30°
+  { x: -1, y: 1, rot: 90, d: 0.12 },                  // abajo izquierda → órbita vertical
+  { x: 1, y: 1, rot: 0, d: 0.18, nucleo: true },      // abajo derecha → anillo del núcleo
+];
+const T_ENC = 2.62, T_DIB = 1.35;                    // los electrones se encienden y dibujan durante T_DIB s
+
+const frames = [];
+let cargadas = 0;
+for (let i = 0; i < NF; i++) {
+  const im = new Image(); im.onload = () => { if (++cargadas === NF) arrancar(); };
+  im.src = `file://${FR}/f${String(i).padStart(3, '0')}.png`; frames.push(im);
+}
+
+window.render = function (t) {
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.globalAlpha = 1; g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
+  const skew = lerp(-0.12, 0, eio(seg(t, 1.0, 2.0)));
+
+  // halo de fondo
+  const halo = eout(seg(t, 2.3, 3.6));
+  if (halo > 0) {
+    const rg = g.createRadialGradient(CX, CY, 0, CX, CY, 460);
+    rg.addColorStop(0, `rgba(70,60,200,${.20 * halo})`); rg.addColorStop(.55, `rgba(110,60,220,${.05 * halo})`); rg.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = rg; g.fillRect(0, 0, W, H);
+  }
+
+  const dib = seg(t, T_ENC, T_ENC + T_DIB);           // avance del dibujo de las estelas
+  const fadeOrb = 1 - eio(seg(t, T_ENC + .25, T_ENC + T_DIB));   // las órbitas propias se van cuando las estelas las cubren
+  const fadeNuc = 1 - seg(t, T_ENC, T_ENC + .18);
+
+  for (const p of PANES) {
+    const ap = eback(seg(t, 0.15 + p.d * 1.3, 0.75 + p.d * 1.3));
+    if (ap <= 0) continue;
+    const t0 = 1.15 + p.d;
+    const k = eio(seg(t, t0, t0 + 1.4));
+    const ks = eout(seg(t, t0, t0 + 1.1));
+    const kc = eio(seg(t, t0 + .05, t0 + 1.35));
+    const kr = eio(seg(t, t0 + .25, t0 + 1.55));
+    const cx = lerp(CX + p.x * (PANE + GAP), CX, kc), cy = lerp(CY + p.y * (PANE + GAP), CY, kc);
+    const rot = lerp(0, p.rot, kr) * D2R;
+    const n = Math.exp(lerp(Math.log(9), Math.log(2), ks));
+    const fin1 = p.nucleo ? NUC1 : ORB1, fin2 = p.nucleo ? NUC2 : ORB2;
+    const col = mixc(AZ1, fin1, k), col2 = mixc(AZ2, fin2, k);
+    const sc = lerp(.82, 1, ap);
+    // tamaño exterior y grosor final del anillo
+    const R = p.nucleo ? NR + NTH / 2 : 0;
+    let a = lerp(PANE, p.nucleo ? R : RX + TH / 2, ks) * sc, b = lerp(PANE, p.nucleo ? R : RY + TH / 2, p.nucleo ? ks : Math.pow(ks, .7)) * sc;
+    const thFin = p.nucleo ? NTH : TH;
+    const vis = (p.nucleo ? fadeNuc : fadeOrb) * clamp(ap * 1.2);
+    if (vis <= 0) continue;
+
+    g.save();
+    g.globalAlpha = vis;
+    const fill = g.createLinearGradient(cx - a, cy - b, cx + a, cy + b);
+    fill.addColorStop(0, rgb(col)); fill.addColorStop(1, rgb(col2));
+    g.beginPath();
+    trazar(superelipse(a, b, n), cx, cy, rot, skew);
+    const th = lerp(Math.min(a, b), thFin, eio(seg(ks, .1, .85)));
+    const ia = Math.max(a - th, 0), ib = Math.max(b - th, 0);
+    if (ia > .5 && ib > .5) trazar(superelipse(ia, ib, n).reverse(), cx, cy, rot, skew);
+    g.shadowColor = rgb(col, p.nucleo ? .9 : .5); g.shadowBlur = p.nucleo ? 26 : lerp(30, 14, k);
+    g.fillStyle = fill; g.fill('evenodd');
+    g.shadowBlur = 0;
+    // reflejo de luz que barre las ventanas al aparecer
+    const sw = seg(t, 0.55, 1.15);
+    if (sw > 0 && sw < 1 && k < .3) {
+      g.save(); g.clip('evenodd');
+      const x = lerp(CX - 320, CX + 320, sw);
+      const lg = g.createLinearGradient(x - 80, 0, x + 80, 0);
+      lg.addColorStop(0, 'rgba(255,255,255,0)'); lg.addColorStop(.5, `rgba(255,255,255,${.4 * (1 - k / .3)})`); lg.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = lg; g.fillRect(0, 0, W, H); g.restore();
+    }
+    g.restore();
+  }
+
+  // onda de luz cuando se encienden los electrones
+  const ond = seg(t, T_ENC - .05, T_ENC + .75);
+  if (ond > 0 && ond < 1) {
+    g.save(); g.globalAlpha = (1 - ond) * .55;
+    g.strokeStyle = 'rgb(143,230,255)'; g.lineWidth = lerp(10, 1, ond); g.shadowColor = 'rgb(79,216,255)'; g.shadowBlur = 24;
+    g.beginPath(); g.arc(CX, CY, lerp(NR, 340, eout(ond)), 0, Math.PI * 2); g.stroke(); g.restore();
+  }
+
+  // el logo oficial: los electrones dibujan sus estelas
+  if (t >= T_ENC - .02) {
+    const fi = Math.round(eio(dib) * (NF - 1));
+    const sz = 256 * U;
+    g.save();
+    g.globalAlpha = seg(t, T_ENC - .02, T_ENC + .12);
+    g.drawImage(frames[fi], CX - sz / 2, CY - sz / 2, sz, sz);
+    // respiración suave cuando ya está completo
+    const res = seg(t, T_ENC + T_DIB, T_ENC + T_DIB + .4);
+    if (res > 0 && !PLY) {
+      g.globalCompositeOperation = 'lighter';
+      g.globalAlpha = res * (.10 + .08 * Math.sin((t - T_ENC - T_DIB) * 2.4));
+      g.drawImage(frames[NF - 1], CX - sz / 2, CY - sz / 2, sz, sz);
+    }
+    g.restore();
+  }
+
+  // nombre y puntos de carga
+  const tx = eout(seg(t, T_ENC + T_DIB - .2, T_ENC + T_DIB + .6));
+  if (tx > 0 && !PLY) {
+    g.save(); g.globalAlpha = tx;
+    g.font = '600 34px Inter'; g.textAlign = 'center'; g.fillStyle = '#fff';
+    g.letterSpacing = `${lerp(16, 7, tx)}px`;
+    g.fillText('Quantum Linux', CX, CY + 360 + lerp(14, 0, tx));
+    for (let i = 0; i < 3; i++) {
+      const pulso = .3 + .7 * Math.max(0, Math.sin((t * 2.2 - i * .25) * Math.PI));
+      g.fillStyle = `rgba(143,230,255,${pulso * tx})`;
+      g.beginPath(); g.arc(CX + (i - 1) * 20, CY + 412, 4.5, 0, Math.PI * 2); g.fill();
+    }
+    g.restore();
+  }
+};
+function arrancar() { document.fonts.load('600 30px Inter').then(() => document.fonts.ready).then(() => { window.render(0); window.listo = true; }); }
+</script></body></html>

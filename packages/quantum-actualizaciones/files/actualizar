@@ -1,0 +1,39 @@
+#!/bin/bash
+# La parte con permisos de Actualizaciones (se corre con pkexec). Actualiza los paquetes del sistema y de Quantum.
+# Escribe «ETAPA <nombre>» para que la ventana sepa en qué va y deja pasar la salida de pacman en inglés (LC_ALL=C),
+# que es la que la ventana sabe leer: «(3/45) upgrading mesa», «:: Running pre-transaction hooks…».
+# Antes de instalar, snap-pac guarda una instantánea del sistema (se puede volver atrás desde GRUB).
+# Códigos: 10 = no se pudo leer la lista de paquetes, 11 = falló la descarga, 12 = falló la instalación.
+export LC_ALL=C LANG=C
+# stdbuf: sin terminal, pacman guarda su salida y la ventana veía la descarga a saltos
+
+echo "ETAPA preparar"
+# otra instalación en curso (por ejemplo, en Quantum Store): esperar a que termine
+i=0
+while pgrep -x pacman >/dev/null; do
+    [ $i -eq 0 ] && echo "AVISO esperando"
+    i=$((i + 1)); [ $i -gt 300 ] && break; sleep 2
+done
+lock=/var/lib/pacman/db.lck
+if [ -e $lock ] && ! pgrep -x pacman >/dev/null; then
+    rm -f $lock && echo "AVISO bloqueo"
+fi
+if ! pacman -Sy --noprogressbar; then
+    echo "AVISO servidores"
+    command -v reflector >/dev/null && reflector --latest 20 --protocol https --sort rate --save /etc/pacman.d/mirrorlist
+    pacman -Syy --noprogressbar || exit 10
+fi
+# primero las llaves de Arch: con llaves vencidas la actualización falla por «firma inválida»
+pacman -S --needed --noconfirm --noprogressbar archlinux-keyring
+
+echo "ETAPA descargar"
+stdbuf -oL pacman -Suw --noconfirm --noprogressbar || exit 11
+
+echo "ETAPA instalar"
+stdbuf -oL pacman -Su --noconfirm --noprogressbar || exit 12
+
+# Cryogenic se retiró en la 2.8: se desinstala (al quitarlo, su servicio deja la CPU como estaba)
+if pacman -Q cryogenic >/dev/null 2>&1 && pacman -R --noconfirm cryogenic >/dev/null 2>&1; then
+    echo "AVISO cryogenic"
+fi
+echo "ETAPA fin"

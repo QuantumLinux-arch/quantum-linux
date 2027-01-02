@@ -8,7 +8,7 @@ Window {
     width: 1320; height: 820
     minimumWidth: 760; minimumHeight: 480
     visible: true
-    title: currentTitle + " — Archivos"
+    title: currentTitle + tr.t(" — Archivos")
     color: "transparent"
     flags: Qt.Window | Qt.FramelessWindowHint
 
@@ -30,13 +30,13 @@ Window {
     property bool showDetails: fm.prefs.details !== false
 
     function titleFor(p) {
-        if (p === "quantum:home") return "Inicio";
-        if (p === "quantum:recent") return "Recientes";
-        if (p === "quantum:favorites") return "Favoritos";
-        if (p === "quantum:trash") return "Papelera";
-        if (p === "quantum:search") return "Buscar «" + searchQuery + "»";
+        if (p === "quantum:home") return tr.t("Inicio");
+        if (p === "quantum:recent") return tr.t("Recientes");
+        if (p === "quantum:favorites") return tr.t("Favoritos");
+        if (p === "quantum:trash") return tr.t("Papelera");
+        if (p === "quantum:search") return tr.t("Buscar «") + searchQuery + "»";
         if (p === fm.home) return fm.userName;
-        if (p === "/") return "Quantum";
+        if (p === "/") return tr.t("Quantum");
         const pl = fm.places.find(x => x.path === p);
         if (pl) return pl.name;
         const dr = fm.drives.find(x => x.mount === p);
@@ -50,7 +50,7 @@ Window {
     function setTab(t) { const a = tabs.slice(); a[cur] = t; tabs = a; }
     function go(p, push) {
         if (!p) return;
-        if (p.indexOf("quantum:") !== 0 && !fm.isDir(p)) { toast("Esa carpeta no existe"); return; }
+        if (p.indexOf("quantum:") !== 0 && !fm.isDir(p)) { toast(tr.t("Esa carpeta no existe")); return; }
         if (p === path && push !== false) { reload(); return; }
         const t = Object.assign({}, tab);
         if (push !== false) { t.back = tab.back.concat([tab.path]).slice(-50); t.fwd = []; }
@@ -103,7 +103,7 @@ Window {
         function onDirChanged(p) { if (p === win.path) win.reload(); }
         function onToast(msg) { win.toast(msg); }
         function onJobFinished(title, err) {
-            win.toast(err ? (err === "Cancelado" ? "Cancelado" : err) : "Listo: " + title.charAt(0).toLowerCase() + title.slice(1));
+            win.toast(err ? (err === "Cancelado" ? tr.t("Cancelado") : err) : tr.t("Listo: ") + title.charAt(0).toLowerCase() + title.slice(1));
             if (win.path === "quantum:trash") win.reload();
         }
         function onPrefsChanged() { if (win.path === "quantum:favorites") win.reload(); }
@@ -124,7 +124,7 @@ Window {
     function openEntry(e) {
         if (!e) return;
         if (e.dir) { if (e.newTab) newTab(e.path); else go(e.path); }
-        else if (path === "quantum:trash") toast("Restáuralo para abrirlo");
+        else if (path === "quantum:trash") toast(tr.t("Restáuralo para abrirlo"));
         else fm.open([e.path]);
     }
     function copy() { const p = selPaths(); if (p.length && path !== "quantum:trash") fm.setClipboard(p, false); }
@@ -139,12 +139,12 @@ Window {
     }
     function newFolder() {
         if (special) return;
-        const p = fm.newFolder(path, "Nueva carpeta");
+        const p = fm.newFolder(path, tr.t("Nueva carpeta"));
         if (p) { browser.pendingSelect = p; browser.pendingRename = true; reload(); }
     }
     function newFile() {
         if (special) return;
-        const p = fm.newFile(path, "Documento nuevo.txt");
+        const p = fm.newFile(path, tr.t("Documento nuevo.txt"));
         if (p) { browser.pendingSelect = p; browser.pendingRename = true; reload(); }
     }
     function openDrive(d) {
@@ -159,76 +159,78 @@ Window {
         const trash = path === "quantum:trash";
         if (trash) {
             menu.popup(x, y, [
-                { icon: "restore_from_trash", text: "Restaurar", run: () => fm.restore(selPaths()) },
+                { icon: "restore_from_trash", text: tr.t("Restaurar"), run: () => fm.restore(selPaths()) },
                 { sep: true },
-                { icon: "delete_forever", text: "Eliminar para siempre", danger: true, run: () => del(true) }
+                { icon: "delete_forever", text: tr.t("Eliminar para siempre"), danger: true, run: () => del(true) }
             ]);
             return;
         }
         const apps = fm.appsFor(e.path);
-        const openWith = apps.map(a => ({ img: theme.icon(a.icon), text: a.name + (a["default"] ? "  ·  predeterminada" : ""), run: () => fm.openWith(a.id, selPaths(), false) }));
+        const openWith = apps.map(a => ({ img: theme.icon(a.icon), text: a.name + (a["default"] ? tr.t("  ·  predeterminada") : ""), run: () => fm.openWith(a.id, selPaths(), false) }));
         const isImg = e.type && e.type.indexOf("image/") === 0;
         const fav = (fm.prefs.favorites || []).indexOf(e.path) >= 0;
         menu.popup(x, y, [
-            { icon: "open_in_new", text: "Abrir", keys: "Enter", bold: true, run: () => many ? fm.open(selPaths().filter(p => !fm.isDir(p))) : openEntry(e) },
-            { icon: "tab", text: "Abrir en una pestaña nueva", visible: e.dir && !many, run: () => newTab(e.path) },
-            { icon: "apps", text: "Abrir con", visible: !e.dir && openWith.length > 0, sub: openWith },
+            { icon: "open_in_new", text: tr.t("Abrir"), keys: tr.t("Enter"), bold: true, run: () => many ? fm.open(selPaths().filter(p => !fm.isDir(p))) : openEntry(e) },
+            { icon: "tab", text: tr.t("Abrir en una pestaña nueva"), visible: e.dir && !many, run: () => newTab(e.path) },
+            { icon: "apps", text: tr.t("Abrir con"), visible: !e.dir && openWith.length > 0, sub: openWith },
             { sep: true },
-            { icon: "wallpaper", text: "Usar como fondo de pantalla", visible: isImg && !many, run: () => fm.setWallpaper(e.path) },
-            { icon: "folder_zip", text: "Comprimir en ZIP", run: () => fm.compress(selPaths(), fm.parentOf(e.path)) },
-            { icon: "unarchive", text: "Descomprimir aquí", visible: !many && fm.isArchive(e.path), run: () => fm.extract(e.path) },
-            { icon: "star", text: fav ? "Quitar de Favoritos" : "Agregar a Favoritos", visible: !many, run: () => fm.toggleFavorite(e.path) },
-            { icon: "terminal", text: "Abrir terminal aquí", visible: e.dir && !many, run: () => fm.terminal(e.path) },
-            { icon: "folder_open", text: "Abrir la ubicación", visible: special && !many, run: () => go(fm.parentOf(e.path)) },
+            { icon: "wallpaper", text: tr.t("Usar como fondo de pantalla"), visible: isImg && !many, run: () => fm.setWallpaper(e.path) },
+            { icon: "folder_zip", text: tr.t("Comprimir en ZIP"), run: () => fm.compress(selPaths(), fm.parentOf(e.path)) },
+            // Quantum Link: al celular vinculado (solo si está activado)
+            { icon: "send_to_mobile", text: tr.t("Enviar al celular"), visible: !e.dir && fm.hasLink(), run: () => fm.sendToPhone(selPaths().filter(p => !fm.isDir(p))) },
+            { icon: "unarchive", text: tr.t("Descomprimir aquí"), visible: !many && fm.isArchive(e.path), run: () => fm.extract(e.path) },
+            { icon: "star", text: fav ? tr.t("Quitar de Favoritos") : tr.t("Agregar a Favoritos"), visible: !many, run: () => fm.toggleFavorite(e.path) },
+            { icon: "terminal", text: tr.t("Abrir terminal aquí"), visible: e.dir && !many, run: () => fm.terminal(e.path) },
+            { icon: "folder_open", text: tr.t("Abrir la ubicación"), visible: special && !many, run: () => go(fm.parentOf(e.path)) },
             { sep: true },
-            { icon: "info", text: "Propiedades", keys: "Alt+Enter", run: () => fm.setPref("details", true) }
+            { icon: "info", text: tr.t("Propiedades"), keys: tr.t("Alt+Enter"), run: () => fm.setPref("details", true) }
         ], [
-            { icon: "content_cut", text: "Cortar (Ctrl+X)", run: cut },
-            { icon: "content_copy", text: "Copiar (Ctrl+C)", run: copy },
-            { icon: "drive_file_rename_outline", text: "Renombrar (F2)", enabled: !many, run: rename },
-            { icon: "delete", text: "Enviar a la Papelera (Supr)", run: () => del(false) }
+            { icon: "content_cut", text: tr.t("Cortar (Ctrl+X)"), run: cut },
+            { icon: "content_copy", text: tr.t("Copiar (Ctrl+C)"), run: copy },
+            { icon: "drive_file_rename_outline", text: tr.t("Renombrar (F2)"), enabled: !many, run: rename },
+            { icon: "delete", text: tr.t("Enviar a la Papelera (Supr)"), run: () => del(false) }
         ]);
     }
     function bgMenu(x, y) {
         if (path === "quantum:trash") {
-            menu.popup(x, y, [{ icon: "delete_sweep", text: "Vaciar la Papelera", danger: true, run: () => confirm.askEmpty() }]);
+            menu.popup(x, y, [{ icon: "delete_sweep", text: tr.t("Vaciar la Papelera"), danger: true, run: () => confirm.askEmpty() }]);
             return;
         }
         if (special) return;
         menu.popup(x, y, [
-            { icon: "add", text: "Nuevo", sub: [
-                { img: theme.folderIcon(""), text: "Carpeta", keys: "Ctrl+Mayús+N", run: newFolder },
-                { img: theme.icon("text-x-generic"), text: "Documento de texto", run: newFile }
+            { icon: "add", text: tr.t("Nuevo"), sub: [
+                { img: theme.folderIcon(""), text: tr.t("Carpeta"), keys: tr.t("Ctrl+Mayús+N"), run: newFolder },
+                { img: theme.icon("text-x-generic"), text: tr.t("Documento de texto"), run: newFile }
             ] },
-            { icon: "content_paste", text: "Pegar", keys: "Ctrl+V", visible: fm.canPaste, run: paste },
+            { icon: "content_paste", text: tr.t("Pegar"), keys: tr.t("Ctrl+V"), visible: fm.canPaste, run: paste },
             { sep: true },
-            { icon: "swap_vert", text: "Ordenar por", sub: sortItems() },
-            { icon: fm.prefs.view === "list" ? "view_list" : "grid_view", text: "Ver", sub: viewItems() },
-            { icon: fm.prefs.showHidden ? "visibility_off" : "visibility", text: fm.prefs.showHidden ? "Esconder archivos ocultos" : "Mostrar archivos ocultos", keys: "Ctrl+H", run: () => fm.setPref("showHidden", !fm.prefs.showHidden) },
+            { icon: "swap_vert", text: tr.t("Ordenar por"), sub: sortItems() },
+            { icon: fm.prefs.view === "list" ? "view_list" : "grid_view", text: tr.t("Ver"), sub: viewItems() },
+            { icon: fm.prefs.showHidden ? "visibility_off" : "visibility", text: fm.prefs.showHidden ? tr.t("Esconder archivos ocultos") : tr.t("Mostrar archivos ocultos"), keys: tr.t("Ctrl+H"), run: () => fm.setPref("showHidden", !fm.prefs.showHidden) },
             { sep: true },
-            { icon: "select_all", text: "Seleccionar todo", keys: "Ctrl+A", run: () => browser.selectAll() },
-            { icon: "terminal", text: "Abrir terminal aquí", run: () => fm.terminal(path) },
-            { icon: "star", text: (fm.prefs.favorites || []).indexOf(path) >= 0 ? "Quitar de Favoritos" : "Agregar a Favoritos", run: () => fm.toggleFavorite(path) }
+            { icon: "select_all", text: tr.t("Seleccionar todo"), keys: tr.t("Ctrl+A"), run: () => browser.selectAll() },
+            { icon: "terminal", text: tr.t("Abrir terminal aquí"), run: () => fm.terminal(path) },
+            { icon: "star", text: (fm.prefs.favorites || []).indexOf(path) >= 0 ? tr.t("Quitar de Favoritos") : tr.t("Agregar a Favoritos"), run: () => fm.toggleFavorite(path) }
         ]);
     }
     function sortItems() {
         const k = fm.prefs.sortKey || "name";
         return [
-            { icon: "sort_by_alpha", text: "Nombre", checked: k === "name", run: () => { fm.setPref("sortKey", "name"); fm.setPref("sortAsc", true); } },
-            { icon: "schedule", text: "Fecha de modificación", checked: k === "mtime", run: () => { fm.setPref("sortKey", "mtime"); fm.setPref("sortAsc", false); } },
-            { icon: "category", text: "Tipo", checked: k === "type", run: () => { fm.setPref("sortKey", "type"); fm.setPref("sortAsc", true); } },
-            { icon: "straighten", text: "Tamaño", checked: k === "size", run: () => { fm.setPref("sortKey", "size"); fm.setPref("sortAsc", false); } },
+            { icon: "sort_by_alpha", text: tr.t("Nombre"), checked: k === "name", run: () => { fm.setPref("sortKey", "name"); fm.setPref("sortAsc", true); } },
+            { icon: "schedule", text: tr.t("Fecha de modificación"), checked: k === "mtime", run: () => { fm.setPref("sortKey", "mtime"); fm.setPref("sortAsc", false); } },
+            { icon: "category", text: tr.t("Tipo"), checked: k === "type", run: () => { fm.setPref("sortKey", "type"); fm.setPref("sortAsc", true); } },
+            { icon: "straighten", text: tr.t("Tamaño"), checked: k === "size", run: () => { fm.setPref("sortKey", "size"); fm.setPref("sortAsc", false); } },
             { sep: true },
-            { icon: fm.prefs.sortAsc !== false ? "arrow_upward" : "arrow_downward", text: fm.prefs.sortAsc !== false ? "Ascendente" : "Descendente", run: () => fm.setPref("sortAsc", fm.prefs.sortAsc === false) }
+            { icon: fm.prefs.sortAsc !== false ? "arrow_upward" : "arrow_downward", text: fm.prefs.sortAsc !== false ? tr.t("Ascendente") : tr.t("Descendente"), run: () => fm.setPref("sortAsc", fm.prefs.sortAsc === false) }
         ];
     }
     function viewItems() {
         const v = fm.prefs.view, z = fm.prefs.iconSize || 1;
         return [
-            { icon: "grid_view", text: "Íconos grandes", checked: v !== "list" && z >= 1.2, run: () => { fm.setPref("view", "grid"); fm.setPref("iconSize", 1.3); } },
-            { icon: "grid_view", text: "Íconos medianos", checked: v !== "list" && z < 1.2 && z >= 0.85, run: () => { fm.setPref("view", "grid"); fm.setPref("iconSize", 1.0); } },
-            { icon: "apps", text: "Íconos pequeños", checked: v !== "list" && z < 0.85, run: () => { fm.setPref("view", "grid"); fm.setPref("iconSize", 0.72); } },
-            { icon: "view_list", text: "Detalles", checked: v === "list", run: () => fm.setPref("view", "list") }
+            { icon: "grid_view", text: tr.t("Íconos grandes"), checked: v !== "list" && z >= 1.2, run: () => { fm.setPref("view", "grid"); fm.setPref("iconSize", 1.3); } },
+            { icon: "grid_view", text: tr.t("Íconos medianos"), checked: v !== "list" && z < 1.2 && z >= 0.85, run: () => { fm.setPref("view", "grid"); fm.setPref("iconSize", 1.0); } },
+            { icon: "apps", text: tr.t("Íconos pequeños"), checked: v !== "list" && z < 0.85, run: () => { fm.setPref("view", "grid"); fm.setPref("iconSize", 0.72); } },
+            { icon: "view_list", text: tr.t("Detalles"), checked: v === "list", run: () => fm.setPref("view", "list") }
         ];
     }
 
@@ -291,7 +293,7 @@ Window {
                         }
                     }
                 }
-                Btn { anchors.verticalCenter: parent.verticalCenter; width: 34; height: 34; flat: true; icon: "add"; tip: "Pestaña nueva (Ctrl+T)"; onClicked: win.newTab(win.special ? "quantum:home" : win.path) }
+                Btn { anchors.verticalCenter: parent.verticalCenter; width: 34; height: 34; flat: true; icon: "add"; tip: tr.t("Pestaña nueva (Ctrl+T)"); onClicked: win.newTab(win.special ? "quantum:home" : win.path) }
             }
             Row {
                 anchors.right: parent.right; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter; spacing: 2
@@ -316,10 +318,10 @@ Window {
             y: tabsBar.height; width: parent.width; height: 60; color: theme.side
             Row {
                 x: 12; anchors.verticalCenter: parent.verticalCenter; spacing: 2
-                Btn { flat: true; icon: "arrow_back"; tip: "Atrás (Alt+←)"; enabled_: win.tab.back.length > 0; onClicked: win.goBack() }
-                Btn { flat: true; icon: "arrow_forward"; tip: "Adelante (Alt+→)"; enabled_: win.tab.fwd.length > 0; onClicked: win.goForward() }
-                Btn { flat: true; icon: "arrow_upward"; tip: "Subir (Alt+↑)"; enabled_: !win.special && win.path !== "/"; onClicked: win.goUp() }
-                Btn { flat: true; icon: "refresh"; tip: "Actualizar (F5)"; onClicked: win.reload() }
+                Btn { flat: true; icon: "arrow_back"; tip: tr.t("Atrás (Alt+←)"); enabled_: win.tab.back.length > 0; onClicked: win.goBack() }
+                Btn { flat: true; icon: "arrow_forward"; tip: tr.t("Adelante (Alt+→)"); enabled_: win.tab.fwd.length > 0; onClicked: win.goForward() }
+                Btn { flat: true; icon: "arrow_upward"; tip: tr.t("Subir (Alt+↑)"); enabled_: !win.special && win.path !== "/"; onClicked: win.goUp() }
+                Btn { flat: true; icon: "refresh"; tip: tr.t("Actualizar (F5)"); onClicked: win.reload() }
             }
             // ruta: trozos clicables; clic en el espacio libre (o Ctrl+L) para escribirla
             Rectangle {
@@ -388,7 +390,7 @@ Window {
                         anchors.verticalCenter: parent.verticalCenter
                         visible: !search.text
                         width: parent.width
-                        text: "Buscar en " + (win.special ? (win.path === "quantum:search" ? win.titleFor(win.searchFolder) : "tu carpeta") : win.currentTitle)
+                        text: tr.t("Buscar en ") + (win.special ? (win.path === "quantum:search" ? win.titleFor(win.searchFolder) : tr.t("tu carpeta")) : win.currentTitle)
                         color: theme.muted
                     }
                 }
@@ -406,31 +408,31 @@ Window {
             Row {
                 x: 12; anchors.verticalCenter: parent.verticalCenter; spacing: 6
                 visible: !cmd.trash
-                Btn { icon: "add"; label: "Nuevo"; primary: true; enabled_: !win.special
+                Btn { icon: "add"; label: tr.t("Nuevo"); primary: true; enabled_: !win.special
                       onClicked: { const p = mapToItem(null, 0, height + 6); menu.popup(p.x, p.y, [
-                          { img: theme.folderIcon(""), text: "Carpeta", keys: "Ctrl+Mayús+N", run: win.newFolder },
-                          { img: theme.icon("text-x-generic"), text: "Documento de texto", run: win.newFile }]); } }
+                          { img: theme.folderIcon(""), text: tr.t("Carpeta"), keys: tr.t("Ctrl+Mayús+N"), run: win.newFolder },
+                          { img: theme.icon("text-x-generic"), text: tr.t("Documento de texto"), run: win.newFile }]); } }
                 Rectangle { width: 1; height: 26; anchors.verticalCenter: parent.verticalCenter; color: theme.line }
-                Btn { icon: "content_cut"; tip: "Cortar (Ctrl+X)"; enabled_: browser.selCount > 0 && !win.special || (win.special && browser.selCount > 0); onClicked: win.cut() }
-                Btn { icon: "content_copy"; tip: "Copiar (Ctrl+C)"; enabled_: browser.selCount > 0; onClicked: win.copy() }
-                Btn { icon: "content_paste"; tip: "Pegar (Ctrl+V)"; enabled_: fm.canPaste && !win.special; onClicked: win.paste() }
-                Btn { icon: "drive_file_rename_outline"; tip: "Renombrar (F2)"; enabled_: browser.selCount === 1; onClicked: win.rename() }
-                Btn { icon: "delete"; tip: "Enviar a la Papelera (Supr)"; enabled_: browser.selCount > 0; onClicked: win.del(false) }
+                Btn { icon: "content_cut"; tip: tr.t("Cortar (Ctrl+X)"); enabled_: browser.selCount > 0 && !win.special || (win.special && browser.selCount > 0); onClicked: win.cut() }
+                Btn { icon: "content_copy"; tip: tr.t("Copiar (Ctrl+C)"); enabled_: browser.selCount > 0; onClicked: win.copy() }
+                Btn { icon: "content_paste"; tip: tr.t("Pegar (Ctrl+V)"); enabled_: fm.canPaste && !win.special; onClicked: win.paste() }
+                Btn { icon: "drive_file_rename_outline"; tip: tr.t("Renombrar (F2)"); enabled_: browser.selCount === 1; onClicked: win.rename() }
+                Btn { icon: "delete"; tip: tr.t("Enviar a la Papelera (Supr)"); enabled_: browser.selCount > 0; onClicked: win.del(false) }
                 Rectangle { width: 1; height: 26; anchors.verticalCenter: parent.verticalCenter; color: theme.line }
-                Btn { icon: "swap_vert"; label: "Ordenar"; onClicked: { const p = mapToItem(null, 0, height + 6); menu.popup(p.x, p.y, win.sortItems()); } }
-                Btn { icon: fm.prefs.view === "list" ? "view_list" : "grid_view"; label: "Ver"; onClicked: { const p = mapToItem(null, 0, height + 6); menu.popup(p.x, p.y, win.viewItems()); } }
+                Btn { icon: "swap_vert"; label: tr.t("Ordenar"); onClicked: { const p = mapToItem(null, 0, height + 6); menu.popup(p.x, p.y, win.sortItems()); } }
+                Btn { icon: fm.prefs.view === "list" ? "view_list" : "grid_view"; label: tr.t("Ver"); onClicked: { const p = mapToItem(null, 0, height + 6); menu.popup(p.x, p.y, win.viewItems()); } }
             }
             Row {
                 x: 12; anchors.verticalCenter: parent.verticalCenter; spacing: 6
                 visible: cmd.trash
-                Btn { icon: "restore_from_trash"; label: "Restaurar"; primary: true; enabled_: browser.selCount > 0; onClicked: fm.restore(win.selPaths()) }
-                Btn { icon: "delete_forever"; label: "Eliminar para siempre"; enabled_: browser.selCount > 0; onClicked: win.del(true) }
-                Btn { icon: "delete_sweep"; label: "Vaciar la Papelera"; enabled_: browser.items.length > 0; onClicked: confirm.askEmpty() }
+                Btn { icon: "restore_from_trash"; label: tr.t("Restaurar"); primary: true; enabled_: browser.selCount > 0; onClicked: fm.restore(win.selPaths()) }
+                Btn { icon: "delete_forever"; label: tr.t("Eliminar para siempre"); enabled_: browser.selCount > 0; onClicked: win.del(true) }
+                Btn { icon: "delete_sweep"; label: tr.t("Vaciar la Papelera"); enabled_: browser.items.length > 0; onClicked: confirm.askEmpty() }
             }
             Row {
                 anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter; spacing: 6
-                Btn { icon: fm.prefs.showHidden ? "visibility" : "visibility_off"; label: "Ocultos"; on: !!fm.prefs.showHidden; onClicked: fm.setPref("showHidden", !fm.prefs.showHidden) }
-                Btn { icon: "dock_to_left"; label: "Detalles"; on: win.showDetails; onClicked: fm.setPref("details", !win.showDetails) }
+                Btn { icon: fm.prefs.showHidden ? "visibility" : "visibility_off"; label: tr.t("Ocultos"); on: !!fm.prefs.showHidden; onClicked: fm.setPref("showHidden", !fm.prefs.showHidden) }
+                Btn { icon: "dock_to_left"; label: tr.t("Detalles"); on: win.showDetails; onClicked: fm.setPref("details", !win.showDetails) }
             }
         }
 
@@ -456,7 +458,7 @@ Window {
                 Sym { visible: si.img === ""; x: 12; anchors.verticalCenter: parent.verticalCenter; width: 22; text: si.icon; fill: si.on ? 1 : 0; color: si.on ? theme.accent : theme.fg }
                 T { x: 44; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 44 - (si.eject ? 38 : 10); text: si.text; font.weight: si.on ? Font.DemiBold : Font.Normal }
                 MouseArea { id: sma; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: si.clicked() }
-                Btn { visible: si.eject; anchors.right: parent.right; anchors.rightMargin: 4; anchors.verticalCenter: parent.verticalCenter; width: 30; height: 30; flat: true; icon: "eject"; tip: "Expulsar"; onClicked: si.ejectClicked() }
+                Btn { visible: si.eject; anchors.right: parent.right; anchors.rightMargin: 4; anchors.verticalCenter: parent.verticalCenter; width: 30; height: 30; flat: true; icon: "eject"; tip: tr.t("Expulsar"); onClicked: si.ejectClicked() }
                 DropArea { id: sdrop; anchors.fill: parent; enabled: si.target !== "" && si.target.indexOf("quantum:") !== 0; onDropped: d => browser.handleDrop(d, si.target) }
             }
             Flickable {
@@ -467,18 +469,18 @@ Window {
                 Column {
                     id: side
                     x: 10; y: 12; width: sidebar.width - 20; spacing: 2
-                    SideItem { icon: "home"; text: "Inicio"; target: "quantum:home"; onClicked: win.go(target) }
-                    SideItem { icon: "schedule"; text: "Recientes"; target: "quantum:recent"; onClicked: win.go(target) }
-                    SideItem { icon: "star"; text: "Favoritos"; target: "quantum:favorites"; onClicked: win.go(target) }
+                    SideItem { icon: "home"; text: tr.t("Inicio"); target: "quantum:home"; onClicked: win.go(target) }
+                    SideItem { icon: "schedule"; text: tr.t("Recientes"); target: "quantum:recent"; onClicked: win.go(target) }
+                    SideItem { icon: "star"; text: tr.t("Favoritos"); target: "quantum:favorites"; onClicked: win.go(target) }
                     Item { width: 1; height: 10 }
-                    T { x: 12; height: 22; text: theme.serp ? "ACCESOS RÁPIDOS" : "Accesos rápidos"; font.pixelSize: 11; font.weight: Font.Bold; color: theme.muted }
+                    T { x: 12; height: 22; text: theme.serp ? tr.t("ACCESOS RÁPIDOS") : tr.t("Accesos rápidos"); font.pixelSize: 11; font.weight: Font.Bold; color: theme.muted }
                     Repeater {
                         model: fm.places
                         SideItem { required property var modelData; img: theme.folderIcon(modelData.key); text: modelData.name; target: modelData.path; onClicked: win.go(target) }
                     }
                     SideItem { img: theme.icon("user-home,folder-home"); text: fm.userName.charAt(0).toUpperCase() + fm.userName.slice(1); target: fm.home; onClicked: win.go(target) }
                     Item { width: 1; height: 10 }
-                    T { x: 12; height: 22; text: theme.serp ? "ESTE EQUIPO" : "Este equipo"; font.pixelSize: 11; font.weight: Font.Bold; color: theme.muted }
+                    T { x: 12; height: 22; text: theme.serp ? tr.t("ESTE EQUIPO") : tr.t("Este equipo"); font.pixelSize: 11; font.weight: Font.Bold; color: theme.muted }
                     Repeater {
                         model: fm.drives
                         SideItem {
@@ -491,7 +493,7 @@ Window {
                         }
                     }
                     Item { width: 1; height: 10 }
-                    SideItem { img: theme.icon("user-trash-full,user-trash"); text: "Papelera"; target: "quantum:trash"; onClicked: win.go(target) }
+                    SideItem { img: theme.icon("user-trash-full,user-trash"); text: tr.t("Papelera"); target: "quantum:trash"; onClicked: win.go(target) }
                 }
             }
         }
@@ -518,10 +520,10 @@ Window {
                 folder: win.special ? "" : win.path
                 trashMode: win.path === "quantum:trash"
                 searchMode: win.path === "quantum:search"
-                emptyText: trashMode ? "La Papelera está vacía" : searchMode ? (win.searching ? "Buscando…" : "No encontré nada con «" + win.searchQuery + "»… supongo")
-                         : win.path === "quantum:favorites" ? "Todavía no tienes favoritos" : win.path === "quantum:recent" ? "Nada reciente por aquí" : "Esta carpeta está vacía"
-                emptyHint: trashMode ? "Lo que borres llega aquí y lo puedes recuperar." : searchMode ? "Busco en " + win.titleFor(win.searchFolder) + " y sus subcarpetas."
-                         : win.path === "quantum:favorites" ? "Clic derecho en una carpeta → «Agregar a Favoritos»." : win.special ? "" : "Arrastra archivos aquí o usa «Nuevo»."
+                emptyText: trashMode ? tr.t("La Papelera está vacía") : searchMode ? (win.searching ? tr.t("Buscando…") : tr.t("No encontré nada con «") + win.searchQuery + tr.t("»… supongo"))
+                         : win.path === "quantum:favorites" ? tr.t("Todavía no tienes favoritos") : win.path === "quantum:recent" ? tr.t("Nada reciente por aquí") : tr.t("Esta carpeta está vacía")
+                emptyHint: trashMode ? tr.t("Lo que borres llega aquí y lo puedes recuperar.") : searchMode ? tr.t("Busco en ") + win.titleFor(win.searchFolder) + tr.t(" y sus subcarpetas.")
+                         : win.path === "quantum:favorites" ? tr.t("Clic derecho en una carpeta → «Agregar a Favoritos».") : win.special ? "" : tr.t("Arrastra archivos aquí o usa «Nuevo».")
                 onActivate: e => win.openEntry(e)
                 onMenuAt: (e, x, y) => e ? win.itemMenu(e, x, y) : win.bgMenu(x, y)
                 onDropped: (paths, dest, copy) => fm.transfer(paths, dest, !copy)
@@ -553,9 +555,9 @@ Window {
             T {
                 x: sidebar.width + 18; anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 12; color: theme.muted
                 text: {
-                    if (win.path === "quantum:home") return fm.places.length + " accesos rápidos · " + fm.drives.length + (fm.drives.length === 1 ? " disco" : " discos");
+                    if (win.path === "quantum:home") return fm.places.length + tr.t(" accesos rápidos · ") + fm.drives.length + (fm.drives.length === 1 ? tr.t(" disco") : tr.t(" discos"));
                     const n = browser.items.length;
-                    let t = n === 1 ? "1 elemento" : n + " elementos";
+                    let t = n === 1 ? tr.t("1 elemento") : n + tr.t(" elementos");
                     if (browser.selCount > 0) t += " · " + browser.selCount + (browser.selCount === 1 ? " seleccionado" : " seleccionados") + " (" + fm.totalSize(browser.selectedPaths()) + ")";
                     return t;
                 }
@@ -563,8 +565,8 @@ Window {
             Row {
                 anchors.right: parent.right; anchors.rightMargin: 14; anchors.verticalCenter: parent.verticalCenter; spacing: 6
                 visible: win.path !== "quantum:home"
-                Btn { width: 28; height: 28; flat: true; icon: "view_list"; on: fm.prefs.view === "list"; tip: "Detalles"; onClicked: fm.setPref("view", "list") }
-                Btn { width: 28; height: 28; flat: true; icon: "grid_view"; on: fm.prefs.view !== "list"; tip: "Íconos"; onClicked: fm.setPref("view", "grid") }
+                Btn { width: 28; height: 28; flat: true; icon: "view_list"; on: fm.prefs.view === "list"; tip: tr.t("Detalles"); onClicked: fm.setPref("view", "list") }
+                Btn { width: 28; height: 28; flat: true; icon: "grid_view"; on: fm.prefs.view !== "list"; tip: tr.t("Íconos"); onClicked: fm.setPref("view", "grid") }
                 // tamaño de los íconos
                 Item {
                     width: 120; height: 28
@@ -602,13 +604,13 @@ Window {
                     Rectangle { z: -1; anchors.fill: parent; anchors.topMargin: 6; anchors.bottomMargin: -8; radius: parent.radius + 2; color: "black"; opacity: 0.25 }
                     Sym { x: 18; y: 18; text: "content_copy"; size: 26; color: theme.accent }
                     T { x: 58; y: 14; width: parent.width - 150; text: job.modelData.title; font.weight: Font.DemiBold }
-                    T { x: 58; y: 36; width: parent.width - 80; text: Math.round(job.modelData.frac * 100) + " %" + (job.modelData.left ? " · " + job.modelData.left : "") + (job.modelData.paused ? " · en pausa" : ""); font.pixelSize: 12; color: theme.muted }
+                    T { x: 58; y: 36; width: parent.width - 80; text: Math.round(job.modelData.frac * 100) + " %" + (job.modelData.left ? " · " + job.modelData.left : "") + (job.modelData.paused ? tr.t(" · en pausa") : ""); font.pixelSize: 12; color: theme.muted }
                     T { x: 58; y: 54; width: parent.width - 80; text: job.modelData.label; font.pixelSize: 11; color: theme.muted; opacity: 0.8 }
                     Row {
                         anchors.right: parent.right; anchors.rightMargin: 10; y: 10; spacing: 2
                         visible: job.modelData.cancellable
-                        Btn { width: 32; height: 32; flat: true; icon: job.modelData.paused ? "play_arrow" : "pause"; tip: job.modelData.paused ? "Seguir" : "Pausar"; onClicked: fm.pauseJob(job.modelData.id) }
-                        Btn { width: 32; height: 32; flat: true; icon: "close"; tip: "Cancelar"; onClicked: fm.cancelJob(job.modelData.id) }
+                        Btn { width: 32; height: 32; flat: true; icon: job.modelData.paused ? "play_arrow" : "pause"; tip: job.modelData.paused ? tr.t("Seguir") : tr.t("Pausar"); onClicked: fm.pauseJob(job.modelData.id) }
+                        Btn { width: 32; height: 32; flat: true; icon: "close"; tip: tr.t("Cancelar"); onClicked: fm.cancelJob(job.modelData.id) }
                     }
                     Rectangle {
                         x: 18; y: 80; width: parent.width - 36; height: 8; radius: 4; color: theme.cardHi
@@ -663,13 +665,13 @@ Window {
                     x: 24; y: 24; width: parent.width - 48; spacing: 12
                     Sym { text: "delete_forever"; size: 36; color: theme.danger }
                     T { width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 18; font.weight: Font.Bold
-                        text: confirm.emptying ? "¿Vaciar la Papelera?" : confirm.paths.length === 1 ? "¿Eliminar para siempre?" : "¿Eliminar " + confirm.paths.length + " elementos para siempre?" }
+                        text: confirm.emptying ? tr.t("¿Vaciar la Papelera?") : confirm.paths.length === 1 ? tr.t("¿Eliminar para siempre?") : tr.t("¿Eliminar ") + confirm.paths.length + tr.t(" elementos para siempre?") }
                     T { width: parent.width; wrapMode: Text.WordWrap; color: theme.muted
-                        text: "No se puede deshacer: no pasa por la Papelera." }
+                        text: tr.t("No se puede deshacer: no pasa por la Papelera.") }
                     Row {
                         anchors.right: parent.right; spacing: 10
-                        Btn { label: "Cancelar"; onClicked: { confirm.paths = []; confirm.emptying = false; } }
-                        Btn { label: "Eliminar"; icon: "delete_forever"; primary: true
+                        Btn { label: tr.t("Cancelar"); onClicked: { confirm.paths = []; confirm.emptying = false; } }
+                        Btn { label: tr.t("Eliminar"); icon: "delete_forever"; primary: true
                               onClicked: { if (confirm.emptying) fm.emptyTrash(); else fm.deleteForever(confirm.paths); confirm.paths = []; confirm.emptying = false; } }
                     }
                 }
@@ -682,10 +684,10 @@ Window {
     // en Inicio, el clic derecho de un acceso rápido o un reciente
     function itemMenuHome(e, x, y) {
         menu.popup(x, y, [
-            { icon: "open_in_new", text: "Abrir", bold: true, run: () => e.dir ? go(e.path) : fm.open([e.path]) },
-            { icon: "tab", text: "Abrir en una pestaña nueva", visible: e.dir, run: () => newTab(e.path) },
-            { icon: "folder_open", text: "Abrir la ubicación", visible: !e.dir, run: () => go(fm.parentOf(e.path)) },
-            { icon: "terminal", text: "Abrir terminal aquí", visible: e.dir, run: () => fm.terminal(e.path) }
+            { icon: "open_in_new", text: tr.t("Abrir"), bold: true, run: () => e.dir ? go(e.path) : fm.open([e.path]) },
+            { icon: "tab", text: tr.t("Abrir en una pestaña nueva"), visible: e.dir, run: () => newTab(e.path) },
+            { icon: "folder_open", text: tr.t("Abrir la ubicación"), visible: !e.dir, run: () => go(fm.parentOf(e.path)) },
+            { icon: "terminal", text: tr.t("Abrir terminal aquí"), visible: e.dir, run: () => fm.terminal(e.path) }
         ]);
     }
 
@@ -719,6 +721,13 @@ Window {
     Shortcut { sequence: "Ctrl+W"; onActivated: win.closeTab(win.cur) }
     Shortcut { sequence: "Ctrl+Tab"; onActivated: win.switchTab((win.cur + 1) % win.tabs.length) }
     Shortcut { sequence: "Ctrl+Shift+Tab"; onActivated: win.switchTab((win.cur + win.tabs.length - 1) % win.tabs.length) }
+    // botones laterales del mouse (atrás/adelante): solo escucha esos dos, los demás clics pasan de largo
+    MouseArea {
+        anchors.fill: parent
+        z: 1000
+        acceptedButtons: Qt.BackButton | Qt.ForwardButton
+        onPressed: e => { if (e.button === Qt.BackButton) win.goBack(); else win.goForward(); }
+    }
     Shortcut { sequences: ["Alt+Left", "Back"]; onActivated: win.goBack() }
     Shortcut { sequences: ["Alt+Right", "Forward"]; onActivated: win.goForward() }
     Shortcut { sequence: "Alt+Up"; onActivated: win.goUp() }

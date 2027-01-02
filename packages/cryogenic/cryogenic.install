@@ -1,0 +1,23 @@
+post_install() {
+  if [[ -d /run/systemd/system ]] && systemctl daemon-reload; then
+    systemctl enable --now cryogenicd.service
+  else
+    systemctl enable cryogenicd.service
+  fi
+}
+
+post_upgrade() {
+  if [[ -d /run/systemd/system ]]; then
+    systemctl daemon-reload || :
+    # Reinicia el servicio para usar el código nuevo; al detenerse restaura todo lo que cambió.
+    systemctl try-restart cryogenicd.service || :
+  fi
+}
+
+pre_remove() {
+  if [[ -d /run/systemd/system ]]; then
+    systemctl disable --now cryogenicd.service
+  else
+    systemctl disable cryogenicd.service
+  fi
+}

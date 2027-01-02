@@ -1,0 +1,234 @@
+#!/usr/bin/env bash
+# Quantum Salud (self-healing): revisa los problemas más comunes del sistema y los repara.
+#   repair check          → como usuario, sin contraseña. Una línea por hallazgo:
+#                           id|estado(ok|warn|error|info)|título|detalle|arreglo
+#   repair fix ARREGLO…   → como root, mediante pkexec
+#   repair disk-check     → consulta Btrfs; usa disk-status si le faltan permisos
+#   repair disk-scrub     → verifica el Btrfs raíz como administrador
+# Arreglos: unlock mirrors keyring update clean units smart
+set -uo pipefail
+export LC_ALL=C
+
+say() { printf '%s|%s|%s|%s|%s\n' "$1" "$2" "$3" "$4" "${5:-}"; }
+
+check_lock() {
+    if [ -e /var/lib/pacman/db.lck ] && ! pgrep -x pacman >/dev/null && ! pgrep -f "pacman -S" >/dev/null; then
+        say lock error "El gestor de paquetes quedó bloqueado" \
+            "Una actualización anterior se cortó y dejó un candado puesto. Mientras exista, no se puede instalar ni actualizar nada." unlock
+    else
+        say lock ok "Gestor de paquetes libre" "No hay actualizaciones a medias." ""
+    fi
+}
+
+check_net() {
+    if ! curl -sf --max-time 6 -o /dev/null https://geo.mirror.pkgbuild.com/ 2>/dev/null \
+       && ! curl -sf --max-time 6 -o /dev/null https://archlinux.org/ 2>/dev/null; then
+        say net error "Sin conexión a internet" "No se pudo llegar a los servidores de Arch Linux. Revisa el Wi-Fi o el cable." ""
+        return 1
+    fi
+    return 0
+}
+
+check_repos() {
+    local bad_official="" bad_quantum="" repo srv
+    for repo in $(pacman-conf --repo-list 2>/dev/null); do
+        srv=$(pacman-conf -r "$repo" Server 2>/dev/null | head -1)
+        [ -z "$srv" ] && continue
+        if ! curl -sfIL --max-time 10 -o /dev/null "$srv/$repo.db" 2>/dev/null; then
+            case "$repo" in
+                quantum) bad_quantum=1 ;;
+                *) bad_official="$bad_official $repo" ;;
+            esac
+        fi
+    done
+    if [ -n "$bad_official" ]; then
+        say repos error "No se puede descargar la lista de paquetes" \
+            "El servidor de descargas no responde para:$bad_official. Por eso falla «sincronizar las bases de datos». Se arregla eligiendo servidores que funcionen." mirrors
+    else
+        say repos ok "Servidores de descarga funcionando" "Arch Linux responde bien." ""
+    fi
+    if [ -n "$bad_quantum" ]; then
+        say quantum warn "El repositorio de Quantum no responde" \
+            "Puede ser algo pasajero de GitHub. Prueba de nuevo en unos minutos." ""
+    fi
+}
+
+check_age() {
+    local db=/var/lib/pacman/sync/core.db
+    if [ -e "$db" ]; then
+        local days=$(( ( $(date +%s) - $(stat -c %Y "$db") ) / 86400 ))
+        if [ "$days" -ge 21 ]; then
+            say age warn "Hace $days días que no se actualiza" \
+                "Mientras más tiempo pasa, más fácil es que una actualización grande falle. Conviene actualizar ahora." update
+        fi
+    fi
+    # claves de firma viejas: la causa típica de «firma no válida» al actualizar
+    local inst
+    inst=$(pacman -Qi archlinux-keyring 2>/dev/null | awk -F': ' '/^Install Date/{print $2}')
+    if [ -n "$inst" ]; then
+        local kd=$(( ( $(date +%s) - $(date -d "$inst" +%s 2>/dev/null || date +%s) ) / 86400 ))
+        if [ "$kd" -ge 90 ]; then
+            say keyring warn "Las claves de firma están viejas" \
+                "Si al actualizar aparece «firma no válida» o «clave desconocida», esto lo arregla." keyring
+        fi
+    fi
+}
+
+check_deps() {
+    local out
+    out=$(pacman -Dk 2>&1 | grep -v "^No database errors" | head -5)
+    if [ -n "$out" ]; then
+        say deps error "Hay paquetes a medio actualizar" \
+            "Algunos programas dependen de versiones que no están instaladas. Suele pasar si una actualización se cortó. Se arregla terminando la actualización." update
+    else
+        say deps ok "Los paquetes están completos" "Todas las dependencias están en su lugar." ""
+    fi
+}
+
+check_units() {
+    local sys usr
+    sys=$(systemctl --failed --no-legend --plain 2>/dev/null | awk '{print $1}' | grep -v '^$' | head -6 | tr '\n' ' ')
+    usr=$(systemctl --user --failed --no-legend --plain 2>/dev/null | awk '{print $1}' | grep -v '^$' | head -6 | tr '\n' ' ')
+    if [ -n "$sys" ]; then
+        say units warn "Algunos servicios del sistema no arrancaron" \
+            "Con error: ${sys% }. Se pueden reiniciar; si vuelven a fallar, cuéntanos en Ayuda y sugerencias." units
+    else
+        say units ok "Todos los servicios del sistema funcionan" "Ningún servicio falló al arrancar." ""
+    fi
+    if [ -n "$usr" ]; then
+        say userunits info "Servicios de tu sesión con aviso" \
+            "${usr% }. Suelen arreglarse solos al volver a iniciar sesión." userunits
+    fi
+}
+
+check_space() {
+    local mp avail pct
+    for mp in / /home; do
+        [ -d "$mp" ] || continue
+        read -r pct avail < <(df -P -BG "$mp" | awk 'NR==2{gsub("%","",$5); gsub("G","",$4); print $5, $4}')
+        [ -z "$pct" ] && continue
+        if [ "$avail" -le 5 ]; then
+            say space error "Te queda muy poco espacio" \
+                "En $mp quedan $avail GB libres. Con el disco lleno las actualizaciones fallan. Se puede liberar espacio borrando paquetes viejos, registros y archivos temporales." clean
+            return
+        elif [ "$avail" -le 10 ]; then
+            say space warn "Te queda poco espacio" \
+                "En $mp quedan $avail GB libres ($pct % usado). Conviene liberar un poco antes de la próxima actualización grande." clean
+            return
+        fi
+    done
+    local free
+    free=$(df -P -BG / | awk 'NR==2{gsub("G","",$4); print $4}')
+    say space ok "Espacio suficiente" "Quedan $free GB libres en el sistema." ""
+}
+
+check_keyboard() {
+    local sddm="" mine=""
+    sddm=$(awk -F'"' '/XkbLayout/{print $4}' /etc/X11/xorg.conf.d/00-keyboard.conf 2>/dev/null)
+    mine=$(python3 -c 'import json,os,sys;p=os.path.expanduser("~/.config/quantum/settings.json")
+try: print((json.load(open(p)).get("keyboard") or {}).get("layout",""))
+except Exception: print("")' 2>/dev/null)
+    if [ -n "$sddm" ] && [ -n "$mine" ] && [ "${mine%%,*}" != "${sddm%%,*}" ]; then
+        say keyboard warn "Tu teclado del escritorio no coincide con el del inicio de sesión" \
+            "En el escritorio usas «$mine», pero la pantalla de inicio usa «$sddm». Si tu contraseña tiene símbolos, se escribe distinto y por eso al actualizar dice «Lo siento, prueba otra vez»." keyboard
+    fi
+}
+
+check_snap() {
+    say restore info "Volver a un punto anterior" \
+        "Si algo dejó de funcionar después de una actualización, Cronos puede devolver el sistema a como estaba." ""
+}
+
+do_check() {
+    check_lock
+    if check_net; then check_repos; fi
+    check_age
+    check_deps
+    check_units
+    check_space
+    check_keyboard
+    check_snap
+}
+
+# ------------------------------------------------------------------ arreglos (root)
+h() { echo -e "\n\e[1;38;2;79;216;255m==> $*\e[0m"; }
+
+fix_unlock() { h "Quitando el candado del gestor de paquetes"; pgrep -x pacman >/dev/null && { echo "pacman sigue trabajando: espera a que termine."; return 1; }; rm -f /var/lib/pacman/db.lck && echo "Listo."; }
+fix_mirrors() {
+    h "Buscando servidores de descarga que funcionen (puede tardar un minuto)"
+    cp -f /etc/pacman.d/mirrorlist /etc/pacman.d/mirrorlist.quantum-respaldo 2>/dev/null
+    if reflector --latest 20 --protocol https --sort rate --save /etc/pacman.d/mirrorlist 2>/dev/null; then
+        echo "Servidores actualizados."
+    else
+        echo "reflector no pudo; se usa el servidor mundial de Arch."
+        printf 'Server = https://geo.mirror.pkgbuild.com/$repo/os/$arch\n' > /etc/pacman.d/mirrorlist
+    fi
+    grep -q '^Server = https://geo.mirror.pkgbuild.com' /etc/pacman.d/mirrorlist || \
+        printf 'Server = https://geo.mirror.pkgbuild.com/$repo/os/$arch\n' >> /etc/pacman.d/mirrorlist
+    pacman -Syy --noconfirm >/dev/null && echo "La lista de paquetes se descargó bien."
+}
+fix_keyring() {
+    h "Renovando las claves de firma"
+    pacman -Sy --noconfirm --needed archlinux-keyring quantum-keyring && pacman-key --populate archlinux quantum && echo "Claves al día."
+}
+fix_update() { h "Terminando la actualización del sistema"; pacman -Syu --noconfirm; }
+fix_clean() {
+    h "Liberando espacio"
+    local before after
+    before=$(df -P -BM / | awk 'NR==2{gsub("M","",$4); print $4}')
+    paccache -rk1 >/dev/null 2>&1; paccache -ruk0 >/dev/null 2>&1
+    journalctl --vacuum-size=200M >/dev/null 2>&1
+    command -v flatpak >/dev/null && flatpak uninstall --unused -y --noninteractive >/dev/null 2>&1
+    rm -rf /var/tmp/* 2>/dev/null
+    after=$(df -P -BM / | awk 'NR==2{gsub("M","",$4); print $4}')
+    echo "Se liberaron $(( (after - before) )) MB en el sistema."
+}
+fix_units() {
+    h "Reiniciando los servicios con error"
+    local u
+    for u in $(systemctl --failed --no-legend --plain | awk '{print $1}'); do
+        echo "· $u"; systemctl restart "$u" 2>/dev/null || true
+    done
+    systemctl reset-failed
+}
+fix_smart() {
+    h "Revisando la salud de los discos"
+    command -v smartctl >/dev/null || pacman -S --needed --noconfirm smartmontools >/dev/null
+    local d r st="unknown" all=""
+    for d in $(lsblk -dno NAME,TYPE | awk '$2=="disk"{print "/dev/"$1}'); do
+        r=$(smartctl -H "$d" 2>/dev/null)
+        if grep -qiE "PASSED|: OK$" <<<"$r"; then echo -e "  $d: \e[1;32msano\e[0m"; [ "$st" = unknown ] && st=ok
+        elif grep -qi "FAILED" <<<"$r"; then echo -e "  $d: \e[1;31mPELIGRO: el disco está fallando. Respalda tus archivos cuanto antes.\e[0m"; st=fail
+        else echo "  $d: no informa su estado (normal en algunos pendrives y discos virtuales)."; fi
+    done
+    # lo lee Quantum Salud para mostrar «Sano · revisado hoy» sin pedir la contraseña cada vez
+    mkdir -p /var/lib/quantum && printf '%s %s\n' "$st" "$(date +%F)" > /var/lib/quantum/disk-health
+    chmod 644 /var/lib/quantum/disk-health
+}
+
+case "${1:-}" in
+    check) do_check ;;
+    disk-check)
+        [ "$#" -eq 1 ] || exit 2
+        exec /usr/bin/python3 -I /usr/lib/quantum-salud/quantum_salud/disk.py ;;
+    disk-status|disk-scrub)
+        [ "$#" -eq 1 ] || exit 2
+        export PATH=/usr/bin
+        [ "$(id -u)" -eq 0 ] || exit 1
+        if [ "$1" = disk-status ]; then
+            exec /usr/bin/python3 -I /usr/lib/quantum-salud/quantum_salud/disk.py --privileged
+        fi
+        [ "$(findmnt -n -o FSTYPE --target /)" = btrfs ] || exit 1
+        exec /usr/bin/btrfs scrub start -B / ;;
+    fix)
+        shift
+        [ "$(id -u)" -eq 0 ] || { echo "Los arreglos necesitan permisos de administrador."; exit 1; }
+        st=0
+        for f in "$@"; do
+            case "$f" in
+                unlock|mirrors|keyring|update|clean|units|smart) "fix_$f" || st=1 ;;
+            esac
+        done
+        exit $st ;;
+    *) echo "Uso: repair check | repair fix ARREGLO… | repair disk-check | repair disk-status | repair disk-scrub"; exit 2 ;;
+esac

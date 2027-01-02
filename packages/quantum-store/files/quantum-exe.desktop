@@ -1,9 +1,10 @@
 [Desktop Entry]
 Type=Application
 Name=Abrir programa de Windows
+Name[en]=Open Windows program
 Comment=Abre programas de Windows (.exe y .msi) con Wine
+Comment[en]=Open Windows programs (.exe and .msi) with Wine
 Exec=quantum-exe %f
 Icon=wine
 Terminal=false
 NoDisplay=true
-MimeType=application/x-ms-dos-executable;application/x-msdownload;application/vnd.microsoft.portable-executable;application/x-msi;application/x-ms-installer;application/x-wine-extension-msp;

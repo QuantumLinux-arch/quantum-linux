@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Shade
+GenericName=Asistente de IA
+GenericName[en]=AI assistant
+Comment=La IA de Quantum: conversa, cambia ajustes, te ayuda con tu PC y programa contigo
+Comment[en]=Quantum's AI: chat, change settings, get help with your PC and code together
+Exec=quantum-shade
+Icon=quantum-shade
+Terminal=false
+StartupWMClass=quantum-shade
+Categories=Utility;Office;
+Keywords=ia;ai;asistente;chat;shade;ayuda;preguntar;

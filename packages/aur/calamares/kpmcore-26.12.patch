@@ -1,0 +1,39 @@
+diff -ruN a/src/libcalamares/partition/FileSystem.cpp b/src/libcalamares/partition/FileSystem.cpp
+--- a/src/libcalamares/partition/FileSystem.cpp	2026-12-13 12:25:43.239377039 -0300
++++ b/src/libcalamares/partition/FileSystem.cpp	2026-12-13 12:25:43.271104830 -0300
+@@ -78,7 +78,8 @@
+     case FileSystem::Type::ReiserFS:
+         return QStringLiteral( "reiserfs" );
+     default:
+-        return FileSystem::nameForType( t, { QStringLiteral( "C" ) } );
++        // kpmcore 26.12: nameForType() ya no acepta {"C"} y devuelve el nombre traducido
++        return FileSystem::untranslatedNameForType( t );
+     }
+     QT_WARNING_POP
+ }
+diff -ruN a/src/modules/partition/core/PartUtils.cpp b/src/modules/partition/core/PartUtils.cpp
+--- a/src/modules/partition/core/PartUtils.cpp	2026-12-13 12:25:43.226728429 -0300
++++ b/src/modules/partition/core/PartUtils.cpp	2026-12-13 12:25:43.271229499 -0300
+@@ -589,7 +589,9 @@
+ 
+     QStringList fsLanguage { QLatin1String( "C" ) };  // Required language list to turn off localization
+ 
+-    if ( ( type = FileSystem::typeForName( fsName, fsLanguage ) ) != FileSystem::Unknown )
++    // kpmcore 26.12: typeForName() compara con los nombres traducidos («Btrfs», «XFS»…); los
++    // nombres de la configuración y de los módulos son los sin traducir («btrfs», «xfs»).
++    if ( ( type = FileSystem::typeForUntranslatedName( fsName ) ) != FileSystem::Unknown )
+     {
+         return fsName;
+     }
+@@ -598,9 +600,9 @@
+     const auto fstypes = FileSystem::types();
+     for ( FileSystem::Type t : fstypes )
+     {
+-        if ( 0 == QString::compare( fsName, FileSystem::nameForType( t, fsLanguage ), Qt::CaseInsensitive ) )
++        if ( 0 == QString::compare( fsName, FileSystem::untranslatedNameForType( t ), Qt::CaseInsensitive ) )
+         {
+-            QString fsRealName = FileSystem::nameForType( t, fsLanguage );
++            QString fsRealName = FileSystem::untranslatedNameForType( t );
+             if ( fsType )
+             {
+                 *fsType = t;

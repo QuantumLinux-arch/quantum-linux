@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><title>Quantum Store · Propuesta A · Vitrina</title>
+<link rel="stylesheet" href="a/base.css">
+<style>
+.lado { position: absolute; left: 0; top: 0; bottom: 0; width: 232px; padding: 20px 14px; display: flex; flex-direction: column; gap: 2px; background: #121119; border-right: 1px solid var(--line); z-index: 3; }
+.logo { display: flex; align-items: center; gap: 10px; padding: 0 6px 18px; }
+.logo img { width: 34px; } .logo b { font-size: 16px; font-weight: 800; display: block; line-height: 1.1; } .logo span { font: 600 10px JBM; letter-spacing: .3em; color: var(--mut); }
+.nav { position: relative; display: flex; flex-direction: column; gap: 2px; }
+.nav button { position: relative; z-index: 1; height: 40px; display: flex; align-items: center; gap: 12px; padding: 0 12px; border-radius: 12px; font-size: 14px; font-weight: 600; color: var(--fg2); transition: color .3s; }
+.nav button.on { color: #fff; } .nav button.on .s { font-variation-settings: "FILL" 1; }
+.nav .pil { position: absolute; left: 0; right: 0; height: 40px; border-radius: 12px; background: var(--high); transition: top .5s var(--back); }
+.nav .sep { height: 1px; background: var(--line); margin: 10px 6px; }
+.badge { margin-left: auto; min-width: 22px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--indigo); color: #fff; font: 700 11px Inter; display: grid; place-items: center; }
+.desc { margin-top: auto; padding: 14px; border-radius: 16px; background: var(--card); border: 1px solid var(--line); display: flex; gap: 12px; align-items: center; }
+.anillo { position: relative; width: 44px; height: 44px; flex: none; } .anillo img { position: absolute; inset: 9px; width: 26px; }
+.anillo svg { position: absolute; inset: 0; transform: rotate(-90deg); }
+.desc b { font-size: 13px; display: block; } .desc span { font-size: 12px; color: var(--mut); }
+.main { position: absolute; left: 232px; right: 0; top: 0; bottom: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; }
+.barra { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 12px; padding: 18px 32px; background: linear-gradient(#0f0e16 60%, transparent); }
+.busca { flex: 1; max-width: 560px; height: 44px; border-radius: 22px; background: var(--card); border: 1px solid var(--line); display: flex; align-items: center; gap: 10px; padding: 0 16px;
+         color: var(--mut); font-size: 14px; transition: border-color .3s, box-shadow .3s; }
+.busca:hover { border-color: rgba(106,92,255,.5); box-shadow: 0 0 0 4px rgba(106,92,255,.12); }
+.busca kbd { margin-left: auto; font: 600 11px JBM; padding: 3px 7px; border-radius: 6px; background: var(--high); }
+.cont { padding: 0 32px 40px; }
+/* destacado */
+.dest { position: relative; height: 300px; border-radius: 24px; overflow: hidden; }
+.slide { position: absolute; inset: 0; display: flex; align-items: center; padding: 0 48px; opacity: 0; transform: translateX(40px); transition: opacity .7s, transform .9s var(--quint); pointer-events: none; }
+.slide.on { opacity: 1; transform: none; pointer-events: auto; } .slide.sale { opacity: 0; transform: translateX(-40px); }
+.slide .fondo { position: absolute; inset: 0; }
+.blob { position: absolute; border-radius: 50%; filter: blur(50px); opacity: .75; animation: flota 9s ease-in-out infinite alternate; }
+@keyframes flota { to { transform: translate(40px, -30px) scale(1.15); } }
+.slide .txt { position: relative; z-index: 1; width: 470px; }
+.slide .txt .etq { color: rgba(255,255,255,.75); }
+.slide h2 { font-size: 40px; font-weight: 850; letter-spacing: -1.3px; line-height: 1.05; margin: 10px 0 12px; }
+.slide p { color: rgba(255,255,255,.8); font-size: 15px; line-height: 1.5; margin-bottom: 22px; }
+.slide .btn.bl { background: #fff; color: #111; } .slide .btn.gl { background: rgba(255,255,255,.18); backdrop-filter: blur(10px); color: #fff; }
+.icg { position: absolute; right: 80px; top: 50%; width: 190px; height: 190px; margin-top: -95px; z-index: 1; transform-style: preserve-3d; transition: transform .3s; }
+.icg img { width: 100%; filter: drop-shadow(0 30px 40px rgba(0,0,0,.45)); animation: lev 5s ease-in-out infinite; }
+@keyframes lev { 50% { transform: translateY(-12px) rotate(-3deg); } }
+.puntos { position: absolute; left: 48px; bottom: 22px; display: flex; gap: 6px; z-index: 2; }
+.puntos i { width: 8px; height: 8px; border-radius: 4px; background: rgba(255,255,255,.35); transition: width .5s var(--back), background .3s; cursor: pointer; }
+.puntos i.on { width: 28px; background: #fff; }
+/* secciones */
+.sec { margin-top: 34px; }
+.sec .tit { display: flex; align-items: baseline; gap: 12px; margin-bottom: 14px; }
+.sec h3 { font-size: 20px; font-weight: 800; letter-spacing: -.4px; } .sec .tit a { margin-left: auto; font-size: 13px; font-weight: 600; color: #a49cff; cursor: pointer; }
+.equiv { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+.eq { padding: 16px; border-radius: 18px; background: var(--card); border: 1px solid var(--line); cursor: pointer; transition: transform .45s var(--back), border-color .3s; position: relative; overflow: hidden; }
+.eq:hover { transform: translateY(-4px); border-color: rgba(106,92,255,.4); }
+.eq .de { padding-right: 26px; font-size: 12px; color: var(--mut); display: flex; align-items: center; gap: 6px; }
+.eq .de s { text-decoration: none; padding: 2px 8px; border-radius: 6px; background: var(--high); color: var(--fg2); font-weight: 600; }
+.eq .a { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
+.eq .a img { width: 44px; transition: transform .5s var(--back); } .eq:hover .a img { transform: scale(1.12) rotate(-6deg); }
+.eq .a b { font-size: 15px; display: block; } .eq .a span { font-size: 12px; color: var(--mut); }
+.eq .fl { position: absolute; right: 14px; top: 14px; color: var(--mut); transition: transform .45s var(--back), color .3s; }
+.eq:hover .fl { transform: translateX(4px); color: #a49cff; }
+.cats { display: flex; gap: 8px; margin-bottom: 14px; }
+.cats button { height: 34px; padding: 0 14px; border-radius: 17px; background: var(--card); border: 1px solid var(--line); font-size: 13px; font-weight: 600; color: var(--fg2); display: flex; align-items: center; gap: 6px; transition: all .3s; }
+.cats button.on { background: #fff; color: #111; border-color: #fff; }
+.apps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.app { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-radius: 18px; cursor: pointer; transition: background .25s; }
+.app:hover { background: var(--card); }
+.app img { width: 52px; transition: transform .45s var(--back); } .app:hover img { transform: scale(1.08); }
+.app .t { flex: 1; min-width: 0; } .app b { font-size: 15px; display: block; } .app span { font-size: 12px; color: var(--mut); }
+.app .mini { height: 32px; padding: 0 14px; border-radius: 16px; background: var(--high); font-size: 13px; font-weight: 700; color: #c5c0ff; transition: background .2s; }
+.app .mini:hover { background: var(--highest); }
+/* ficha */
+#ficha { position: absolute; inset: 0; z-index: 10; pointer-events: none; }
+#ficha .velo { position: absolute; inset: 0; background: rgba(5,4,9,.6); backdrop-filter: blur(10px); opacity: 0; transition: opacity .4s; }
+#ficha.on { pointer-events: auto; } #ficha.on .velo { opacity: 1; }
+.hoja { position: absolute; left: 140px; right: 140px; top: 60px; bottom: 0; border-radius: 26px 26px 0 0; background: #15141d; border: 1px solid var(--line2); border-bottom: 0;
+        transform: translateY(110%); transition: transform .7s var(--quint); overflow: hidden; }
+#ficha.on .hoja { transform: none; }
+.hoja .cab { position: relative; height: 210px; padding: 36px 40px; display: flex; gap: 26px; align-items: center; overflow: hidden; }
+.hoja .cab .bg { position: absolute; inset: 0; opacity: .5; }
+.hoja .cab img { width: 120px; position: relative; filter: drop-shadow(0 18px 30px rgba(0,0,0,.5)); }
+.hoja .cab .t { position: relative; flex: 1; }
+.hoja h2 { font-size: 34px; font-weight: 850; letter-spacing: -1px; } .hoja .dev { color: var(--fg2); margin: 4px 0 12px; font-size: 14px; }
+.hoja .chips { display: flex; gap: 8px; }
+.cerrar { position: absolute; right: 18px; top: 18px; z-index: 2; width: 38px; height: 38px; border-radius: 19px; background: rgba(0,0,0,.35); display: grid; place-items: center; }
+/* botón instalar que se transforma */
+.inst { position: relative; height: 48px; width: 150px; border-radius: 24px; background: var(--grad); color: #fff; font-weight: 750; font-size: 16px; overflow: hidden;
+        transition: width .55s var(--back), background .4s; display: grid; place-items: center; box-shadow: 0 10px 30px -10px rgba(106,92,255,.8); }
+.inst.carga { width: 48px; background: var(--high); box-shadow: none; }
+.inst.listo { width: 150px; background: #fff; color: #111; }
+.inst svg { position: absolute; inset: 0; transform: rotate(-90deg); opacity: 0; transition: opacity .3s; } .inst.carga svg { opacity: 1; }
+.inst .tx { transition: opacity .2s; } .inst.carga .tx { opacity: 0; }
+.inst .pct { position: absolute; font: 700 11px JBM; opacity: 0; } .inst.carga .pct { opacity: 1; }
+.chispa { position: absolute; width: 6px; height: 6px; border-radius: 3px; background: var(--c); pointer-events: none; }
+.datos { display: flex; gap: 0; margin: 4px 40px 0; border-radius: 16px; background: var(--card); border: 1px solid var(--line); }
+.datos div { flex: 1; padding: 14px 18px; border-right: 1px solid var(--line); } .datos div:last-child { border: 0; }
+.datos b { font-size: 17px; display: block; } .datos span { font-size: 12px; color: var(--mut); }
+.capt { display: flex; gap: 14px; padding: 22px 40px; }
+.capt div { flex: none; width: 300px; height: 176px; border-radius: 14px; position: relative; overflow: hidden; border: 1px solid var(--line2);
+             background: radial-gradient(circle at 30% 120%, var(--k), transparent 70%), #1b1a24; display: grid; place-items: center; transition: transform .45s var(--back); }
+.capt div:hover { transform: translateY(-4px) scale(1.02); }
+.capt div::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 22px; background: rgba(255,255,255,.05);
+                    background-image: radial-gradient(circle at 12px 11px, #ff5f57 4px, transparent 5px), radial-gradient(circle at 26px 11px, #febc2e 4px, transparent 5px), radial-gradient(circle at 40px 11px, #28c840 4px, transparent 5px); }
+.capt div img { width: 64px; opacity: .9; filter: drop-shadow(0 10px 20px rgba(0,0,0,.5)); }
+.capt div span { position: absolute; left: 12px; bottom: 10px; font-size: 12px; font-weight: 600; color: var(--fg2); }
+.acerca { display: grid; grid-template-columns: 1.4fr 1fr; gap: 28px; padding: 0 40px; }
+.acerca p { color: var(--fg2); font-size: 14px; line-height: 1.6; }
+.acerca h4 { font-size: 15px; font-weight: 750; margin-bottom: 8px; }
+.acerca ul { list-style: none; display: flex; flex-direction: column; gap: 8px; font-size: 13px; color: var(--fg2); }
+.acerca li { display: flex; gap: 8px; align-items: center; } .acerca li .s { font-size: 17px; color: var(--ok); }
+#vuela { position: absolute; z-index: 20; width: 56px; pointer-events: none; display: none; }
+</style></head><body>
+<div class="win" id="win">
+  <aside class="lado">
+    <div class="logo"><img src="a/quantum-store.svg"><div><b>Quantum</b><span>STORE</span></div></div>
+    <div class="nav" id="nav"><span class="pil"></span>
+      <button class="on"><span class="s">explore</span>Descubrir</button>
+      <button><span class="s">sports_esports</span>Juegos</button>
+      <button><span class="s">palette</span>Crear</button>
+      <button><span class="s">work</span>Oficina y estudio</button>
+      <button><span class="s">code</span>Programar</button>
+      <div class="sep"></div>
+      <button id="tusApps"><span class="s">apps</span>Tus apps<span class="badge" id="badge">3</span></button></div>
+    <div class="desc ent" style="--i:4"><div class="anillo"><svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="19" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="3"/>
+      <circle id="aro" cx="22" cy="22" r="19" fill="none" stroke="url(#gg)" stroke-width="3" stroke-linecap="round" stroke-dasharray="119.4" stroke-dashoffset="119.4"/>
+      <defs><linearGradient id="gg"><stop offset="0" stop-color="#4FD8FF"/><stop offset="1" stop-color="#B14DFF"/></linearGradient></defs></svg><img src="a/ico/obsidian.svg"></div>
+      <div><b>Obsidian</b><span id="dtx">Descargando · 0 %</span></div></div>
+  </aside>
+  <main class="main" id="main">
+    <div class="barra"><div class="busca"><span class="s">search</span>Busca apps, juegos o «algo como Photoshop»<kbd>Ctrl K</kbd></div><div style="flex:1"></div>
+      <div style="width:36px;height:36px;border-radius:18px;background:linear-gradient(135deg,#ff8a5b,#b14dff);display:grid;place-items:center;font-weight:800;font-size:14px">S</div></div>
+    <div class="cont">
+      <div class="dest ent" id="dest"></div>
+      <div class="sec ent" style="--i:3"><div class="tit"><h3>¿Vienes de Windows?</h3><span class="etq">Tus programas de siempre, en versión libre</span><a>Ver todos</a></div>
+        <div class="equiv" id="equiv"></div></div>
+      <div class="sec ent" style="--i:5"><div class="tit"><h3>Lo más instalado</h3><a>Ver todo</a></div>
+        <div class="cats" id="cats"><button class="on">Todas</button><button><span class="s" style="font-size:16px">brush</span>Diseño</button><button><span class="s" style="font-size:16px">movie</span>Video</button>
+          <button><span class="s" style="font-size:16px">forum</span>Chat</button><button><span class="s" style="font-size:16px">music_note</span>Música</button></div>
+        <div class="apps" id="apps"></div></div>
+    </div>
+  </main>
+  <div id="ficha"><div class="velo"></div><div class="hoja">
+    <button class="cerrar" id="cerrar"><span class="s">close</span></button>
+    <div class="cab"><div class="bg" id="fbg"></div><img id="fico"><div class="t"><h2 id="fnom"></h2><div class="dev" id="fdev"></div>
+      <div class="chips"><span class="chip"><span class="s f" style="font-size:15px;color:#5ce1b9">verified</span>Flathub · verificada</span><span class="chip">Gratis</span><span class="chip" id="flib">Código abierto</span></div></div>
+      <button class="inst" id="inst"><svg viewBox="0 0 48 48"><circle id="iaro" cx="24" cy="24" r="21" fill="none" stroke="url(#gg)" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="131.9" stroke-dashoffset="131.9"/></svg>
+        <span class="tx" id="itx">Instalar</span><span class="pct" id="ipct">0</span></button></div>
+    <div class="datos"><div><b>4,8 <span class="s f" style="font-size:15px;color:#F5C542">star</span></b><span>12 mil opiniones</span></div><div><b>180 MB</b><span>Tamaño</span></div>
+      <div><b>Todas</b><span>Edades</span></div><div><b>Español</b><span>Idioma</span></div><div><b>Sin anuncios</b><span>Ni compras</span></div></div>
+    <div class="capt" id="capt"><div><img><span>Pantalla principal</span></div><div><img><span>Herramientas</span></div><div><img><span>Modo oscuro</span></div></div>
+    <div class="acerca"><div><h4>Acerca de esta app</h4><p id="facerca">Una app libre y gratis, mantenida por su comunidad. Se instala en segundos desde Flathub, en una caja aislada del resto del sistema, y se actualiza sola junto con Quantum.</p></div>
+      <div><h4>Lo bueno</h4><ul><li id="fli"><span class="s">check_circle</span>Funciona sin internet</li><li><span class="s">check_circle</span>Sin anuncios ni cuenta</li><li><span class="s">check_circle</span>Abre archivos de Windows</li></ul></div></div>
+  </div></div>
+  <img id="vuela">
+</div>
+<div class="nota"><b>Quantum Store · Propuesta A «Vitrina»</b> · el destacado cambia solo · clic en una app para abrir su ficha · prueba «Instalar»</div>
+<script>
+const DEST = [
+  { ico: "kdenlive", etq: "App de la semana", t: "Edita tus videos<br>gratis, sin marcas de agua", p: "Kdenlive tiene línea de tiempo, efectos y títulos. Todo lo que necesitas para tus videos de TikTok o YouTube.",
+    b: ["#2b1a6b", "#6A5CFF", "#4FD8FF", "#B14DFF"] },
+  { ico: "libreoffice-writer", etq: "Para el colegio y la pega", t: "Tu Office de siempre,<br>sin pagar licencia", p: "LibreOffice abre y guarda archivos de Word, Excel y PowerPoint. Viene listo en español.",
+    b: ["#0e3b2c", "#1f9e6e", "#5ce1b9", "#2fb3a1"] },
+  { ico: "krita", etq: "Colección · Dibujo digital", t: "Dibuja como profesional<br>con tu tableta", p: "Krita tiene pinceles realistas, capas y animación cuadro a cuadro. Hecho por artistas, para artistas.",
+    b: ["#3b0f2e", "#e0407b", "#ff8a5b", "#B14DFF"] }];
+const dest = document.getElementById("dest");
+DEST.forEach((d, i) => { const s = document.createElement("div"); s.className = "slide" + (i ? "" : " on");
+  s.innerHTML = `<div class="fondo" style="background:${d.b[0]}"><div class="blob" style="width:380px;height:380px;left:40%;top:-120px;background:${d.b[1]}"></div>
+    <div class="blob" style="width:300px;height:300px;right:-60px;bottom:-140px;background:${d.b[2]};animation-delay:-3s"></div>
+    <div class="blob" style="width:240px;height:240px;left:-60px;bottom:-120px;background:${d.b[3]};animation-delay:-6s"></div></div>
+    <div class="txt"><span class="etq">${d.etq}</span><h2>${d.t}</h2><p>${d.p}</p><div style="display:flex;gap:10px"><button class="btn bl" onclick="abrir('${d.ico}')"><span class="s">download</span>Instalar</button><button class="btn gl">Ver más</button></div></div>
+    <div class="icg"><img src="a/ico/${d.ico}.svg"></div>`;
+  dest.appendChild(s); });
+const pts = document.createElement("div"); pts.className = "puntos"; pts.innerHTML = DEST.map((_, i) => `<i class="${i ? "" : "on"}"></i>`).join(""); dest.appendChild(pts);
+let actual = 0, auto;
+function ir(n) { const ss = dest.querySelectorAll(".slide"); if (n === actual) return;
+  ss[actual].classList.remove("on"); ss[actual].classList.add("sale"); const viejo = ss[actual]; setTimeout(() => viejo.classList.remove("sale"), 900);
+  actual = (n + ss.length) % ss.length; ss[actual].classList.add("on");
+  pts.querySelectorAll("i").forEach((p, i) => p.classList.toggle("on", i === actual)); }
+pts.querySelectorAll("i").forEach((p, i) => p.onclick = () => { ir(i); clearInterval(auto); });
+auto = setInterval(() => ir(actual + 1), 5200);
+dest.onmousemove = e => { const r = dest.getBoundingClientRect(), x = (e.clientX - r.left) / r.width - .5, y = (e.clientY - r.top) / r.height - .5;
+  dest.querySelectorAll(".icg").forEach(i => i.style.transform = `perspective(700px) rotateY(${x * 24}deg) rotateX(${-y * 24}deg)`); };
+// equivalencias (solo texto para los programas de Windows: sin sus logos)
+const EQ = [["Photoshop", "gimp", "GIMP", "Edita fotos y retoca"], ["Office", "libreoffice-writer", "LibreOffice", "Documentos y planillas"],
+            ["Premiere", "kdenlive", "Kdenlive", "Edición de video"], ["Illustrator", "inkscape", "Inkscape", "Diseño vectorial"]];
+document.getElementById("equiv").innerHTML = EQ.map(([w, ic, n, d], i) => `<div class="eq ent" style="--i:${6 + i}" onclick="abrir('${ic}')"><span class="s fl">arrow_forward</span>
+  <div class="de">En Windows usabas <s>${w}</s></div><div class="a"><img src="a/ico/${ic}.svg"><div><b>${n}</b><span>${d}</span></div></div></div>`).join("");
+const APPS = [["firefox", "Firefox", "Navegador"], ["discord", "Discord", "Chat y voz"], ["spotify-client", "Spotify", "Música"], ["com.obsproject.Studio", "OBS Studio", "Grabar y transmitir"],
+              ["Blender", "Blender", "3D y animación"], ["vlc", "VLC", "Reproductor de video"], ["telegram", "Telegram", "Mensajería"], ["audacity", "Audacity", "Editar audio"],
+              ["code-oss", "Code - OSS", "Programar"]];
+document.getElementById("apps").innerHTML = APPS.map(([ic, n, d], i) => `<div class="app ent" style="--i:${10 + i}" onclick="abrir('${ic}','${n}')"><img src="a/ico/${ic}.svg"><div class="t"><b>${n}</b><span>${d}</span></div><button class="mini">Obtener</button></div>`).join("");
+// pestañas
+const nav = document.getElementById("nav"), pil = nav.querySelector(".pil");
+const ponerPil = () => pil.style.top = nav.querySelector(".on").offsetTop + "px";
+nav.querySelectorAll("button").forEach(b => b.onclick = () => { nav.querySelector(".on").classList.remove("on"); b.classList.add("on"); ponerPil(); }); setTimeout(ponerPil, 50);
+document.querySelectorAll("#cats button").forEach(b => b.onclick = () => { document.querySelector("#cats .on").classList.remove("on"); b.classList.add("on"); });
+// descarga del costado
+let dp = 0; setInterval(() => { dp = (dp + .7) % 100; document.getElementById("aro").style.strokeDashoffset = 119.4 * (1 - dp / 100); document.getElementById("dtx").textContent = "Descargando · " + Math.round(dp) + " %"; }, 80);
+// ficha + instalar
+const ficha = document.getElementById("ficha"), inst = document.getElementById("inst"); let icoActual = "";
+const COL = { kdenlive: "#6A5CFF", "libreoffice-writer": "#1f9e6e", krita: "#e0407b", gimp: "#8a6d3b", inkscape: "#333", firefox: "#ff7139", discord: "#5865F2", "spotify-client": "#1DB954", Blender: "#ea7600" };
+const NOM = { kdenlive: "Kdenlive", "libreoffice-writer": "LibreOffice", krita: "Krita", gimp: "GIMP", inkscape: "Inkscape" };
+function abrir(ic, n) {
+  const prop = ["discord", "spotify-client", "whatsapp"].includes(ic);
+  document.getElementById("flib").textContent = prop ? "App oficial" : "Código abierto";
+  document.getElementById("fli").innerHTML = '<span class="s">check_circle</span>' + (prop ? "Se actualiza sola" : "Funciona sin internet");
+  icoActual = ic; const c = COL[ic] || "#6A5CFF";
+  document.getElementById("fico").src = `a/ico/${ic}.svg`; document.getElementById("fnom").textContent = n || NOM[ic] || ic;
+  document.getElementById("fdev").textContent = "Hecho por su comunidad · se actualiza solo";
+  document.getElementById("fbg").style.background = `radial-gradient(circle at 15% 40%, ${c}, transparent 60%), radial-gradient(circle at 80% 0%, #6A5CFF55, transparent 50%)`;
+  document.querySelectorAll("#capt div").forEach(d => { d.style.setProperty("--k", c + "aa"); d.querySelector("img").src = `a/ico/${ic}.svg`; });
+  inst.className = "inst"; document.getElementById("itx").textContent = "Instalar"; document.getElementById("iaro").style.strokeDashoffset = 131.9;
+  ficha.classList.add("on");
+}
+document.getElementById("cerrar").onclick = () => ficha.classList.remove("on"); ficha.querySelector(".velo").onclick = () => ficha.classList.remove("on");
+addEventListener("keydown", e => e.key === "Escape" && ficha.classList.remove("on"));
+inst.onclick = () => {
+  if (inst.classList.contains("carga")) return;
+  if (inst.classList.contains("listo")) return;
+  inst.classList.add("carga"); let p = 0;
+  const t = setInterval(() => { p = Math.min(100, p + 2 + Math.random() * 3); document.getElementById("iaro").style.strokeDashoffset = 131.9 * (1 - p / 100);
+    document.getElementById("ipct").textContent = Math.round(p);
+    if (p >= 100) { clearInterval(t); setTimeout(terminar, 250); } }, 50);
+};
+function terminar() {
+  inst.classList.remove("carga"); inst.classList.add("listo"); document.getElementById("itx").innerHTML = '<span style="display:flex;gap:6px;align-items:center"><span class="s f pop">check_circle</span>Abrir</span>';
+  const w = document.getElementById("win").getBoundingClientRect(), e = w.width / 1280, r = inst.getBoundingClientRect();
+  for (let i = 0; i < 14; i++) { const s = document.createElement("i"); s.className = "chispa"; s.style.setProperty("--c", ["#4FD8FF", "#6A5CFF", "#B14DFF", "#5ce1b9"][i % 4]);
+    s.style.left = ((r.left - w.left) / e + 75) + "px"; s.style.top = ((r.top - w.top) / e + 24) + "px"; document.getElementById("win").appendChild(s);
+    const a = Math.random() * 6.28, d = 40 + Math.random() * 50;
+    s.animate([{ transform: "translate(0,0) scale(1)", opacity: 1 }, { transform: `translate(${Math.cos(a) * d}px,${Math.sin(a) * d}px) scale(0)`, opacity: 0 }], { duration: 700, easing: "cubic-bezier(.22,1,.36,1)" }).onfinish = () => s.remove(); }
+  // el ícono vuela hasta «Tus apps»
+  const v = document.getElementById("vuela"), f = document.getElementById("fico").getBoundingClientRect(), d = document.getElementById("tusApps").getBoundingClientRect();
+  v.src = `a/ico/${icoActual}.svg`; v.style.display = "block";
+  const x0 = (f.left - w.left) / e + 32, y0 = (f.top - w.top) / e + 32, x1 = (d.left - w.left) / e + 6, y1 = (d.top - w.top) / e + 4;
+  v.animate([{ left: x0 + "px", top: y0 + "px", transform: "scale(1)" }, { left: (x0 + x1) / 2 - 60 + "px", top: Math.min(y0, y1) - 90 + "px", transform: "scale(.8) rotate(-20deg)" },
+             { left: x1 + "px", top: y1 + "px", transform: "scale(.4)", opacity: .2 }], { duration: 950, easing: "cubic-bezier(.45,0,.2,1)" }).onfinish = () => {
+    v.style.display = "none"; const b = document.getElementById("badge"); b.textContent = +b.textContent + 1;
+    b.animate([{ transform: "scale(1)" }, { transform: "scale(1.6)" }, { transform: "scale(1)" }], { duration: 500, easing: "cubic-bezier(.34,1.56,.64,1)" }); };
+}
+function escalar() { document.getElementById("win").style.setProperty("--esc", Math.min(1, innerWidth / 1320, innerHeight / 840)); }
+addEventListener("resize", escalar); escalar();
+</script></body></html>

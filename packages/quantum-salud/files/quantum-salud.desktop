@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Quantum Salud
+Name[en]=Quantum Health
+GenericName=Revisar y reparar
+GenericName[en]=Check and repair
+Comment=Revisa tu PC y arregla los problemas más comunes sin comandos
+Comment[en]=Check your PC and fix the most common problems without commands
+Exec=quantum-salud
+Icon=quantum-salud
+Terminal=false
+StartupWMClass=quantum-salud
+Categories=System;Settings;Utility;
+Keywords=salud;reparar;arreglar;problemas;error;actualizar;espacio;disco;duplicados;self-healing;repair;fix;

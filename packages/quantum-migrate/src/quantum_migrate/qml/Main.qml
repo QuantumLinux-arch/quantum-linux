@@ -11,7 +11,7 @@ ApplicationWindow {
     minimumWidth: 900
     minimumHeight: 640
     visible: true
-    title: "Pasar desde Windows"
+    title: tr.t("Pasar desde Windows")
     color: theme.bg
 
     Theme { id: theme }
@@ -47,14 +47,14 @@ ApplicationWindow {
             }
             Sym { anchors.centerIn: parent; text: "move_to_inbox"; size: 24; fill: 1; color: "white" }
         }
-        T { text: "Pasar desde Windows"; font.pixelSize: 20; font.weight: Font.Bold }
+        T { text: tr.t("Pasar desde Windows"); font.pixelSize: 20; font.weight: Font.Bold }
         Item { Layout.fillWidth: true }
         // pasos (solo en el flujo principal)
         Row {
             visible: ["encontrado", "elegir", "pasando", "listo"].indexOf(migrate.state) >= 0
             spacing: 8
             Repeater {
-                model: ["Revisar", "Pasar", "Listo"]
+                model: [tr.t("Revisar"), tr.t("Pasar"), tr.t("Listo")]
                 Row {
                     required property string modelData
                     required property int index
@@ -116,10 +116,10 @@ ApplicationWindow {
                     Sym { anchors.centerIn: parent; text: "usb"; size: 52; fill: 1; color: theme.primary }
                 }
             }
-            T { Layout.alignment: Qt.AlignHCenter; text: "Conecta tu pendrive"; font.pixelSize: 30; font.weight: Font.Black }
+            T { Layout.alignment: Qt.AlignHCenter; text: tr.t("Conecta tu pendrive"); font.pixelSize: 30; font.weight: Font.Black }
             T {
                 Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap
-                text: "El que usaste con «Pasar a Quantum» en tu PC con Windows. Lo vamos a detectar solos apenas lo conectes."
+                text: tr.t("El que usaste con «Pasar a Quantum» en tu PC con Windows. Lo vamos a detectar solos apenas lo conectes.")
                 color: theme.muted; font.pixelSize: 15
             }
             Rectangle {
@@ -133,11 +133,11 @@ ApplicationWindow {
                     Sym { text: "help"; size: 28; color: theme.primary }
                     ColumnLayout {
                         Layout.fillWidth: true; spacing: 2
-                        T { text: "¿Todavía no copiaste tus cosas?"; font.weight: Font.Bold; font.pixelSize: 15 }
+                        T { text: tr.t("¿Todavía no copiaste tus cosas?"); font.weight: Font.Bold; font.pixelSize: 15 }
                         T { Layout.fillWidth: true; wrapMode: Text.WordWrap; color: theme.muted; font.pixelSize: 13
-                            text: "Te dejamos «Pasar a Quantum» en un pendrive: lo abres en Windows y copia todo con un par de clics." }
+                            text: tr.t("Te dejamos «Pasar a Quantum» en un pendrive: lo abres en Windows y copia todo con un par de clics.") }
                     }
-                    Btn { text: "Preparar un pendrive"; icon: "install_desktop"; style: "tonal"; onClicked: migrate.go("preparar") }
+                    Btn { text: tr.t("Preparar un pendrive"); icon: "install_desktop"; style: "tonal"; onClicked: migrate.go("preparar") }
                 }
             }
         }
@@ -153,10 +153,10 @@ ApplicationWindow {
                 Avatar { size: 112; src: window.s.picture ? "file://" + window.s.picture : ""; letter: window.first }
                 ColumnLayout {
                     spacing: 4
-                    T { text: window.first ? "¡Hola, " + window.first + "!" : "¡Hola!"; font.pixelSize: 18; font.weight: Font.Bold; color: theme.primary }
-                    T { text: "Encontramos tus cosas de Windows"; font.pixelSize: 32; font.weight: Font.Black }
+                    T { text: window.first ? tr.t("¡Hola, ") + window.first + "!" : tr.t("¡Hola!"); font.pixelSize: 18; font.weight: Font.Bold; color: theme.primary }
+                    T { text: tr.t("Encontramos tus cosas de Windows"); font.pixelSize: 32; font.weight: Font.Black }
                     T {
-                        text: (window.s.computer ? "De " + window.s.computer : "De tu PC") + (window.s.created ? " · copiadas el " + window.when(window.s.created) : "")
+                        text: (window.s.computer ? tr.t("De ") + window.s.computer : tr.t("De tu PC")) + (window.s.created ? tr.t(" · copiadas el ") + window.when(window.s.created) : "")
                         color: theme.muted; font.pixelSize: 14
                     }
                 }
@@ -173,8 +173,8 @@ ApplicationWindow {
                     Sym { text: window.s.done ? "info" : "warning"; color: theme.tertiary; size: 22 }
                     T {
                         Layout.fillWidth: true; wrapMode: Text.WordWrap; font.pixelSize: 13
-                        text: window.s.done ? "Ya pasaste este pendrive antes. Si lo pasas otra vez, solo se agrega lo que falte: nada se duplica."
-                            : "La copia en Windows no terminó. Puedes pasar lo que alcanzó a copiarse, o terminarla en Windows primero."
+                        text: window.s.done ? tr.t("Ya pasaste este pendrive antes. Si lo pasas otra vez, solo se agrega lo que falte: nada se duplica.")
+                            : tr.t("La copia en Windows no terminó. Puedes pasar lo que alcanzó a copiarse, o terminarla en Windows primero.")
                     }
                 }
             }
@@ -183,21 +183,21 @@ ApplicationWindow {
                 columns: 3
                 columnSpacing: 14; rowSpacing: 14
                 Found { icon: "folder"; t: 0.0; title: window.plural(window.s.files || 0, "archivo", "archivos"); detail: window.gb(window.s.bytes) + " · " + (window.s.folders || []).join(", "); show: (window.s.folders || []).length > 0 }
-                Found { icon: "account_circle"; t: 0.4; title: "Tu cuenta"; detail: [window.s.picture ? "tu foto" : "", window.s.wallpaper ? "tu fondo" : "", window.s.settings ? "tus ajustes" : ""].filter(x => x).join(", "); show: !!(window.s.picture || window.s.wallpaper || window.s.settings) }
-                Found { icon: "public"; t: 0.2; title: "Navegadores"; detail: (window.s.browsers || []).join(", "); show: (window.s.browsers || []).length > 0 }
-                Found { icon: "wifi"; t: 0.6; title: window.plural((window.s.wifi || []).length, "red Wi-Fi", "redes Wi-Fi"); detail: (window.s.wifi || []).slice(0, 3).join(", "); show: (window.s.wifi || []).length > 0 }
-                Found { icon: "sports_esports"; t: 0.8; title: window.plural((window.s.steam || []).length, "juego de Steam", "juegos de Steam"); detail: (window.s.steam || []).map(g => g.name).slice(0, 3).join(", "); show: (window.s.steam || []).length > 0 }
-                Found { icon: "apps"; t: 1.0; title: window.plural((window.s.apps || []).length, "app que usabas", "apps que usabas"); detail: (window.s.apps || []).map(a => a.name).slice(0, 4).join(", "); show: (window.s.apps || []).length > 0 }
+                Found { icon: "account_circle"; t: 0.4; title: tr.t("Tu cuenta"); detail: [window.s.picture ? tr.t("tu foto") : "", window.s.wallpaper ? tr.t("tu fondo") : "", window.s.settings ? tr.t("tus ajustes") : ""].filter(x => x).join(", "); show: !!(window.s.picture || window.s.wallpaper || window.s.settings) }
+                Found { icon: "public"; t: 0.2; title: tr.t("Navegadores"); detail: (window.s.browsers || []).join(", "); show: (window.s.browsers || []).length > 0 }
+                Found { icon: "wifi"; t: 0.6; title: window.plural((window.s.wifi || []).length, tr.t("red Wi-Fi"), tr.t("redes Wi-Fi")); detail: (window.s.wifi || []).slice(0, 3).join(", "); show: (window.s.wifi || []).length > 0 }
+                Found { icon: "sports_esports"; t: 0.8; title: window.plural((window.s.steam || []).length, tr.t("juego de Steam"), tr.t("juegos de Steam")); detail: (window.s.steam || []).map(g => g.name).slice(0, 3).join(", "); show: (window.s.steam || []).length > 0 }
+                Found { icon: "apps"; t: 1.0; title: window.plural((window.s.apps || []).length, tr.t("app que usabas"), tr.t("apps que usabas")); detail: (window.s.apps || []).map(a => a.name).slice(0, 4).join(", "); show: (window.s.apps || []).length > 0 }
             }
             Item { Layout.fillHeight: true }
             Running {}
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 12
-                T { Layout.fillWidth: true; text: "Nada se borra del pendrive ni de Quantum. Si algo ya existe, se guarda al lado."; color: theme.muted; font.pixelSize: 13; wrapMode: Text.WordWrap }
-                Btn { text: "Ahora no"; style: "outline"; onClicked: migrate.quit() }
-                Btn { text: "Elegir qué pasar"; icon: "tune"; style: "tonal"; onClicked: migrate.go("elegir") }
-                Big { text: "Pasar todo"; icon: "arrow_forward"; onClicked: migrate.start() }
+                T { Layout.fillWidth: true; text: tr.t("Nada se borra del pendrive ni de Quantum. Si algo ya existe, se guarda al lado."); color: theme.muted; font.pixelSize: 13; wrapMode: Text.WordWrap }
+                Btn { text: tr.t("Ahora no"); style: "outline"; onClicked: migrate.quit() }
+                Btn { text: tr.t("Elegir qué pasar"); icon: "tune"; style: "tonal"; onClicked: migrate.go("elegir") }
+                Big { text: tr.t("Pasar todo"); icon: "arrow_forward"; onClicked: migrate.start() }
             }
         }
 
@@ -206,8 +206,8 @@ ApplicationWindow {
             anchors.fill: parent
             visible: migrate.state === "elegir"
             spacing: 10
-            T { text: "¿Qué pasamos?"; font.pixelSize: 28; font.weight: Font.Black }
-            T { text: "Toca para quitar o agregar. Así sabes a dónde va cada cosa."; color: theme.muted; font.pixelSize: 14 }
+            T { text: tr.t("¿Qué pasamos?"); font.pixelSize: 28; font.weight: Font.Black }
+            T { text: tr.t("Toca para quitar o agregar. Así sabes a dónde va cada cosa."); color: theme.muted; font.pixelSize: 14 }
             Flickable {
                 id: chooseFlick
                 Layout.fillWidth: true; Layout.fillHeight: true
@@ -219,13 +219,13 @@ ApplicationWindow {
                     id: chooseCol
                     width: chooseFlick.width - 14
                     spacing: 10
-                    Choice { key: "folders"; icon: "folder"; t: 0.0; title: "Tus archivos"; detail: "A tus carpetas de siempre: " + (window.s.folders || []).join(", ") + ". Las partidas guardadas, a Juegos."; show: (window.s.folders || []).length > 0 }
-                    Choice { key: "account"; icon: "account_circle"; t: 0.4; title: "Tu cuenta y tus ajustes"; detail: "Tu foto, tu fondo de pantalla, modo oscuro o claro, formato de hora, teclado y zona horaria."; show: !!(window.s.picture || window.s.wallpaper || window.s.settings) }
-                    Choice { key: "wifi"; icon: "wifi"; t: 0.6; title: "Redes Wi-Fi"; detail: "Te conectarás solo a: " + (window.s.wifi || []).join(", ") + "."; show: (window.s.wifi || []).length > 0 }
-                    Choice { key: "browsers"; icon: "public"; t: 0.2; title: "Favoritos y contraseñas"; detail: "De " + (window.s.browsers || []).join(" y ") + ". También quedan como archivo en Documentos por si los quieres en otro navegador."; show: (window.s.browsers || []).length > 0 }
-                    Choice { key: "steam"; icon: "sports_esports"; t: 0.8; title: "Juegos de Steam"; detail: (window.s.steam || []).map(g => g.name).join(", ") + ". Steam los revisa al abrirlo y los abre con Proton."; show: (window.s.steam || []).length > 0 }
-                    T { visible: migrate.apps.length > 0; Layout.topMargin: 12; text: "Tus apps"; font.pixelSize: 19; font.weight: Font.Bold }
-                    T { visible: migrate.apps.length > 0; text: "Las que usabas en Windows, en su versión para Quantum (se instalan desde internet)."; color: theme.muted; font.pixelSize: 13 }
+                    Choice { key: "folders"; icon: "folder"; t: 0.0; title: tr.t("Tus archivos"); detail: tr.t("A tus carpetas de siempre: ") + (window.s.folders || []).join(", ") + tr.t(". Las partidas guardadas, a Juegos."); show: (window.s.folders || []).length > 0 }
+                    Choice { key: "account"; icon: "account_circle"; t: 0.4; title: tr.t("Tu cuenta y tus ajustes"); detail: tr.t("Tu foto, tu fondo de pantalla, modo oscuro o claro, formato de hora, teclado y zona horaria."); show: !!(window.s.picture || window.s.wallpaper || window.s.settings) }
+                    Choice { key: "wifi"; icon: "wifi"; t: 0.6; title: tr.t("Redes Wi-Fi"); detail: tr.t("Te conectarás solo a: ") + (window.s.wifi || []).join(", ") + "."; show: (window.s.wifi || []).length > 0 }
+                    Choice { key: "browsers"; icon: "public"; t: 0.2; title: tr.t("Favoritos y contraseñas"); detail: tr.t("De ") + (window.s.browsers || []).join(" y ") + tr.t(". También quedan como archivo en Documentos por si los quieres en otro navegador."); show: (window.s.browsers || []).length > 0 }
+                    Choice { key: "steam"; icon: "sports_esports"; t: 0.8; title: tr.t("Juegos de Steam"); detail: (window.s.steam || []).map(g => g.name).join(", ") + tr.t(". Steam los revisa al abrirlo y los abre con Proton."); show: (window.s.steam || []).length > 0 }
+                    T { visible: migrate.apps.length > 0; Layout.topMargin: 12; text: tr.t("Tus apps"); font.pixelSize: 19; font.weight: Font.Bold }
+                    T { visible: migrate.apps.length > 0; text: tr.t("Las que usabas en Windows, en su versión para Quantum (se instalan desde internet)."); color: theme.muted; font.pixelSize: 13 }
                     Flow {
                         Layout.fillWidth: true
                         Layout.preferredWidth: chooseCol.width
@@ -243,8 +243,8 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 spacing: 12
                 Item { Layout.fillWidth: true }
-                Btn { text: "Atrás"; icon: "arrow_back"; style: "outline"; onClicked: migrate.go("encontrado") }
-                Big { text: "Pasar lo elegido"; icon: "arrow_forward"; onClicked: migrate.start() }
+                Btn { text: tr.t("Atrás"); icon: "arrow_back"; style: "outline"; onClicked: migrate.go("encontrado") }
+                Big { text: tr.t("Pasar lo elegido"); icon: "arrow_forward"; onClicked: migrate.start() }
             }
         }
 
@@ -281,14 +281,14 @@ ApplicationWindow {
                     T { anchors.centerIn: parent; anchors.verticalCenterOffset: 28; text: "pasado"; color: theme.muted; font.pixelSize: 14 }
                 }
                 T { Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; text: migrate.progressText; color: theme.muted; font.pixelSize: 13; elide: Text.ElideMiddle }
-                T { Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap; text: "Puedes seguir usando Quantum. No desconectes el pendrive."; color: theme.muted; font.pixelSize: 13 }
-                Btn { Layout.alignment: Qt.AlignHCenter; text: "Cancelar"; icon: "close"; style: "outline"; onClicked: migrate.cancel() }
+                T { Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap; text: tr.t("Puedes seguir usando Quantum. No desconectes el pendrive."); color: theme.muted; font.pixelSize: 13 }
+                Btn { Layout.alignment: Qt.AlignHCenter; text: tr.t("Cancelar"); icon: "close"; style: "outline"; onClicked: migrate.cancel() }
             }
             ColumnLayout {
                 Layout.fillWidth: true
                 Layout.alignment: Qt.AlignVCenter
                 spacing: 10
-                T { text: "Acomodando tus cosas"; font.pixelSize: 28; font.weight: Font.Black; Layout.bottomMargin: 6 }
+                T { text: tr.t("Acomodando tus cosas"); font.pixelSize: 28; font.weight: Font.Black; Layout.bottomMargin: 6 }
                 Repeater {
                     model: migrate.steps
                     StepRow { required property var modelData; st: modelData }
@@ -310,8 +310,8 @@ ApplicationWindow {
                 }
                 ColumnLayout {
                     spacing: 2
-                    T { text: window.first ? "¡Bienvenido a casa, " + window.first + "!" : "¡Bienvenido a casa!"; font.pixelSize: 32; font.weight: Font.Black }
-                    T { text: "Tus cosas de Windows ya están en Quantum."; color: theme.muted; font.pixelSize: 15 }
+                    T { text: window.first ? tr.t("¡Bienvenido a casa, ") + window.first + "!" : tr.t("¡Bienvenido a casa!"); font.pixelSize: 32; font.weight: Font.Black }
+                    T { text: tr.t("Tus cosas de Windows ya están en Quantum."); color: theme.muted; font.pixelSize: 15 }
                 }
             }
             Repeater {
@@ -331,21 +331,21 @@ ApplicationWindow {
                     Sym { text: "lock"; size: 26; color: theme.tertiary }
                     ColumnLayout {
                         Layout.fillWidth: true; spacing: 2
-                        T { text: "Tus contraseñas Wi-Fi siguen en el pendrive"; font.weight: Font.Bold }
-                        T { Layout.fillWidth: true; wrapMode: Text.WordWrap; color: theme.muted; font.pixelSize: 13; text: "Ya quedaron guardadas en Quantum. Bórralas del pendrive para que nadie más las lea." }
+                        T { text: tr.t("Tus contraseñas Wi-Fi siguen en el pendrive"); font.weight: Font.Bold }
+                        T { Layout.fillWidth: true; wrapMode: Text.WordWrap; color: theme.muted; font.pixelSize: 13; text: tr.t("Ya quedaron guardadas en Quantum. Bórralas del pendrive para que nadie más las lea.") }
                     }
-                    Btn { text: "Borrarlas del pendrive"; icon: "delete"; style: "danger"; onClicked: migrate.deleteWifi() }
+                    Btn { text: tr.t("Borrarlas del pendrive"); icon: "delete"; style: "danger"; onClicked: migrate.deleteWifi() }
                 }
             }
-            T { visible: !!window.s.wifiDeleted; text: "Listo: las contraseñas Wi-Fi se borraron del pendrive."; color: "#34D399"; font.pixelSize: 13 }
+            T { visible: !!window.s.wifiDeleted; text: tr.t("Listo: las contraseñas Wi-Fi se borraron del pendrive."); color: "#34D399"; font.pixelSize: 13 }
             Item { Layout.fillHeight: true }
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 12
                 T { Layout.fillWidth: true; wrapMode: Text.WordWrap; color: theme.muted; font.pixelSize: 13
-                    text: "Ya puedes desconectar el pendrive. Si cambiaste algo en Windows, vuelve a pasarlo: solo se agrega lo nuevo." }
-                Btn { text: "Abrir mis archivos"; icon: "folder_open"; style: "tonal"; onClicked: migrate.openHome() }
-                Big { text: "Listo"; icon: "check"; onClicked: migrate.quit() }
+                    text: tr.t("Ya puedes desconectar el pendrive. Si cambiaste algo en Windows, vuelve a pasarlo: solo se agrega lo nuevo.") }
+                Btn { text: tr.t("Abrir mis archivos"); icon: "folder_open"; style: "tonal"; onClicked: migrate.openHome() }
+                Big { text: tr.t("Listo"); icon: "check"; onClicked: migrate.quit() }
             }
         }
 
@@ -354,16 +354,16 @@ ApplicationWindow {
             anchors.fill: parent
             visible: migrate.state === "preparar"
             spacing: 12
-            T { text: "Prepara un pendrive"; font.pixelSize: 30; font.weight: Font.Black }
+            T { text: tr.t("Prepara un pendrive"); font.pixelSize: 30; font.weight: Font.Black }
             T { Layout.fillWidth: true; wrapMode: Text.WordWrap; color: theme.muted; font.pixelSize: 15
-                text: "Copiamos «Pasar a Quantum» al pendrive. Después lo abres en tu PC con Windows y él copia tus cosas al mismo pendrive." }
+                text: tr.t("Copiamos «Pasar a Quantum» al pendrive. Después lo abres en tu PC con Windows y él copia tus cosas al mismo pendrive.") }
             RowLayout {
                 Layout.fillWidth: true; Layout.topMargin: 8
                 spacing: 14
                 Repeater {
-                    model: [{ i: "usb", t: "Elige un pendrive", d: "Con espacio para tus archivos (sus cosas no se borran)." },
-                            { i: "desktop_windows", t: "Ábrelo en Windows", d: "Doble clic en «Pasar a Quantum» y elige qué llevar." },
-                            { i: "celebration", t: "Vuelve a Quantum", d: "Conéctalo aquí y se acomoda todo solo." }]
+                    model: [{ i: "usb", t: tr.t("Elige un pendrive"), d: tr.t("Con espacio para tus archivos (sus cosas no se borran).") },
+                            { i: "desktop_windows", t: tr.t("Ábrelo en Windows"), d: tr.t("Doble clic en «Pasar a Quantum» y elige qué llevar.") },
+                            { i: "celebration", t: tr.t("Vuelve a Quantum"), d: tr.t("Conéctalo aquí y se acomoda todo solo.") }]
                     Rectangle {
                         required property var modelData
                         required property int index
@@ -383,7 +383,7 @@ ApplicationWindow {
                     }
                 }
             }
-            T { Layout.topMargin: 10; text: migrate.drives.length ? "Tus pendrives" : ""; font.pixelSize: 18; font.weight: Font.Bold }
+            T { Layout.topMargin: 10; text: migrate.drives.length ? tr.t("Tus pendrives") : ""; font.pixelSize: 18; font.weight: Font.Bold }
             Rectangle {
                 visible: migrate.drives.length === 0
                 Layout.fillWidth: true
@@ -391,7 +391,7 @@ ApplicationWindow {
                 RowLayout {
                     anchors.fill: parent; anchors.margins: 20; spacing: 14
                     Sym { text: "usb"; size: 30; color: theme.muted }
-                    T { Layout.fillWidth: true; wrapMode: Text.WordWrap; text: "Conecta un pendrive: aparecerá aquí."; color: theme.muted; font.pixelSize: 15 }
+                    T { Layout.fillWidth: true; wrapMode: Text.WordWrap; text: tr.t("Conecta un pendrive: aparecerá aquí."); color: theme.muted; font.pixelSize: 15 }
                 }
             }
             Repeater {
@@ -411,26 +411,26 @@ ApplicationWindow {
                         ColumnLayout {
                             Layout.fillWidth: true; spacing: 0
                             T { text: drv.modelData.name; font.pixelSize: 16; font.weight: Font.Bold }
-                            T { text: drv.doneHere ? "Listo: ya tiene «Pasar a Quantum». Ahora ábrelo en Windows." : window.gb(drv.modelData.free) + " libres"
+                            T { text: drv.doneHere ? tr.t("Listo: ya tiene «Pasar a Quantum». Ahora ábrelo en Windows.") : window.gb(drv.modelData.free) + " libres"
                                 color: drv.doneHere ? "#34D399" : theme.muted; font.pixelSize: 13 }
                         }
                         Big {
                             Layout.alignment: Qt.AlignRight
                             visible: !drv.doneHere
                             enabled: migrate.hasExe && !migrate.prep.busy
-                            text: migrate.prep.busy ? "Copiando…" : "Copiar aquí"; icon: "download"
+                            text: migrate.prep.busy ? tr.t("Copiando…") : tr.t("Copiar aquí"); icon: "download"
                             onClicked: migrate.prepareCopy(drv.modelData.path)
                         }
                     }
                 }
             }
             T { visible: !!migrate.prep.error; text: migrate.prep.error || ""; color: theme.error }
-            T { visible: !migrate.hasExe; text: "Falta «Pasar a Quantum.exe» en este sistema: descárgalo desde quantumlinux-arch.github.io."; color: theme.error; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+            T { visible: !migrate.hasExe; text: tr.t("Falta «Pasar a Quantum.exe» en este sistema: descárgalo desde quantumlinux-arch.github.io."); color: theme.error; wrapMode: Text.WordWrap; Layout.fillWidth: true }
             Item { Layout.fillHeight: true }
             RowLayout {
                 Layout.fillWidth: true
-                T { Layout.fillWidth: true; text: "También puedes descargarlo en Windows desde quantumlinux-arch.github.io."; color: theme.muted; font.pixelSize: 13 }
-                Btn { text: migrate.prep.done ? "Listo" : "Cerrar"; style: migrate.prep.done ? "filled" : "outline"; onClicked: migrate.quit() }
+                T { Layout.fillWidth: true; text: tr.t("También puedes descargarlo en Windows desde quantumlinux-arch.github.io."); color: theme.muted; font.pixelSize: 13 }
+                Btn { text: migrate.prep.done ? tr.t("Listo") : tr.t("Cerrar"); style: migrate.prep.done ? "filled" : "outline"; onClicked: migrate.quit() }
             }
         }
     }
@@ -585,7 +585,7 @@ ApplicationWindow {
             ColumnLayout {
                 spacing: 0
                 T { text: ac.a.name; font.weight: Font.Bold; font.pixelSize: 14 }
-                T { text: ac.fixed ? (ac.a.installed && ac.a.flatpak ? "Ya está instalada" : ac.a.note) : ac.a.note; color: theme.muted; font.pixelSize: 12 }
+                T { text: ac.fixed ? (ac.a.installed && ac.a.flatpak ? tr.t("Ya está instalada") : ac.a.note) : ac.a.note; color: theme.muted; font.pixelSize: 12 }
             }
         }
         MouseArea { anchors.fill: parent; enabled: !ac.fixed; cursorShape: Qt.PointingHandCursor; onClicked: migrate.setApp(ac.a.flatpak, !ac.a.on) }
@@ -631,8 +631,8 @@ ApplicationWindow {
             Sym { text: "info"; color: theme.tertiary; size: 22 }
             T {
                 Layout.fillWidth: true; wrapMode: Text.WordWrap; font.pixelSize: 13
-                text: "Cierra " + [parent.parent.fx ? "Firefox" : "", parent.parent.st ? "Steam" : ""].filter(x => x).join(" y ")
-                      + " antes de empezar, para poder pasar " + (parent.parent.fx && parent.parent.st ? "sus datos." : parent.parent.fx ? "tu perfil." : "tus juegos.")
+                text: tr.t("Cierra ") + [parent.parent.fx ? tr.t("Firefox") : "", parent.parent.st ? tr.t("Steam") : ""].filter(x => x).join(" y ")
+                      + tr.t(" antes de empezar, para poder pasar ") + (parent.parent.fx && parent.parent.st ? tr.t("sus datos.") : parent.parent.fx ? tr.t("tu perfil.") : tr.t("tus juegos."))
             }
         }
     }

@@ -10,7 +10,8 @@ PanelWindow {
     id: zone
 
     screen: Wm.screen
-    visible: !(Wm.active?.fullscreen ?? false)
+    readonly property bool fsHidden: Wm.fullscreenOn(screen)
+    mask: Region { item: zone.fsHidden ? null : hoverArea }
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.namespace: "quantum-dashboard-zone"
     exclusionMode: ExclusionMode.Ignore
@@ -19,8 +20,10 @@ PanelWindow {
     implicitHeight: 4
     color: "transparent"
 
+    Item { id: hoverArea; anchors.fill: parent }
     HoverHandler {
         id: h
+        enabled: !zone.fsHidden
         onHoveredChanged: {
             Shell.dashboardZoneHovered = hovered;
             if (hovered) delay.restart(); else delay.stop();
@@ -30,6 +33,6 @@ PanelWindow {
     Timer {
         id: delay
         interval: 250
-        onTriggered: Shell.hoverDashboard()
+        onTriggered: if (!zone.fsHidden) Shell.hoverDashboard()
     }
 }

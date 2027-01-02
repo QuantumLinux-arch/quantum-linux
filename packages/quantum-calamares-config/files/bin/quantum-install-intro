@@ -1,0 +1,179 @@
+#!/usr/bin/env python3
+"""Muestra el amanecer mientras se abre el instalador."""
+import argparse
+import json
+import os
+from pathlib import Path
+import signal
+import socket
+import struct
+import sys
+from threading import Event, Thread
+
+from PyQt6.QtCore import (
+    QCoreApplication, QMetaObject, QTimer, Qt, QUrl,
+)
+from PyQt6.QtGui import QColor, QGuiApplication
+from PyQt6.QtQuick import QQuickView, QQuickWindow
+
+INTRO_APP_ID = "quantum-install-intro"
+CALAMARES_APP_ID = "io.calamares.calamares"
+IPC_ERRORS = (OSError, EOFError, ValueError)
+
+
+def call(method, data=None):
+    """Consulta el IPC de Wayfire con el mismo formato que quantum-wf."""
+    body = json.dumps({"method": method, "data": data or {}}).encode()
+    with socket.socket(socket.AF_UNIX) as connection:
+        connection.settimeout(0.2)
+        connection.connect(os.environ["WAYFIRE_SOCKET"])
+        connection.sendall(struct.pack("<I", len(body)) + body)
+        with connection.makefile("rb") as reply:
+            header = reply.read(4)
+            if len(header) != 4:
+                raise EOFError("Wayfire cerró la conexión")
+            size, = struct.unpack("<I", header)
+            return json.loads(reply.read(size))
+
+
+def watch_installer(mapped, stop):
+    protected = False
+    fullscreen_view = None
+    pid = os.getpid()
+    while not stop.is_set():
+        try:
+            views = call("window-rules/list-views")
+        except IPC_ERRORS:
+            views = []
+        visible = [
+            view for view in views if isinstance(view, dict) and view.get("mapped") is True
+        ] if isinstance(views, list) else []
+        if not protected:
+            own_id = next((view.get("id") for view in visible
+                           if view.get("pid") == pid and view.get("app-id") == INTRO_APP_ID), None)
+            if own_id is not None:
+                # Si Calamares aparece antes del clic, la intro debe seguir encima.
+                protected = True
+                try:
+                    call("wm-actions/set-always-on-top", {"view-id": own_id, "state": True})
+                except IPC_ERRORS:
+                    pass
+
+        installer_id = next((view.get("id") for view in visible
+                             if view.get("app-id") == CALAMARES_APP_ID), None)
+        if installer_id is None:
+            mapped.clear()
+        else:
+            # Calamares maximiza incluso con windowExpanding: fullscreen.
+            # Wayfire debe ocupar también el espacio reservado para el panel.
+            if installer_id != fullscreen_view:
+                try:
+                    reply = call("wm-actions/set-fullscreen", {"view-id": installer_id, "state": True})
+                    if isinstance(reply, dict) and reply.get("result") == "ok":
+                        fullscreen_view = installer_id
+                except IPC_ERRORS:
+                    pass
+            mapped.set()
+        stop.wait(0.3)
+
+
+def schedule_captures(app, view, destination):
+    destination.mkdir(parents=True, exist_ok=True)
+    scene = view.rootObject()
+    seconds = ("0.8", "1.6", "2.4", "3.2", "3.9", "4.25", "4.6", "4.9", "5.3", "5.8", "6.4")
+
+    def schedule(ms, callback):
+        timer = QTimer(view)
+        timer.setSingleShot(True)
+        timer.setTimerType(Qt.TimerType.PreciseTimer)
+        timer.timeout.connect(callback)
+        timer.start(ms)
+
+    def capture(second):
+        path = destination / f"intro-{second}.png"
+        if not view.grabWindow().save(str(path)):
+            print(f"No se pudo guardar {path}", file=sys.stderr)
+            app.exit(1)
+        elif second == seconds[-1]:
+            app.quit()
+
+    schedule(3800, lambda: QMetaObject.invokeMethod(scene, "iniciar"))
+    for second in seconds:
+        schedule(round(float(second) * 1000), lambda second=second: capture(second))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--qml", type=Path, default=Path("/usr/share/quantum/install-intro/intro.qml"))
+    parser.add_argument("--sin-espera", action="store_true", help="Cierra 1,5 s después de la marea")
+    parser.add_argument("--capturas", type=Path, metavar="DIR", help="Activa la estrella y guarda la secuencia en DIR")
+    args = parser.parse_args()
+
+    # El backend por software permite que grabWindow funcione sin GPU en offscreen.
+    if args.capturas and os.environ.get("QT_QPA_PLATFORM") == "offscreen":
+        os.environ.setdefault("QT_QUICK_BACKEND", "software")
+
+    app = QGuiApplication([sys.argv[0]])
+    app.setDesktopFileName(INTRO_APP_ID)
+    QQuickWindow.setDefaultAlphaBuffer(True)
+    view = QQuickView()
+    view.setFlags(Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint)
+    view.setColor(QColor("transparent"))
+    view.setResizeMode(QQuickView.ResizeMode.SizeRootObjectToView)
+    view.engine().quit.connect(app.quit)
+    view.setSource(QUrl.fromLocalFile(str(args.qml.resolve())))
+    if view.status() != QQuickView.Status.Ready:
+        return 1
+    scene = view.rootObject()
+
+    mapped = Event()
+    stop = Event()
+    deadline = QTimer(view)
+    deadline.setSingleShot(True)
+
+    def fade_out():
+        deadline.stop()
+        QMetaObject.invokeMethod(scene, "salir")
+
+    def check_ready():
+        ready = mapped.is_set()
+        scene.setProperty("calamaresVisible", ready)
+        if ready and scene.property("mareaLista"):
+            fade_out()
+
+    def after_tide():
+        deadline.start(1500 if args.sin_espera else 25000)
+        check_ready()
+
+    deadline.timeout.connect(fade_out)
+    if not args.capturas:
+        scene.mareaTerminada.connect(after_tide)
+
+    # El temporizador también permite entregar SIGTERM mientras Qt maneja los eventos.
+    tick = QTimer(view)
+    tick.timeout.connect(check_ready)
+    tick.start(300)
+    signal.signal(signal.SIGTERM, lambda *_: QCoreApplication.quit())
+    if not (args.capturas or args.sin_espera) and os.environ.get("WAYFIRE_SOCKET"):
+        Thread(target=watch_installer, args=(mapped, stop), daemon=True).start()
+
+    if args.capturas and app.platformName() == "offscreen":
+        view.resize(1920, 1080)
+        view.show()
+    else:
+        view.showFullScreen()
+
+    if args.capturas:
+        try:
+            schedule_captures(app, view, args.capturas)
+        except OSError as error:
+            print(error, file=sys.stderr)
+            return 1
+    try:
+        return app.exec()
+    finally:
+        stop.set()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

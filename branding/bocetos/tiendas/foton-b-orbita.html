@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><title>Fotón · Propuesta B · Órbita</title>
+<link rel="stylesheet" href="a/base.css"><script src="a/datos.js"></script>
+<style>
+#cielo { position: absolute; inset: 0; }
+.win::before { content: ""; position: absolute; left: 10%; right: 10%; bottom: -300px; height: 500px; border-radius: 50%;
+               background: radial-gradient(closest-side, rgba(106,92,255,.28), transparent); pointer-events: none; }
+/* barra lateral */
+.lado { position: absolute; left: 0; top: 0; bottom: 0; width: 236px; padding: 20px 14px; display: flex; flex-direction: column; gap: 4px;
+        background: rgba(16,15,23,.72); backdrop-filter: blur(30px); border-right: 1px solid var(--line); z-index: 4; }
+.logo { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 19px; padding: 0 8px 18px; }
+.logo i { width: 32px; height: 32px; border-radius: 10px; background: var(--grad); display: grid; place-items: center; }
+.logo i img { width: 20px; }
+.nav { position: relative; }
+.nav button { position: relative; z-index: 1; width: 100%; height: 42px; display: flex; align-items: center; gap: 12px; padding: 0 12px; border-radius: 12px;
+              font-size: 14px; font-weight: 600; color: var(--fg2); transition: color .3s; }
+.nav button.on { color: #fff; } .nav button.on .s { font-variation-settings: "FILL" 1; }
+.nav .pil { position: absolute; left: 0; right: 0; height: 42px; border-radius: 12px; background: rgba(106,92,255,.22); box-shadow: inset 0 0 0 1px rgba(106,92,255,.35);
+            transition: top .5s var(--back); }
+.nav .pil::before { content: ""; position: absolute; left: -14px; top: 11px; width: 4px; height: 20px; border-radius: 2px; background: var(--grad); }
+.sem { margin-top: auto; padding: 16px; border-radius: 16px; background: rgba(255,255,255,.04); border: 1px solid var(--line); }
+.sem b { display: block; font-size: 22px; font-weight: 800; letter-spacing: -.5px; margin: 6px 0 12px; }
+.barras { display: flex; align-items: flex-end; gap: 7px; height: 54px; }
+.barras i { flex: 1; border-radius: 4px; background: rgba(255,255,255,.12); height: 0; transition: height 1s var(--back); }
+.barras i.hoy { background: var(--grad); }
+.dias { display: flex; gap: 7px; margin-top: 6px; } .dias span { flex: 1; text-align: center; font: 600 10px JBM; color: var(--mut); }
+/* contenido */
+.main { position: absolute; left: 236px; right: 0; top: 0; bottom: 0; overflow: hidden; z-index: 2; }
+.cab { display: flex; align-items: center; gap: 14px; padding: 26px 32px 0; }
+.cab h1 { font-size: 28px; font-weight: 800; letter-spacing: -.8px; }
+.busca { margin-left: auto; height: 40px; width: 220px; border-radius: 20px; background: rgba(255,255,255,.06); display: flex; align-items: center; gap: 8px;
+         padding: 0 14px; color: var(--mut); font-size: 14px; transition: width .5s var(--back), background .3s; border: 1px solid var(--line); }
+.busca:hover { width: 300px; background: rgba(255,255,255,.09); }
+.seg { position: relative; display: flex; padding: 4px; border-radius: 14px; background: rgba(255,255,255,.05); border: 1px solid var(--line); }
+.seg button { position: relative; z-index: 1; height: 32px; padding: 0 14px; font-size: 13px; font-weight: 600; color: var(--fg2); transition: color .3s; }
+.seg button.on { color: #fff; }
+.seg .gota { position: absolute; top: 4px; height: 32px; border-radius: 10px; background: var(--highest); box-shadow: 0 4px 14px rgba(0,0,0,.4);
+             transition: left .55s var(--back), width .55s var(--back); }
+.sec { padding: 22px 32px 0; }
+.sec h2 { font-size: 15px; font-weight: 700; margin-bottom: 12px; display: flex; align-items: center; gap: 8px; }
+.cont { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.ancha { height: 150px; border-radius: 18px; position: relative; overflow: hidden; cursor: pointer; }
+.ancha .f { position: absolute; inset: 0; background-size: cover; background-position: center; transition: transform 1.2s var(--quint); }
+.ancha:hover .f { transform: scale(1.07); }
+.ancha::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(10,9,15,.9), rgba(10,9,15,.2) 70%); }
+.ancha .t { position: absolute; left: 20px; bottom: 18px; z-index: 1; }
+.ancha .t b { font-size: 20px; font-weight: 800; display: block; margin-bottom: 4px; }
+.ancha .t span { font-size: 12px; color: var(--fg2); }
+.ancha .play { position: absolute; right: 18px; bottom: 18px; z-index: 1; width: 46px; height: 46px; border-radius: 23px; background: #fff; color: #0b0a10;
+               display: grid; place-items: center; transform: scale(.8); opacity: .0; transition: all .45s var(--back); }
+.ancha:hover .play { transform: none; opacity: 1; }
+.prog { position: absolute; left: 20px; right: 90px; bottom: 10px; height: 3px; border-radius: 2px; background: rgba(255,255,255,.15); z-index: 1; }
+.prog i { display: block; height: 100%; border-radius: 2px; background: var(--grad); }
+.grilla { display: grid; grid-template-columns: repeat(6, 1fr); gap: 18px; }
+.p { position: relative; aspect-ratio: 2/3; border-radius: 16px; cursor: pointer; transition: transform .5s var(--back); }
+.p .holo { position: absolute; inset: -2px; border-radius: 18px; background: conic-gradient(from var(--ang, 0deg), #4FD8FF, #6A5CFF, #B14DFF, #ff8ad8, #4FD8FF);
+           opacity: 0; transition: opacity .35s; animation: giro 3s linear infinite; filter: blur(.5px); }
+@property --ang { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+@keyframes giro { to { --ang: 360deg; } }
+.p img { position: relative; width: 100%; height: 100%; object-fit: cover; border-radius: 16px; display: block; }
+.p:hover { transform: translateY(-8px) scale(1.03); }
+.p:hover .holo { opacity: 1; }
+.p .qp { position: absolute; right: 10px; bottom: 10px; width: 40px; height: 40px; border-radius: 20px; background: rgba(255,255,255,.95); color: #0b0a10;
+         display: grid; place-items: center; transform: scale(0) rotate(-90deg); transition: transform .45s var(--back); box-shadow: 0 6px 20px rgba(0,0,0,.4); }
+.p:hover .qp { transform: none; }
+.p .src { position: absolute; left: 10px; top: 10px; height: 24px; padding: 0 8px; border-radius: 12px; font-size: 11px; font-weight: 700; display: flex; align-items: center; gap: 4px;
+          background: rgba(10,9,15,.6); backdrop-filter: blur(10px); opacity: 0; transform: translateY(-6px); transition: all .35s var(--quint); }
+.p:hover .src { opacity: 1; transform: none; }
+/* ficha (se abre desde la portada) */
+#ficha { position: absolute; inset: 0; z-index: 10; pointer-events: none; }
+#ficha .velo { position: absolute; inset: 0; background: rgba(6,5,10,.55); backdrop-filter: blur(14px); opacity: 0; transition: opacity .45s; }
+#ficha.on { pointer-events: auto; } #ficha.on .velo { opacity: 1; }
+.panel { position: absolute; left: 60px; right: 60px; top: 40px; bottom: 40px; border-radius: 24px; background: #14131c; border: 1px solid var(--line2); overflow: hidden;
+         opacity: 0; transform: translateY(30px) scale(.97); transition: all .55s var(--quint); box-shadow: 0 40px 100px rgba(0,0,0,.6); }
+#ficha.on .panel { opacity: 1; transform: none; transition-delay: .12s; }
+.panel .ban { position: absolute; left: 0; right: 0; top: 0; height: 300px; background-size: cover; background-position: center 30%; filter: blur(2px) saturate(1.15); transform: scale(1.03); }
+.panel .ban::after { content: ""; position: absolute; inset: 0; background: linear-gradient(0deg, #14131c 0, rgba(20,19,28,.65) 50%, rgba(20,19,28,.25)); }
+.panel .cerrar { position: absolute; right: 18px; top: 18px; z-index: 3; width: 40px; height: 40px; border-radius: 20px; background: rgba(0,0,0,.45); display: grid; place-items: center; }
+.panel .cuerpo { position: absolute; left: 290px; right: 40px; top: 170px; z-index: 2; }
+.panel h2 { font-size: 44px; font-weight: 850; letter-spacing: -1.4px; }
+.panel .meta { display: flex; gap: 8px; margin: 12px 0 20px; }
+.panel .acc { display: flex; gap: 10px; }
+.ptabs { display: flex; gap: 22px; margin: 28px 0 18px; border-bottom: 1px solid var(--line); position: relative; }
+.ptabs button { padding: 0 0 12px; font-size: 14px; font-weight: 650; color: var(--mut); } .ptabs button.on { color: var(--fg); }
+.ptabs i { position: absolute; bottom: -1px; height: 2px; background: var(--grad); border-radius: 1px; transition: all .45s var(--back); }
+.herr { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.h { padding: 16px; border-radius: 16px; background: rgba(255,255,255,.04); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
+.h .top { display: flex; align-items: center; justify-content: space-between; }
+.h .ico { width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; background: rgba(106,92,255,.18); color: #c5c0ff; }
+.h b { font-size: 14px; } .h span.d { font-size: 12px; color: var(--mut); line-height: 1.45; }
+.tog { width: 38px; height: 22px; border-radius: 11px; background: var(--highest); position: relative; transition: background .3s; cursor: pointer; flex: none; }
+.tog::after { content: ""; position: absolute; left: 3px; top: 3px; width: 16px; height: 16px; border-radius: 8px; background: #fff; transition: transform .45s var(--back); }
+.tog.on { background: var(--indigo); } .tog.on::after { transform: translateX(16px); }
+.sel { height: 28px; padding: 0 10px; border-radius: 8px; background: var(--high); font: 600 12px JBM; display: flex; align-items: center; gap: 4px; }
+#volador { position: absolute; z-index: 11; border-radius: 16px; object-fit: cover; pointer-events: none; box-shadow: 0 30px 70px -10px rgba(0,0,0,.7); display: none; }
+</style></head><body>
+<div class="win" id="win">
+  <canvas id="cielo"></canvas>
+  <aside class="lado">
+    <div class="logo"><i><img src="a/foton-mark.svg"></i>Fotón</div>
+    <div class="nav" id="nav"><span class="pil"></span>
+      <button class="on"><span class="s">grid_view</span>Biblioteca</button>
+      <button><span class="s">redeem</span>Tienda gratis</button>
+      <button><span class="s">speed</span>Rendimiento</button>
+      <button><span class="s">settings</span>Ajustes</button></div>
+    <div class="sem ent" style="--i:3"><span class="etq">Esta semana</span><b>9 h 40 min</b>
+      <div class="barras" id="barras"><i></i><i></i><i></i><i></i><i></i><i></i><i class="hoy"></i></div>
+      <div class="dias"><span>L</span><span>M</span><span>M</span><span>J</span><span>V</span><span>S</span><span>D</span></div></div>
+    <button class="btn out" style="margin-top:12px;justify-content:center"><span class="s">tv</span>Modo TV</button>
+  </aside>
+  <main class="main">
+    <div class="cab"><h1 class="ent">Biblioteca</h1>
+      <div class="seg ent" style="--i:1" id="seg"><span class="gota"></span><button class="on">Todos</button><button>Recientes</button><button>Favoritos</button><button>Windows</button></div>
+      <div class="busca ent" style="--i:2"><span class="s" style="font-size:19px">search</span>Buscar en tus juegos</div></div>
+    <div class="sec"><h2 class="ent" style="--i:3">Continuar</h2>
+      <div class="cont">
+        <div class="ancha ent" style="--i:4" data-k="mindustry"><div class="f" style="background-image:url(a/art/mindustry-hero.jpg)"></div>
+          <div class="t"><b>Mindustry</b><span>Sector 4 · hace 2 horas</span></div><div class="play"><span class="s f">play_arrow</span></div><div class="prog"><i style="width:64%"></i></div></div>
+        <div class="ancha ent" style="--i:5" data-k="supertuxkart"><div class="f" style="background-image:url(a/art/supertuxkart-hero.jpg)"></div>
+          <div class="t"><b>SuperTuxKart</b><span>Copa de invierno · ayer</span></div><div class="play"><span class="s f">play_arrow</span></div><div class="prog"><i style="width:28%"></i></div></div>
+      </div></div>
+    <div class="sec"><h2 class="ent" style="--i:6">Todos tus juegos <span class="etq" style="margin-left:4px">18</span></h2><div class="grilla" id="grilla"></div></div>
+  </main>
+
+  <div id="ficha"><div class="velo"></div>
+    <div class="panel"><div class="ban" id="fBan"></div>
+      <button class="cerrar" id="cerrar"><span class="s">close</span></button>
+      <div class="cuerpo">
+        <h2 id="fTit"></h2>
+        <div class="meta"><span class="chip"><span class="s" style="font-size:15px">verified</span>Funciona perfecto</span><span class="chip">Flathub · Linux nativo</span><span class="chip">34 h jugadas</span></div>
+        <div class="acc"><button class="btn pri" style="height:48px;padding:0 26px;font-size:16px"><span class="s f">play_arrow</span>Jugar</button>
+          <button class="btn ton" style="height:48px"><span class="s">folder_open</span>Archivos</button><button class="btn ton" style="height:48px"><span class="s">favorite</span></button></div>
+        <div class="ptabs" id="ptabs"><button class="on">Rendimiento</button><button>Resumen</button><button>Compatibilidad</button><i></i></div>
+        <div class="herr">
+          <div class="h ent" style="--i:2"><div class="top"><div class="ico"><span class="s">monitoring</span></div><div class="tog on"></div></div><b>FPS en pantalla</b><span class="d">Muestra FPS, CPU y temperatura mientras juegas (MangoHud).</span></div>
+          <div class="h ent" style="--i:3"><div class="top"><div class="ico"><span class="s">bolt</span></div><div class="tog on"></div></div><b>Modo rendimiento</b><span class="d">Le da prioridad al juego y pausa lo que no se usa.</span></div>
+          <div class="h ent" style="--i:4"><div class="top"><div class="ico"><span class="s">texture</span></div><div class="tog"></div></div><b>Gráficos papa</b><span class="d">Más FPS en PCs modestos, bajando la calidad.</span></div>
+          <div class="h ent" style="--i:5"><div class="top"><div class="ico"><span class="s">deployed_code</span></div><div class="sel">Proton-GE 10 <span class="s" style="font-size:16px">expand_more</span></div></div><b>Versión de Proton</b><span class="d">Solo para juegos de Windows.</span></div>
+          <div class="h ent" style="--i:6"><div class="top"><div class="ico"><span class="s">sports_esports</span></div><div class="tog on"></div></div><b>Control</b><span class="d">Xbox, PlayStation y genéricos, listos.</span></div>
+          <div class="h ent" style="--i:7"><div class="top"><div class="ico"><span class="s">cloud_sync</span></div><div class="tog"></div></div><b>Copia de partidas</b><span class="d">Guarda tus partidas antes de cada sesión.</span></div>
+        </div>
+      </div></div></div>
+  <img id="volador">
+</div>
+<div class="nota"><b>Fotón · Propuesta B «Órbita»</b> · clic en una portada para abrir su ficha (la portada vuela) · Esc para cerrar · prueba las pestañas</div>
+<script>
+// cielo con estrellas que titilan (estilo Nimbus)
+const cv = document.getElementById("cielo"), cx = cv.getContext("2d"); cv.width = 1280; cv.height = 800;
+const est = Array.from({ length: 160 }, () => ({ x: Math.random() * 1280, y: Math.random() * 800, r: Math.random() * 1.2 + .2, f: Math.random() * 6, v: .5 + Math.random() }));
+(function cielo(t) { cx.clearRect(0, 0, 1280, 800);
+  for (const e of est) { cx.globalAlpha = .25 + .55 * (.5 + .5 * Math.sin(t / 900 * e.v + e.f)); cx.fillStyle = "#cfd6ff"; cx.beginPath(); cx.arc(e.x, e.y, e.r, 0, 7); cx.fill(); }
+  requestAnimationFrame(cielo); })(0);
+// grilla
+const J = ["xonotic","minecraft","zeroad","openra","luanti","osu","wesnoth","openttd","srb2kart","endless-sky","warzone2100","supertux"];
+const SRC = { minecraft: ["deployed_code", "Prism"], osu: ["sports_esports", "Steam"], xonotic: ["window", "Windows"] };
+const gr = document.getElementById("grilla");
+J.forEach((k, i) => { const d = document.createElement("div"); d.className = "p ent"; d.style.setProperty("--i", 7 + i); d.dataset.k = k;
+  const [ic, tx] = SRC[k] || ["inventory_2", "Flathub"];
+  d.innerHTML = `<div class="holo"></div><img src="a/art/${k}-cover.jpg"><span class="src"><span class="s" style="font-size:14px">${ic}</span>${tx}</span><div class="qp"><span class="s f">play_arrow</span></div>`;
+  d.onclick = () => abrir(d, k); gr.appendChild(d); });
+document.querySelectorAll(".ancha").forEach(a => a.onclick = () => abrir(a, a.dataset.k, true));
+// indicadores que se deslizan
+function deslizar(cont, sel, ind, vertical) { cont.querySelectorAll("button").forEach(b => b.addEventListener("click", () => {
+  cont.querySelector(".on")?.classList.remove("on"); b.classList.add("on"); poner(); }));
+  function poner() { const b = cont.querySelector(".on"); if (vertical) ind.style.top = b.offsetTop + "px"; else { ind.style.left = b.offsetLeft + "px"; ind.style.width = b.offsetWidth + "px"; } }
+  setTimeout(poner, 50); }
+deslizar(document.getElementById("nav"), 0, document.querySelector(".pil"), true);
+deslizar(document.getElementById("seg"), 0, document.querySelector(".gota"));
+deslizar(document.getElementById("ptabs"), 0, document.querySelector("#ptabs i"));
+document.querySelectorAll(".tog").forEach(t => t.onclick = () => t.classList.toggle("on"));
+setTimeout(() => [38, 62, 20, 80, 45, 90, 70].forEach((h, i) => setTimeout(() => document.querySelectorAll("#barras i")[i].style.height = h + "%", i * 70)), 500);
+// la portada vuela hasta la ficha (transición de elemento compartido)
+const vol = document.getElementById("volador"), ficha = document.getElementById("ficha"), win = document.getElementById("win");
+let origen = null;
+function rect(el) { const w = win.getBoundingClientRect(), r = el.getBoundingClientRect(), e = w.width / 1280; return { x: (r.left - w.left) / e, y: (r.top - w.top) / e, w: r.width / e, h: r.height / e }; }
+function abrir(el, k, ancha) {
+  origen = el; const a = rect(el.querySelector("img") || el);
+  document.getElementById("fBan").style.backgroundImage = `url(a/art/${k}-hero.jpg)`;
+  document.getElementById("fTit").textContent = AMB[k].n;
+  vol.src = `a/art/${k}-cover.jpg`; Object.assign(vol.style, { display: "block", left: a.x + "px", top: a.y + "px", width: a.w + "px", height: a.h + "px", opacity: 1 });
+  if (!ancha) el.style.visibility = "hidden";
+  ficha.classList.add("on");
+  vol.animate([{ left: a.x + "px", top: a.y + "px", width: a.w + "px", height: a.h + "px", borderRadius: "16px" },
+               { left: "100px", top: "170px", width: "220px", height: "330px", borderRadius: "18px" }], { duration: 650, easing: "cubic-bezier(.22,1,.36,1)", fill: "forwards" });
+  ficha.querySelectorAll(".h").forEach(h => { h.classList.remove("ent"); void h.offsetWidth; h.classList.add("ent"); });
+}
+function cerrar() {
+  if (!origen) return; const a = rect(origen.querySelector("img") || origen), o = origen;
+  ficha.classList.remove("on");
+  vol.animate([{ left: "100px", top: "170px", width: "220px", height: "330px" }, { left: a.x + "px", top: a.y + "px", width: a.w + "px", height: a.h + "px" }],
+              { duration: 520, easing: "cubic-bezier(.22,1,.36,1)", fill: "forwards" }).onfinish = () => { vol.style.display = "none"; o.style.visibility = ""; };
+  origen = null;
+}
+document.getElementById("cerrar").onclick = cerrar; ficha.querySelector(".velo").onclick = cerrar;
+addEventListener("keydown", e => e.key === "Escape" && cerrar());
+function escalar() { win.style.setProperty("--esc", Math.min(1, innerWidth / 1320, innerHeight / 840)); }
+addEventListener("resize", escalar); escalar();
+</script></body></html>

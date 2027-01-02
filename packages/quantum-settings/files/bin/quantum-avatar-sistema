@@ -1,0 +1,75 @@
+#!/usr/bin/python3 -I
+import io
+import os
+from pathlib import Path
+import pwd
+import sys
+import tempfile
+
+from PIL import Image, ImageOps
+
+
+MAX_BYTES = 8 * 1024 * 1024
+MAX_PIXELS = 16 * 1024 * 1024
+
+
+def error(code, message):
+    print(message, file=sys.stderr)
+    return code
+
+
+def main(args):
+    try:
+        uid = int(os.environ["PKEXEC_UID"])
+        user = pwd.getpwuid(uid).pw_name
+        if user in (".", "..") or not user or "/" in user:
+            raise ValueError
+    except (KeyError, ValueError, OverflowError):
+        return error(2, "No se pudo identificar la cuenta")
+
+    if args not in ([], ["--clear"]):
+        return error(2, "Uso: quantum-avatar-sistema [--clear]")
+
+    directory = Path("/var/lib/AccountsService/icons")
+    if os.geteuid() != 0:
+        test_directory = os.environ.get("QUANTUM_AVATAR_TEST_DIR")
+        if not test_directory:
+            return error(2, "Este comando requiere autorización del sistema")
+        directory = Path(test_directory)
+    target = directory / user
+    os.umask(0o022)
+
+    try:
+        if args == ["--clear"]:
+            target.unlink(missing_ok=True)
+            return 0
+
+        data = sys.stdin.buffer.read(MAX_BYTES + 1)
+        if len(data) > MAX_BYTES:
+            return error(3, "La imagen supera el límite de 8 MB")
+        try:
+            with Image.open(io.BytesIO(data), formats=["PNG", "JPEG", "WEBP"]) as image:
+                if image.width * image.height > MAX_PIXELS:
+                    return error(3, "La imagen es demasiado grande")
+                photo = ImageOps.fit(image.convert("RGBA"), (256, 256), method=Image.Resampling.LANCZOS)
+                photo.info.clear()
+        except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
+            return error(3, "No se pudo leer esa imagen")
+
+        directory.mkdir(mode=0o755, parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=directory, prefix=".quantum-avatar-", delete=False) as output:
+            pending = Path(output.name)
+            try:
+                photo.save(output, format="PNG")
+                output.flush()
+                os.fchmod(output.fileno(), 0o644)
+                os.replace(pending, target)
+            finally:
+                pending.unlink(missing_ok=True)
+    except OSError:
+        return error(4, "No se pudo actualizar la foto de inicio de sesión")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

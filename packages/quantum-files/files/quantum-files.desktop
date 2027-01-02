@@ -3,6 +3,7 @@ Type=Application
 Name=Archivos
 Name[en]=Files
 GenericName=Explorador de archivos
+GenericName[en]=File explorer
 Comment=Tus carpetas, discos y USB, como en Windows
 Comment[en]=Browse your folders, drives and USB sticks
 Exec=quantum-files %U

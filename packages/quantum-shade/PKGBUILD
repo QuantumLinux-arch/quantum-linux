@@ -1,0 +1,25 @@
+# Maintainer: Quantum Linux <https://github.com/quantum-linux>
+
+pkgname=quantum-shade
+pkgver=1.0.0
+pkgrel=5
+pkgdesc="Shade: la IA de Quantum (Oxygen y Titanium), con modelos que corren en tu PC"
+arch=('any')
+url="https://github.com/quantum-linux"
+license=('GPL-3.0-or-later')
+depends=('quantum-settings' 'quantum-shell' 'python' 'python-pyqt6' 'python-jinja' 'qt6-declarative' 'qt6-svg'
+         'ollama' 'wireplumber' 'brightnessctl' 'xdg-user-dirs' 'xdg-utils' 'gtk3')
+install=quantum-shade.install
+
+_src="$startdir/src"
+
+package() {
+  install -d "$pkgdir/usr/lib/quantum-shade"
+  cp -r "$_src/shade_app.py" "$_src/qml" "$_src/fonts" "$_src/shade" "$_src/shade-claro.svg" "$_src/shade-oscuro.svg" "$pkgdir/usr/lib/quantum-shade/"
+  rm -rf "$pkgdir/usr/lib/quantum-shade/shade/__pycache__"
+  python -m compileall -q -j 0 -o 0 -o 1 -s "$pkgdir" -p / "$pkgdir/usr/lib/quantum-shade"
+  install -Dm755 "$startdir/files/quantum-shade" "$pkgdir/usr/bin/quantum-shade"
+  install -Dm644 "$startdir/files/quantum-shade.desktop" "$pkgdir/usr/share/applications/quantum-shade.desktop"
+  install -Dm644 "$startdir/files/ollama-quantum-shade.conf" "$pkgdir/usr/lib/systemd/system/ollama.service.d/quantum-shade.conf"
+  install -Dm644 "$startdir/files/quantum-shade.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/quantum-shade.svg"
+}

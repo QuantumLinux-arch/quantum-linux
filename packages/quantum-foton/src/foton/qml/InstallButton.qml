@@ -33,9 +33,9 @@ Rectangle {
             size: ib.big ? 28 : 22; fill: 1; color: "white"
         }
         T {
-            text: !ib.g ? "" : ib.installed ? "Jugar"
-                : ib.busy ? "Instalando " + Math.round(ib.g.progress * 100) + " %"
-                : ib.g.kind === "steam" ? "Instalar con Steam" : "Instalar gratis"
+            text: !ib.g ? "" : ib.installed ? tr.t("Jugar")
+                : ib.busy ? tr.t("Instalando ") + Math.round(ib.g.progress * 100) + " %"
+                : ib.g.kind === "steam" ? tr.t("Instalar con Steam") : tr.t("Instalar gratis")
             color: "white"; font.pixelSize: ib.big ? 18 : 14; font.weight: Font.Bold
         }
     }

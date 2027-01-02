@@ -1,0 +1,43 @@
+#!/bin/bash
+# Repositorio de CachyOS solo para el kernel (linux-cachyos). Va al final de pacman.conf, debajo de los de Arch:
+# así de CachyOS llega únicamente lo que Arch no tiene (el kernel, sus headers, su llavero y su lista de espejos),
+# y el resto del sistema sigue siendo Arch. El modo rendimiento del Centro (repos optimizados completos) lo quita
+# antes de instalar los suyos y lo vuelve a poner al desactivarse.
+#   cachyos-kernel-repo add | remove | has
+set -u
+CONF=/etc/pacman.conf
+MARCA="# Quantum: kernel CachyOS"
+KEY=F3B607488DB35A47
+
+tiene() { grep -qF "$MARCA" "$CONF"; }
+
+llave() {
+    # el paquete cachyos-keyring trae la llave; si no está, se pide al servidor de llaves (como el instalador oficial)
+    if [ -f /usr/share/pacman/keyrings/cachyos.gpg ]; then
+        pacman-key --populate cachyos >/dev/null 2>&1
+    elif ! pacman-key --list-keys "$KEY" >/dev/null 2>&1; then
+        pacman-key --recv-keys "$KEY" --keyserver keyserver.ubuntu.com && pacman-key --lsign-key "$KEY"
+    fi
+}
+
+case "${1:-has}" in
+    add)
+        tiene && exit 0
+        llave
+        espejos="Server = https://mirror.cachyos.org/repo/\$arch/\$repo"
+        [ -f /etc/pacman.d/cachyos-mirrorlist ] && espejos="Include = /etc/pacman.d/cachyos-mirrorlist"
+        printf '\n%s (solo lo que Arch no tiene: el kernel y sus headers)\n[cachyos]\nSigLevel = Required\n%s\n' "$MARCA" "$espejos" >> "$CONF"
+        ;;
+    remove)
+        tiene || exit 0
+        # borra la marca, la línea [cachyos] y sus opciones, hasta la siguiente sección o línea vacía
+        awk -v m="$MARCA" '
+            index($0, m) == 1 { skip = 1; next }
+            skip && /^\[cachyos\]$/ { next }
+            skip && (/^\[/ || /^$/) { skip = 0 }
+            skip { next }
+            { print }' "$CONF" > "$CONF.quantum" && cat "$CONF.quantum" > "$CONF" && rm -f "$CONF.quantum"
+        ;;
+    has) tiene ;;
+    *) echo "Uso: $0 add|remove|has" >&2; exit 2 ;;
+esac

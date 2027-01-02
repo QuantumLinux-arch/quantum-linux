@@ -1,0 +1,43 @@
+@font-face { font-family: "MSR"; src: url("file:///home/telmop/dev/distro/build/dev-home/.local/share/fonts/MaterialSymbolsRounded.ttf"); }
+:root {
+  --bg: #0f0d18; --surface: #16131f; --card: #1d1a28; --high: #272336; --line: rgba(255,255,255,.07);
+  --fg: #ece9f6; --muted: #a39fb6; --dim: #6f6b82; --primary: #8f84ff; --cyan: #4FD8FF; --indigo: #6A5CFF; --violet: #B14DFF;
+  --grad: linear-gradient(90deg, #4FD8FF, #6A5CFF 50%, #B14DFF);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { width: 1440px; height: 900px; font-family: Inter, sans-serif; color: var(--fg); overflow: hidden;
+  background: url("file:///home/telmop/dev/distro/build/assets/wallpapers/aurora.png") center/cover; position: relative; }
+body::before { content: ""; position: absolute; inset: 0; background: rgba(6,5,12,.45); backdrop-filter: blur(2px); }
+.i { font-family: "MSR"; font-weight: normal; font-style: normal; font-size: 20px; line-height: 1; display: inline-block;
+  font-variation-settings: "FILL" 0, "wght" 400; -webkit-font-smoothing: antialiased; }
+.i.f { font-variation-settings: "FILL" 1, "wght" 400; }
+.win { position: absolute; left: 80px; top: 50px; width: 1280px; height: 800px; border-radius: 22px; overflow: hidden;
+  background: rgba(17,15,26,.94); border: 1px solid rgba(255,255,255,.08); box-shadow: 0 40px 120px rgba(0,0,0,.6); display: flex; }
+.tag { position: absolute; left: 80px; top: 14px; font-weight: 800; font-size: 15px; letter-spacing: .5px; color: #fff; z-index: 3;
+  text-shadow: 0 2px 8px rgba(0,0,0,.6); }
+.tag b { color: #c9c2ff; }
+h1 { font-size: 26px; font-weight: 800; letter-spacing: -.3px; }
+h2 { font-size: 15px; font-weight: 700; }
+.muted { color: var(--muted); font-size: 13px; }
+.small { font-size: 12px; color: var(--dim); }
+/* controles */
+.sw { width: 40px; height: 22px; border-radius: 11px; background: #3a3550; position: relative; flex: none; }
+.sw::after { content: ""; position: absolute; left: 3px; top: 3px; width: 16px; height: 16px; border-radius: 50%; background: #cfcbe0; }
+.sw.on { background: var(--primary); } .sw.on::after { left: 21px; background: #fff; }
+.seg { display: inline-flex; background: #110f1a; border: 1px solid var(--line); border-radius: 12px; padding: 3px; gap: 2px; flex: none; }
+.seg span { padding: 7px 13px; border-radius: 9px; font-size: 12.5px; color: var(--muted); font-weight: 600; }
+.seg span.on { background: var(--high); color: var(--fg); box-shadow: 0 1px 0 rgba(255,255,255,.06) inset; }
+.slider { width: 190px; height: 6px; border-radius: 3px; background: #2f2a42; position: relative; flex: none; }
+.slider i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: var(--grad); }
+.slider b { position: absolute; top: -6px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgba(0,0,0,.4); }
+.val { font-size: 12.5px; color: var(--muted); width: 40px; text-align: right; font-variant-numeric: tabular-nums; }
+.btn { display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; border-radius: 12px; background: var(--high); font-size: 13px; font-weight: 600; }
+.btn.pri { background: var(--grad); color: #fff; }
+/* mini escritorio (vista previa) */
+.mini { position: relative; border-radius: 16px; overflow: hidden; background: url("file:///home/telmop/dev/distro/build/assets/wallpapers/aurora.png") center/cover; }
+.mini .w { position: absolute; border-radius: 9px; background: rgba(28,25,40,.92); border: 1px solid rgba(255,255,255,.08); }
+.mini .w::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 16px; border-bottom: 1px solid rgba(255,255,255,.06); }
+.mini .w i { position: absolute; height: 5px; border-radius: 3px; background: rgba(255,255,255,.14); }
+.bar { position: absolute; display: flex; align-items: center; gap: 7px; padding: 0 10px; }
+.bar .ap { width: 22px; height: 22px; border-radius: 6px; }
+.dot { width: 4px; height: 4px; border-radius: 2px; background: #fff; }

@@ -1,0 +1,98 @@
+<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><link rel="stylesheet" href="comun.css">
+<style>
+.win { flex-direction: column; }
+.top { height: 70px; display: flex; align-items: center; gap: 16px; padding: 0 22px; border-bottom: 1px solid var(--line); }
+.logo { width: 38px; height: 38px; border-radius: 11px; background: var(--grad); display: grid; place-items: center; color: #fff; }
+.tabs { display: flex; gap: 4px; margin-left: 24px; background: #110f1a; border: 1px solid var(--line); border-radius: 14px; padding: 4px; }
+.tab { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 10px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.tab.on { background: var(--grad); color: #fff; }
+.body { flex: 1; display: flex; }
+.stage { flex: 1; padding: 26px; display: flex; flex-direction: column; gap: 14px; }
+.stage .mini { flex: 1; border-radius: 20px; box-shadow: 0 20px 60px rgba(0,0,0,.45); }
+.hint { display: flex; gap: 10px; align-items: center; color: var(--muted); font-size: 13px; }
+.hint .live { display: flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 20px; background: rgba(46,204,113,.14); color: #6ee7a6; font-weight: 700; font-size: 12px; }
+.panel { width: 400px; border-left: 1px solid var(--line); padding: 22px 22px; display: flex; flex-direction: column; gap: 18px; background: rgba(255,255,255,.02); }
+.lbl { font-size: 12px; font-weight: 700; letter-spacing: .7px; text-transform: uppercase; color: var(--dim); margin-bottom: 10px; }
+.shapes { display: grid; grid-template-columns: repeat(3,1fr); gap: 10px; }
+.shape { border-radius: 14px; background: var(--card); border: 1px solid var(--line); padding: 10px; text-align: center; font-size: 12.5px; font-weight: 600; color: var(--muted); }
+.shape .pv { height: 46px; border-radius: 8px; background: linear-gradient(160deg,#2b2546,#1a1726); position: relative; margin-bottom: 8px; }
+.shape.on { border: 2px solid var(--primary); color: var(--fg); background: rgba(143,132,255,.08); }
+.ln { display: flex; align-items: center; gap: 12px; font-size: 13.5px; font-weight: 600; }
+.ln span.t { flex: 1; }
+.pos { display: grid; grid-template-columns: repeat(4,1fr); gap: 8px; }
+.pos div { height: 54px; border-radius: 10px; background: var(--card); border: 1px solid var(--line); position: relative; }
+.pos div.on { border: 2px solid var(--primary); }
+.pos div i { position: absolute; background: var(--primary); border-radius: 2px; opacity: .9; }
+.pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.p { display: flex; align-items: center; gap: 6px; padding: 7px 11px; border-radius: 20px; background: var(--high); font-size: 12px; font-weight: 600; }
+.p.off { background: transparent; border: 1px dashed rgba(255,255,255,.16); color: var(--dim); }
+</style></head><body>
+<div class="tag">Boceto B · <b>Editor con vista previa grande</b></div>
+<div class="win">
+  <div class="top">
+    <div class="logo"><span class="i f">palette</span></div><h2>Personalizar</h2>
+    <div class="tabs">
+      <div class="tab"><span class="i">auto_awesome</span>Estilos</div>
+      <div class="tab"><span class="i">wallpaper</span>Fondo</div>
+      <div class="tab on"><span class="i f">dock_to_bottom</span>Barra</div>
+      <div class="tab"><span class="i">desktop_windows</span>Escritorio</div>
+      <div class="tab"><span class="i">web_asset</span>Ventanas</div>
+      <div class="tab"><span class="i">lock</span>Bloqueo</div>
+      <div class="tab"><span class="i">more_horiz</span>Más</div>
+    </div>
+    <div style="flex:1"></div>
+    <div class="btn"><span class="i">undo</span>Deshacer</div>
+  </div>
+  <div class="body">
+    <div class="stage">
+      <div class="hint"><span class="live"><span class="i f" style="font-size:14px">circle</span>EN VIVO</span>Así se verá tu escritorio. Los cambios se aplican al instante.</div>
+      <div class="mini">
+        <div class="w" style="left:70px;top:60px;width:420px;height:240px"><i style="left:16px;top:40px;width:260px"></i><i style="left:16px;top:56px;width:200px"></i><i style="left:16px;top:72px;width:230px"></i></div>
+        <div class="w" style="left:380px;top:170px;width:330px;height:200px"><i style="left:16px;top:40px;width:180px"></i></div>
+        <div class="bar" style="left:50%;transform:translateX(-50%);bottom:16px;height:48px;border-radius:16px;background:rgba(20,17,30,.35);border:1px solid rgba(255,255,255,.14);backdrop-filter:blur(8px);gap:10px;padding:0 14px">
+          <span class="i f" style="font-size:24px;color:#fff">blur_on</span><span class="i" style="font-size:20px;color:#eee">search</span>
+          <div class="ap" style="width:28px;height:28px;background:#ff7a3d"></div><div class="ap" style="width:28px;height:28px;background:#3dd6ff"></div><div class="ap" style="width:28px;height:28px;background:#7b61ff"></div><div class="ap" style="width:28px;height:28px;background:#2ecc71"></div><div class="ap" style="width:28px;height:28px;background:#ffcc33"></div>
+          <span style="width:14px"></span><span class="i" style="font-size:18px;color:#eee">wifi</span><span class="i" style="font-size:18px;color:#eee">volume_up</span><span style="font-size:12px;color:#fff;font-weight:700">21:50</span>
+        </div>
+      </div>
+    </div>
+    <div class="panel">
+      <div>
+        <div class="lbl">Forma</div>
+        <div class="shapes">
+          <div class="shape on"><div class="pv"><i style="position:absolute;left:14px;right:14px;bottom:6px;height:9px;border-radius:5px;background:var(--primary)"></i></div>Flotante</div>
+          <div class="shape"><div class="pv"><i style="position:absolute;left:0;right:0;bottom:0;height:9px;background:#8f84ff99"></i></div>Pegada</div>
+          <div class="shape"><div class="pv"><i style="position:absolute;left:24px;right:24px;bottom:6px;height:9px;border-radius:5px;background:#8f84ff99"></i></div>Dock</div>
+        </div>
+      </div>
+      <div>
+        <div class="lbl">Posición</div>
+        <div class="pos">
+          <div class="on"><i style="left:8px;right:8px;bottom:6px;height:6px"></i></div>
+          <div><i style="left:8px;right:8px;top:6px;height:6px;opacity:.5"></i></div>
+          <div><i style="top:8px;bottom:8px;left:6px;width:6px;opacity:.5"></i></div>
+          <div><i style="top:8px;bottom:8px;right:6px;width:6px;opacity:.5"></i></div>
+        </div>
+      </div>
+      <div>
+        <div class="lbl">Aspecto</div>
+        <div style="display:flex;flex-direction:column;gap:16px">
+          <div class="ln"><span class="t">Tamaño</span><div class="slider" style="width:160px"><i style="width:60%"></i><b style="left:56%"></b></div><span class="val">52 px</span></div>
+          <div class="ln"><span class="t">Transparencia</span><div class="slider" style="width:160px"><i style="width:85%"></i><b style="left:81%"></b></div><span class="val">85 %</span></div>
+          <div class="ln"><span class="t">Ocultar sola</span><div class="sw"></div></div>
+          <div class="ln"><span class="t">Apps al centro</span><div class="sw on"></div></div>
+        </div>
+      </div>
+      <div>
+        <div class="lbl">Elementos · arrastra para ordenar</div>
+        <div class="pills">
+          <div class="p"><span class="i f" style="font-size:16px">blur_on</span>Inicio</div><div class="p"><span class="i" style="font-size:16px">search</span>Buscar</div>
+          <div class="p"><span class="i" style="font-size:16px">apps</span>Apps</div><div class="p"><span class="i" style="font-size:16px">wifi</span>Bandeja</div>
+          <div class="p"><span class="i" style="font-size:16px">schedule</span>Reloj</div><div class="p off"><span class="i" style="font-size:16px">add</span>Quarki</div>
+          <div class="p off"><span class="i" style="font-size:16px">add</span>Escritorio</div>
+        </div>
+      </div>
+      <div style="margin-top:auto" class="ln muted"><span class="i">tune</span><span class="t">Reloj, barra de arriba e isla dinámica</span><span class="i">chevron_right</span></div>
+    </div>
+  </div>
+</div></body></html>

@@ -1,0 +1,54 @@
+# Maintainer: Quantum Linux <https://github.com/quantum-linux>
+# Configuración y marca de Calamares para el instalador de Quantum Linux.
+# Solo se usa en el ISO: el propio instalador la desinstala del sistema final.
+
+pkgname=quantum-calamares-config
+pkgver=1.0.0
+pkgrel=29
+pkgdesc="Configuración del instalador de Quantum Linux"
+arch=('any')
+url="https://github.com/quantum-linux"
+license=('GPL-3.0-or-later')
+depends=('calamares' 'quantum-branding' 'quantum-settings' 'sudo')
+
+_files="$startdir/files"
+
+package() {
+  local f
+  cd "$_files"
+  install -Dm644 settings.conf "$pkgdir/etc/calamares/settings.conf"
+  for f in modules/*.conf; do
+    install -Dm644 "$f" "$pkgdir/etc/calamares/$f"
+  done
+
+  local b="$pkgdir/etc/calamares/branding/quantum"
+  install -Dm644 branding/quantum/branding.desc "$b/branding.desc"
+  install -Dm644 branding/quantum/stylesheet.qss "$b/stylesheet.qss"
+  install -Dm644 branding/quantum/quantum-mark.svg "$b/quantum-mark.svg"
+  for f in branding/quantum/*.qml branding/quantum/*.js; do
+    install -Dm644 "$f" "$b/${f##*/}"
+  done
+  for f in branding/quantum/components/*.qml branding/quantum/components/*.js; do
+    install -Dm644 "$f" "$b/components/${f##*/}"
+  done
+  install -d "$b/apps"
+  install -m644 branding/quantum/apps/*.png "$b/apps/"
+  install -d "$b/slides"
+  install -m644 branding/quantum/slides/*.jpg "$b/slides/"
+  install -d "$b/games"
+  install -m644 branding/quantum/games/*.jpg "$b/games/"
+  ln -s /usr/share/icons/hicolor/256x256/apps/quantum-linux.png "$b/icon.png"
+  ln -s /usr/share/quantum/logos/quantum-mark.png "$b/logo.png"
+  ln -s /usr/share/quantum/logos/quantum-wordmark-light.png "$b/welcome.png"
+
+  install -Dm644 modules/quantumapps/module.desc "$pkgdir/usr/lib/calamares/modules/quantumapps/module.desc"
+  install -Dm644 modules/quantumapps/main.py "$pkgdir/usr/lib/calamares/modules/quantumapps/main.py"
+  install -Dm644 modules/quantumupdate/module.desc "$pkgdir/usr/lib/calamares/modules/quantumupdate/module.desc"
+  install -Dm644 modules/quantumupdate/main.py "$pkgdir/usr/lib/calamares/modules/quantumupdate/main.py"
+
+  install -Dm755 bin/quantum-install "$pkgdir/usr/bin/quantum-install"
+  install -Dm755 bin/quantum-install-intro "$pkgdir/usr/lib/quantum/quantum-install-intro"
+  install -Dm644 intro/intro.qml "$pkgdir/usr/share/quantum/install-intro/intro.qml"
+  install -Dm755 bin/quantum-windows-check.py "$pkgdir/usr/lib/quantum/quantum-windows-check"
+  install -Dm644 quantum-install.desktop "$pkgdir/usr/share/applications/quantum-install.desktop"
+}

@@ -4,7 +4,7 @@
 
 pkgname=quantum-branding
 pkgver=1.0.0
-pkgrel=10
+pkgrel=34
 pkgdesc="Identidad visual de Quantum Linux"
 arch=('any')
 url="https://github.com/quantum-linux"
@@ -14,7 +14,7 @@ optdepends=('plymouth: animación de arranque'
             'grub: tema del menú de arranque'
             'sddm: pantalla de inicio de sesión'
             'fastfetch: logo en la terminal')
-makedepends=('python' 'librsvg' 'imagemagick' 'grub' 'inter-font')
+makedepends=('python' 'python-pillow' 'librsvg' 'imagemagick' 'grub' 'inter-font')
 install=quantum-branding.install
 
 _repo="$startdir/../.."
@@ -45,6 +45,15 @@ package() {
   # «Biblioteca» (branding/wallpapers/biblioteca.py): pasillo de biblioteca rosado y dorado
   install -m644 "$_files/wallpapers/biblioteca.jpg" "$share/backgrounds/quantum/biblioteca.jpg"
   install -m644 "$_files/wallpapers/biblioteca-thumb.jpg" "$share/backgrounds/quantum/thumbs/biblioteca.jpg"
+  # «Pulsar» (branding/fondo-pulsar/pulsar.py, Quantum 2.0): un eclipse de neón delante de una línea ondulada, rosado a morado; el animado es el fondo de fábrica
+  install -m644 "$_files/wallpapers/pulsar.jpg" "$share/backgrounds/quantum/pulsar.jpg"
+  install -m644 "$_files/wallpapers/pulsar-thumb.jpg" "$share/backgrounds/quantum/thumbs/pulsar.jpg"
+  # «Quásar» (branding/fondo-quasar/fondo.js, Quantum 3.0): agujero negro rojo que curva la luz; fondo de fábrica
+  install -m644 "$_files/wallpapers/quasar.jpg" "$share/backgrounds/quantum/quasar.jpg"
+  install -m644 "$_files/wallpapers/quasar-thumb.jpg" "$share/backgrounds/quantum/thumbs/quasar.jpg"
+  # «Onda» (branding/fondo-onda/onda.py, Quantum 1.8): una línea de luz celeste a azul
+  install -m644 "$_files/wallpapers/onda.jpg" "$share/backgrounds/quantum/onda.jpg"
+  install -m644 "$_files/wallpapers/onda-thumb.jpg" "$share/backgrounds/quantum/thumbs/onda.jpg"
   # fondos animados de Quantum (branding/wallpapers-animados/make.py): bucles de 12 s
   install -d "$share/backgrounds/quantum/animados/thumbs"
   install -m644 "$_files/wallpapers/animados/"*.mp4 "$share/backgrounds/quantum/animados/"
@@ -54,10 +63,12 @@ package() {
   install -m644 "$_files/wallpapers/serpantium-thumb.jpg" "$share/backgrounds/quantum/thumbs/serpantium.jpg"
 
   # Pantalla de inicio (SDDM)
+  install -Dm644 "$_files/avatars/beako.png" "$share/quantum/avatars/beako.png"
+  ln -s beako.png "$share/quantum/avatars/default.png"
+
   local sddm="$share/sddm/themes/quantum"
   install -d "$sddm"
   install -m644 "$_files/sddm/quantum/"* "$sddm/"
-  install -m644 "$a/wallpapers/thumbs/orbita.jpg" "$sddm/preview.png"
   install -Dm644 "$_files/sddm/10-quantum.conf" "$pkgdir/etc/sddm.conf.d/10-quantum.conf"
   # copia del fondo de cada usuario para la pantalla de inicio (la escribe quantum-theme):
   # cada uno escribe su archivo, nadie lista ni borra los ajenos (sticky) y SDDM los lee
@@ -66,8 +77,13 @@ package() {
   # Plymouth
   local ply="$share/plymouth/themes/quantum"
   install -Dm644 "$_files/plymouth/quantum/quantum.plymouth" "$ply/quantum.plymouth"
-  install -Dm644 "$_files/plymouth/quantum/quantum.script" "$ply/quantum.script"
+  install -Dm644 "$a/plymouth/quantum.script" "$ply/quantum.script"
   install -m644 "$a/plymouth/"*.png "$ply/"
+  install -Dm755 "$_files/plymouth/quantum-esperar-animacion" "$pkgdir/usr/lib/quantum/quantum-esperar-animacion"
+  # último cuadro de la animación: la sesión lo muestra mientras carga el escritorio (sin pantalla negra)
+  install -Dm644 "$_files/plymouth/arranque.png" "$share/quantum/arranque.png"
+  install -Dm644 "$_files/plymouth/quantum-animacion.conf" \
+    "$pkgdir/usr/lib/systemd/system/plymouth-quit.service.d/quantum-animacion.conf"
 
   # GRUB
   local grub="$share/grub/themes/quantum"

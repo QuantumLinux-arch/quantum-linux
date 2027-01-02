@@ -1,668 +1,842 @@
-//! «Instalar Quantum Linux»: instala Quantum desde Windows sin entrar a la BIOS.
-//! Pregunta todo aquí (pendrive, cómo instalar, cuenta, apps, tus cosas), prepara el pendrive,
-//! descarga Quantum, hace espacio y reinicia: el pendrive instala solo (ver quantum-installer).
+//! «Instalar Quantum Linux» (estilo Nimbus): prepara el instalador de Quantum sin pendrive (en un espacio
+//! temporal de 5 GB del mismo disco) o en un pendrive, deja espacio junto a Windows y reinicia.
+//! Al arrancar sigue el instalador de siempre (Calamares): idioma, cuenta y dónde instalar.
+//! El espacio temporal y la entrada de arranque se borran al terminar de instalar Quantum.
 #![cfg_attr(windows, windows_subsystem = "windows")]
 #![allow(float_literal_f32_fallback)]
 
-mod export;
-#[allow(dead_code)]
-mod icons;
+mod nimbus;
+#[allow(dead_code, unused_mut)]
 mod platform;
 mod setup;
-mod ui;
 
-use eframe::egui::{self, Color32, FontFamily, FontId, Margin, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Vec2};
-use serde_json::json;
-use setup::{Disk, PcInfo, GB};
-use std::collections::HashSet;
+use eframe::egui::{self, Color32, Margin, Pos2, Rect, Sense, Stroke, Vec2};
+use nimbus::*;
+use setup::{Disk, PcInfo, TempStep, GB};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
-use ui::*;
+use std::time::{Duration, Instant};
 
-// ------------------------------------------------------------- catálogo de apps
-struct AppOpt { id: &'static str, name: &'static str, note: &'static str, kind: &'static str, win: &'static [&'static str] }
-const fn a(id: &'static str, name: &'static str, note: &'static str, kind: &'static str, win: &'static [&'static str]) -> AppOpt {
-    AppOpt { id, name, note, kind, win }
-}
-// kind: app (Flathub) · game (Flathub) · steam (Steam) · ai (Ollama)
-const SECTIONS: &[(&str, &str, &[AppOpt])] = &[
-    ("Navegador", "Firefox ya viene incluido.", &[
-        a("com.google.Chrome", "Google Chrome", "El de Google", "app", &["chrome"]),
-        a("com.brave.Browser", "Brave", "Bloquea anuncios", "app", &["brave"]),
-        a("com.opera.Opera", "Opera", "Con VPN gratis", "app", &["opera"]),
-        a("com.microsoft.Edge", "Microsoft Edge", "El de Windows", "app", &[]),
-    ]),
-    ("Para el día a día", "", &[
-        a("org.libreoffice.LibreOffice", "LibreOffice", "Abre archivos de Office", "app", &["office", "word", "excel"]),
-        a("com.discordapp.Discord", "Discord", "Chat con tus amigos", "app", &["discord"]),
-        a("com.spotify.Client", "Spotify", "Música", "app", &["spotify"]),
-        a("com.obsproject.Studio", "OBS Studio", "Graba y transmite", "app", &["obs studio"]),
-        a("org.videolan.VLC", "VLC", "Cualquier video", "app", &["vlc"]),
-        a("org.telegram.desktop", "Telegram", "Mensajería", "app", &["telegram"]),
-    ]),
-    ("Juegos gratis", "Los de Steam te piden iniciar sesión (la cuenta es gratis).", &[
-        a("org.vinegarhq.Sober", "Roblox", "Con tu cuenta de Roblox", "game", &["roblox"]),
-        a("org.prismlauncher.PrismLauncher", "Minecraft", "Con tu cuenta de Minecraft", "game", &["minecraft"]),
-        a("cs2", "Counter-Strike 2", "Steam", "steam", &[]),
-        a("marvel-rivals", "Marvel Rivals", "Steam", "steam", &[]),
-        a("efootball", "eFootball", "Steam", "steam", &[]),
-        a("net.supertuxkart.SuperTuxKart", "SuperTuxKart", "Para PCs modestas", "game", &[]),
-        a("com.heroicgameslauncher.hgl", "Epic Games y GOG", "Con Heroic", "app", &["epic games", "gog galaxy"]),
-    ]),
-    ("Emuladores", "", &[
-        a("org.DolphinEmu.dolphin-emu", "Dolphin", "Wii y GameCube", "app", &["dolphin"]),
-        a("org.ppsspp.PPSSPP", "PPSSPP", "PSP", "app", &["ppsspp"]),
-        a("net.pcsx2.PCSX2", "PCSX2", "PlayStation 2", "app", &["pcsx2"]),
-        a("org.libretro.RetroArch", "RetroArch", "Todas las retro", "app", &["retroarch"]),
-    ]),
-    ("Asistente con IA", "Funciona en tu PC, sin internet ni cuentas.", &[
-        a("gemma3:1b", "IA ligera", "Para 4 GB de RAM", "ai", &[]),
-        a("gemma3:4b", "IA equilibrada", "Para 8 GB de RAM", "ai", &[]),
-    ]),
-];
+const TMP: u64 = 5 * GB;          // espacio temporal del instalador (la ISO pesa 3,8 GB)
+const ISO: u64 = 4 * GB;          // lo que ocupa la descarga mientras se copia
+const KEEP: u64 = 15 * GB;        // lo mínimo que Windows se queda libre
+const MOK_PASSWORD: &str = "quantum";
+
+#[derive(PartialEq, Clone, Copy, Debug)]
+enum Step { Welcome, How, Space, Work, Done }
 
 #[derive(PartialEq, Clone, Copy)]
-enum Step { Welcome, Usb, Mode, Account, Apps, Things, Summary, Work, Done }
-
-#[derive(Clone, PartialEq)]
-enum Mode { Beside, Wipe(u32) }
+enum How { Disk, Usb }
 
 #[derive(Default)]
 struct WorkState {
-    step: usize,          // índice en WORK
+    step: usize,
     frac: f32,
+    action: String,
     detail: String,
+    deadline: Option<Instant>,
+    idle_deadline: Option<Instant>,
+    changes: Vec<&'static str>,
     error: Option<String>,
     done: bool,
 }
-const WORK: [&str; 7] = ["Descargando Quantum Linux", "Preparando el pendrive", "Copiando Quantum al pendrive",
-                         "Copiando tus cosas de Windows", "Guardando tus respuestas", "Haciendo espacio para Quantum",
-                         "Preparando el reinicio"];
+
+impl WorkState {
+    fn expired(&self) -> bool {
+        let now = Instant::now();
+        [self.deadline, self.idle_deadline].into_iter().flatten().any(|deadline| now >= deadline)
+    }
+
+    fn cancellable(&self, labels: usize) -> bool { self.step == 0 && labels > 1 }
+}
+
+fn check_work(work: &Arc<Mutex<WorkState>>, cancel: &AtomicBool) -> Result<(), String> {
+    let expired = work.lock().unwrap().expired();
+    if expired { return Err("Se agotó el tiempo de espera. Windows puede seguir procesando la operación.".into()); }
+    if cancel.load(Ordering::Relaxed) { return Err("Preparación cancelada.".into()); }
+    Ok(())
+}
 
 struct App {
     step: Step,
-    pc: Arc<Mutex<Option<PcInfo>>>,
-    drives: Vec<platform::Drive>,
-    usb: Option<u32>,          // número de disco del pendrive
-    mode: Option<Mode>,
-    name: String,
-    login: String,
-    login_edited: bool,
-    pw1: String,
-    pw2: String,
-    autologin: bool,
-    chosen: HashSet<&'static str>,
-    things: bool,
-    things_size: Arc<Mutex<Option<u64>>>,
+    page_t0: f64,
+    pc: Arc<Mutex<Option<Result<PcInfo, String>>>>,
+    how: How,
+    usb: Option<Disk>,
+    usb_error: Arc<Mutex<Option<String>>>,
+    beside: bool,                 // dejar espacio para Quantum junto a Windows
+    qgb: f32,                     // GB para Quantum (deslizador)
+    qgb_set: bool,
+    labels: Vec<&'static str>,
     work: Arc<Mutex<WorkState>>,
     cancel: Arc<AtomicBool>,
+    room: Arc<Mutex<Option<Result<(), String>>>>,
+    making_room: Arc<AtomicBool>,
+    liq: Liquid,
+    ind_x: Spring,
+    ind_w: Spring,
+    first: String,
     logo: egui::TextureHandle,
-    confirm_wipe: bool,
-    room: Arc<Mutex<u8>>,      // «Hacer espacio»: 0 sin empezar, 1 trabajando, 2 listo
+}
+
+// ------------------------------------------------------------- cuentas de espacio
+fn tmp_for(how: How) -> u64 { if how == How::Disk { TMP } else { 0 } }
+/// El disco ya tiene espacio sin usar suficiente: no hace falta achicar Windows
+fn temp_extent() -> u64 { setup::partition_bytes(TMP) + setup::ALIGN }
+fn temp_shrink() -> u64 { temp_extent() - setup::ALIGN + setup::PARTITION_MARGIN }
+fn uses_unallocated(pc: &PcInfo, how: How) -> bool {
+    pc.unallocated >= setup::MIN_QUANTUM + if how == How::Disk { temp_extent() } else { 0 }
+}
+/// Cuánto se le puede dar a Quantum como máximo (achicando Windows)
+fn q_max(pc: &PcInfo, how: How) -> u64 {
+    if uses_unallocated(pc, how) { return pc.unallocated - tmp_for(how); }
+    if !pc.system_disk().is_some_and(|disk| disk.gpt) { return 0; }
+    let temp = if how == How::Disk && pc.unallocated < temp_extent() { temp_shrink() } else { 0 };
+    let by_shrink = pc.c_shrinkable.saturating_sub(GB + temp);
+    let by_free = pc.c_free.saturating_sub(KEEP + temp);
+    by_shrink.min(by_free) / GB * GB
+}
+
+/// Por qué no se puede instalar sin pendrive en este PC.
+fn disk_problem(pc: &PcInfo, iso_reserve: u64) -> Option<String> {
+    let Some(sd) = pc.system_disk() else { return Some("Windows no identificó el disco de C:.".into()); };
+    if !sd.gpt { return Some("Tu disco usa MBR. Para este PC usa un pendrive y elige las particiones en el instalador de Quantum.".into()); }
+    if pc.unallocated >= temp_extent() { return None; }
+    if pc.c_free < temp_shrink() + iso_reserve + 5 * GB {
+        return Some(format!("Hace falta tener al menos {} libres en Windows.", gb(temp_shrink() + iso_reserve + 5 * GB)));
+    }
+    if let Some(error) = &pc.shrink_error {
+        return Some(format!("Windows no pudo calcular cuánto puede achicar C:. {}", error.chars().take(220).collect::<String>()));
+    }
+    if pc.c_shrinkable < temp_shrink() {
+        return Some(format!("Windows solo permite achicar C: {}. La hibernación, el archivo de paginación o los puntos de restauración pueden limitar el espacio.", gb(pc.c_shrinkable)));
+    }
+    None
+}
+
+pub fn gb(b: u64) -> String {
+    let g = b as f64 / 1e9;
+    (if g >= 100.0 { format!("{g:.0} GB") } else if g >= 1.0 { format!("{g:.1} GB") } else { format!("{:.0} MB", b as f64 / 1e6) }).replace('.', ",")
 }
 
 impl App {
     fn new(cc: &eframe::CreationContext) -> Self {
-        setup_style(&cc.egui_ctx);
-        let logo = load_png(&cc.egui_ctx, "logo", include_bytes!("../assets/logo.png"));
+        nimbus::setup(&cc.egui_ctx);
+        let img = image::load_from_memory(include_bytes!("../assets/logo.png")).map(|i| i.to_rgba8()).unwrap_or_else(|_| image::RgbaImage::new(1, 1));
+        let logo = cc.egui_ctx.load_texture("logo", egui::ColorImage::from_rgba_unmultiplied([img.width() as usize, img.height() as usize], img.as_raw()), egui::TextureOptions::LINEAR);
         let pc = Arc::new(Mutex::new(None));
         { let pc = pc.clone(); std::thread::spawn(move || { let i = setup::pc_info(); *pc.lock().unwrap() = Some(i); }); }
         let (_, name) = platform::user();
-        // apps que ya usabas en Windows, marcadas desde el principio
-        let installed: Vec<String> = platform::installed_apps().iter().map(|s| s.to_lowercase()).collect();
-        let mut chosen = HashSet::new();
-        for (_, _, opts) in SECTIONS {
-            for o in opts.iter() {
-                if o.win.iter().any(|w| installed.iter().any(|i| i.contains(w))) { chosen.insert(o.id); }
-            }
-        }
-        let things_size = Arc::new(Mutex::new(None));
-        {
-            let ts = things_size.clone();
-            std::thread::spawn(move || {
-                let stop = AtomicBool::new(false);
-                let total: u64 = platform::known_folders().iter().map(|(_, _, p)| export::measure(p, &stop).0).sum();
-                *ts.lock().unwrap() = Some(total);
-            });
-        }
-        let login = setup::login_from(&name);
         App {
-            step: Step::Welcome, pc, drives: vec![], usb: None, mode: None, name, login, login_edited: false,
-            pw1: String::new(), pw2: String::new(), autologin: false, chosen, things: true, things_size,
-            work: Arc::new(Mutex::new(WorkState::default())), cancel: Arc::new(AtomicBool::new(false)), logo, confirm_wipe: false,
-            room: Arc::new(Mutex::new(0)),
+            step: Step::Welcome, page_t0: 0.0, pc, how: How::Disk, usb: None, usb_error: Arc::new(Mutex::new(None)), beside: true, qgb: 0.0, qgb_set: false, labels: vec![],
+            work: Arc::new(Mutex::new(WorkState::default())), cancel: Arc::new(AtomicBool::new(false)), room: Arc::new(Mutex::new(None)), making_room: Arc::new(AtomicBool::new(false)),
+            liq: Liquid::default(), ind_x: Spring::default(), ind_w: Spring::default(),
+            first: name.split_whitespace().next().unwrap_or("").to_string(), logo,
         }
     }
 
-    fn pc(&self) -> Option<PcInfo> { self.pc.lock().unwrap().clone() }
-
-    fn usb_disks(&self) -> Vec<Disk> {
-        self.pc().map(|p| p.disks.into_iter().filter(|d| d.usb && !d.system).collect()).unwrap_or_default()
+    fn pc(&self) -> Option<PcInfo> { self.pc.lock().unwrap().as_ref()?.as_ref().ok().cloned() }
+    fn selected_usb(&self) -> Option<Disk> {
+        if self.usb_error.lock().unwrap().is_some() { return None; }
+        let selected = self.usb.as_ref()?;
+        self.usb_disks().into_iter().find(|d| d.number == selected.number && d.size == selected.size
+            && d.serial == selected.serial && d.name == selected.name && d.size >= setup::MIN_USB)
     }
-
-    /// Lo que bloquea instalar (PC sin UEFI, sin espacio…)
+    fn usb_disks(&self) -> Vec<Disk> { self.pc().map(|p| p.disks.into_iter().filter(|d| d.usb && !d.system).collect()).unwrap_or_default() }
     fn blocker(&self) -> Option<String> {
         let pc = self.pc()?;
-        if !pc.uefi {
-            return Some("Tu PC arranca en modo antiguo (BIOS). Para instalar Quantum, descarga el ISO y grábalo en un pendrive con Rufus o Ventoy.".into());
+        (!pc.uefi).then(|| "Tu PC arranca en modo antiguo (BIOS). Para instalar Quantum, descarga el ISO y grábalo en un pendrive con Rufus o Ventoy.".to_string())
+    }
+    fn go(&mut self, s: Step, now: f64) { if self.step != s { self.step = s; self.page_t0 = now; } }
+
+    fn can_next(&self) -> bool {
+        let Some(pc) = self.pc() else { return false };
+        if self.making_room.load(Ordering::Relaxed) { return false; }
+        match self.step {
+            Step::Welcome => self.blocker().is_none(),
+            Step::How => match self.how { How::Disk => disk_problem(&pc, ISO).is_none(), How::Usb => self.selected_usb().is_some() },
+            Step::Space => !self.beside || uses_unallocated(&pc, self.how) || q_max(&pc, self.how) >= setup::MIN_QUANTUM,
+            _ => false,
         }
-        None
     }
 
+    // ------------------------------------------------------------- el trabajo (en otro hilo)
     fn start(&mut self) {
-        let pc = self.pc().unwrap();
-        let usb = self.usb_disks().into_iter().find(|d| Some(d.number) == self.usb).unwrap();
-        let mode = self.mode.clone().unwrap();
-        let (target, qsize) = match &mode {
-            Mode::Beside => (pc.system_disk().cloned().unwrap(), pc.beside_size()),
-            Mode::Wipe(n) => (pc.disks.iter().find(|d| d.number == *n).cloned().unwrap(), 0),
-        };
-        let st = platform::settings();
-        let mut apps = vec![]; let mut games = vec![]; let mut steam = vec![]; let mut ai = String::new();
-        for (_, _, opts) in SECTIONS {
-            for o in opts.iter().filter(|o| self.chosen.contains(o.id)) {
-                match o.kind { "app" => apps.push(json!([o.id, o.name])), "game" => games.push(json!([o.id, o.name])),
-                               "steam" => steam.push(json!([o.id, o.name])), _ => ai = o.id.to_string() }
-            }
-        }
-        let host = format!("{}-quantum", self.login);
-        let answers = json!({
-            "format": 1,
-            "mode": if mode == Mode::Beside { "free" } else { "wipe" },
-            "disk": { "size": target.size, "serial": target.serial, "model": target.name },
-            "minFree": qsize * 9 / 10,
-            "user": { "name": self.name.trim(), "login": self.login, "password": setup::hash_password(&self.pw1), "autologin": self.autologin },
-            "hostname": host,
-            "locale": format!("{}.UTF-8", if st.locale.is_empty() { "es_CL".into() } else { st.locale.replace('-', "_") }),
-            "timezone": setup::tz_linux(&st.timezone),
-            "keyboard": { "layout": setup::kb_linux(st.keyboards.first().map(|s| s.as_str()).unwrap_or("")), "variant": "" },
-            "apps": apps, "games": games, "steamGames": steam, "ai": ai,
-            "secureboot": { "enabled": pc.secureboot, "mokPassword": "quantum" },
-            "migrate": self.things,
-        });
+        let how = self.how;
+        let usb = self.selected_usb();
+        let beside = self.beside;
+        let shrink_q = beside && self.pc().is_some_and(|pc| !uses_unallocated(&pc, how));
+        let qsize = (self.qgb as u64) * GB;
+        let mut labels = vec!["Descargando Quantum"];
+        labels.push(if how == How::Disk { "Creando el espacio del instalador" } else { "Preparando el pendrive" });
+        labels.push("Copiando el instalador");
+        if shrink_q { labels.push("Haciendo espacio para Quantum"); }
+        labels.push("Preparando el arranque");
+        self.labels = labels.clone();
         let work = self.work.clone();
         let cancel = self.cancel.clone();
-        let things = self.things;
-        let bitlocker = pc.bitlocker;
-        let shrink = !pc.uses_unallocated();
-        let secureboot = pc.secureboot;
-        let computer = platform::computer();
         std::thread::spawn(move || {
-            let set = |i: usize, f: f32, d: &str| { let mut w = work.lock().unwrap(); w.step = i; w.frac = f; w.detail = d.to_string(); };
-            let fail = |e: String| { work.lock().unwrap().error = Some(e); };
-            // 1. descargar (o usar un ISO que esté junto al .exe)
-            set(0, 0.0, "Buscando la versión más nueva…");
-            let local = std::env::var("QUANTUM_ISO").ok().map(PathBuf::from).filter(|p| p.is_file()).or_else(|| {
-                let dir = std::env::current_exe().ok()?.parent()?.to_path_buf();
-                std::fs::read_dir(dir).ok()?.flatten().map(|e| e.path())
-                    .find(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("iso")) && p.to_string_lossy().to_lowercase().contains("quantum"))
-            });
-            let iso = match local {
-                Some(p) => p,
-                None => {
-                    let l = match setup::latest() { Ok(l) => l, Err(e) => return fail(format!("No pude conectarme a la página de Quantum: {e}")) };
-                    let dst = std::env::temp_dir().join("quantum").join(format!("quantumlinux-{}.iso", l.version));
-                    let r = setup::download(&l, &dst, &cancel, &|h, t| set(0, if t > 0 { h as f32 / t as f32 } else { 0.0 },
-                        &format!("{} de {}", gb(h), gb(t))), &|m| set(0, 0.0, m));
-                    if let Err(e) = r { return fail(e); }
-                    dst
+            let check = || check_work(&work, &cancel);
+            let stage = |i: usize, d: &str, seconds: u64, change: Option<&'static str>| -> Result<(), String> {
+                check()?;
+                {
+                    let mut w = work.lock().unwrap();
+                    w.step = i;
+                    w.frac = 0.0;
+                    w.action = d.to_string();
+                    w.detail = d.to_string();
+                    w.deadline = Some(Instant::now() + Duration::from_secs(seconds));
+                    w.idle_deadline = None;
+                    if let Some(change) = change {
+                        if !w.changes.contains(&change) { w.changes.push(change); }
+                    }
+                }
+                setup::log(d);
+                check()
+            };
+            let progress = |f: f32, d: &str| {
+                let mut w = work.lock().unwrap();
+                if w.error.is_none() && !w.expired() {
+                    w.frac = f.clamp(0.0, 1.0);
+                    w.detail = d.to_string();
+                    w.idle_deadline = Some(Instant::now() + Duration::from_secs(90));
                 }
             };
-            // 2. pendrive
-            set(1, 0.2, "Borrando y dando formato al pendrive…");
-            let (boot, data) = match setup::prepare_usb(&usb) { Ok(x) => x, Err(e) => return fail(e) };
-            // 3. copiar Quantum
-            set(2, 0.0, "Abriendo el archivo de Quantum…");
-            let src = match setup::mount_iso(&iso) { Ok(s) => s, Err(e) => return fail(format!("No pude abrir el ISO: {e}")) };
-            let r = setup::copy_tree(&src, &PathBuf::from(&boot), &|h, t| set(2, h as f32 / t.max(1) as f32, &format!("{} de {}", gb(h), gb(t))));
-            setup::unmount_iso(&iso);
-            if let Err(e) = r { return fail(format!("No pude copiar Quantum al pendrive: {e}")); }
-            // 4. tus cosas (con «Pasar a Quantum»)
-            if things {
-                set(3, 0.0, "Revisando tus archivos…");
-                let drive = platform::Drive { root: PathBuf::from(data.clone().unwrap_or(boot.clone())), label: "QUANTUMDATA".into(),
-                                              fs: "exFAT".into(), free: 0, total: 0, removable: true };
-                let plan = export::Plan {
-                    folders: platform::known_folders().into_iter().map(|(key, title, path)| export::FolderItem { key, title, path }).collect(),
-                    account: true, browsers: platform::browsers(), wifi: platform::wifi(), steam: vec![],
-                    apps: platform::installed_apps(), settings: platform::settings(), user: platform::user(),
-                    computer: computer.clone(), picture: platform::account_picture(), wallpaper: platform::wallpaper(),
-                    total: platform::known_folders().iter().map(|(_, _, p)| export::measure(p, &AtomicBool::new(false)).0).sum(),
+            let run = || -> Result<(), String> {
+                stage(0, "Buscando la versión de Quantum…", 90, None)?;
+                let local = std::env::var("QUANTUM_ISO").ok().map(PathBuf::from).filter(|p| p.is_file()).or_else(|| {
+                    let dir = std::env::current_exe().ok()?.parent()?.to_path_buf();
+                    std::fs::read_dir(dir).ok()?.flatten().map(|e| e.path())
+                        .find(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("iso")) && p.to_string_lossy().to_lowercase().contains("quantum"))
+                });
+                let (iso, downloaded) = match local {
+                    Some(p) => (p, false),
+                    None => {
+                        let l = setup::latest().map_err(|e| format!("No se pudo consultar la versión de Quantum. {e}"))?;
+                        let dst = std::env::temp_dir().join("quantum").join(format!("quantumlinux-{}.iso", l.version));
+                        stage(0, "Descargando Quantum…", 3 * 3600, None)?;
+                        progress(0.0, "Descargando Quantum…");
+                        setup::download(&l, &dst, &check, &|h, t| progress(h as f32 / t.max(1) as f32,
+                            &format!("Descargando Quantum… {} de {}", gb(h), gb(t))), &|m| progress(0.0, m))?;
+                        (dst, true)
+                    }
                 };
-                let p = Arc::new(export::Progress::default());
-                let p2 = p.clone();
-                let h = std::thread::spawn(move || export::run(plan, drive, p2));
-                while !h.is_finished() {
-                    let t = p.total.load(Ordering::Relaxed).max(1); let d = p.done.load(Ordering::Relaxed);
-                    set(3, d as f32 / t as f32, &p.section.lock().unwrap().clone());
-                    std::thread::sleep(Duration::from_millis(200));
+                let iso = std::path::absolute(iso).map_err(|e| e.to_string())?;
+                stage(1, "Volviendo a comprobar el espacio disponible…", 90, None)?;
+                let pc = setup::pc_info()?;
+                if !pc.uefi { return Err("Windows está en modo BIOS. Este instalador requiere UEFI.".into()); }
+                if how == How::Disk {
+                    if let Some(e) = disk_problem(&pc, 0) { return Err(e); }
                 }
-                let fatal = p.fatal.lock().unwrap().clone();
-                if let Some(e) = fatal { return fail(e); }
+                let still_unallocated = uses_unallocated(&pc, how);
+                let mut available = q_max(&pc, how);
+                if downloaded && shrink_q && !still_unallocated && iso.to_string_lossy().get(..2).is_some_and(|drive| drive.eq_ignore_ascii_case("C:")) {
+                    // El ISO descargado se quita antes del achicado final. El límite de Windows se vuelve a medir.
+                    let mut released = pc.clone();
+                    released.c_free = released.c_free.saturating_add(std::fs::metadata(&iso).map_or(0, |m| m.len()));
+                    available = q_max(&released, how);
+                }
+                if beside && ((!shrink_q && !still_unallocated) || (shrink_q && (qsize < setup::MIN_QUANTUM || qsize > available))) {
+                    return Err(format!("El espacio disponible cambió. Ahora puedes preparar hasta {} para Quantum. Vuelve a abrir el instalador y revisa el espacio.", gb(available)));
+                }
+
+                // BitLocker se comprueba antes de modificar C: y antes de cambiar el arranque.
+                let bitlocker = "BitLocker pudo haber quedado en pausa. Si cancelas la instalación, revisa su estado en Windows.";
+                if how == How::Disk || shrink_q {
+                    stage(1, "Comprobando BitLocker antes de tocar el disco…", 90, Some(bitlocker))?;
+                    if !setup::suspend_bitlocker()? { work.lock().unwrap().changes.retain(|c| *c != bitlocker); }
+                }
+
+                let boot = if how == How::Disk {
+                    setup::make_temp_partition(TMP, pc.unallocated >= temp_extent(), &|step| {
+                        let (detail, change) = match step {
+                            TempStep::Check => ("Revisando el espacio y las letras de unidad…", None),
+                            TempStep::Shrink => ("Achicando el disco C: para el instalador…",
+                                Some("C: pudo haber quedado más pequeña. Revisa el espacio sin asignar en Administración de discos.")),
+                            TempStep::Create => ("Creando y dando formato a la partición temporal…",
+                                Some("Puede haber una partición temporal QUANTUMINST o sin formato. Revisa el disco de C: en Administración de discos antes de reintentar.")),
+                        };
+                        stage(1, detail, 330, change)
+                    })?
+                } else {
+                    let u = usb.ok_or("El pendrive elegido ya no está disponible.")?;
+                    stage(1, "Borrando y dando formato al pendrive…", 450,
+                        Some("El pendrive pudo haber quedado borrado o con una copia incompleta."))?;
+                    setup::prepare_usb(&u, &iso)?.0
+                };
+                setup::log(&format!("Destino del instalador: {boot}"));
+                let iso_change = "El ISO puede haber quedado montado. Si aparece como una unidad en el Explorador, expúlsalo desde allí.";
+                stage(2, "Abriendo el archivo de Quantum…", 90, Some(iso_change))?;
+                let (src, mounted) = setup::mount_iso(&iso)?;
+                if !mounted { work.lock().unwrap().changes.retain(|c| *c != iso_change); }
+                stage(2, "Revisando los archivos del instalador…", 1800, None)?;
+                progress(0.0, "Revisando los archivos del instalador…");
+                let copied = setup::copy_tree(&src, &PathBuf::from(&boot), &check, &|h, t| {
+                    let f = h as f32 / t.max(1) as f32;
+                    progress(f, &format!("Copiando Quantum ({:.0} %)… {} de {}", f * 100.0, gb(h), gb(t)));
+                });
+                if mounted {
+                    if copied.is_ok() { stage(2, "Cerrando el archivo de Quantum…", 90, None)?; }
+                    match setup::unmount_iso(&iso) {
+                        Ok(()) => work.lock().unwrap().changes.retain(|c| *c != iso_change),
+                        Err(e) if copied.is_ok() => return Err(e),
+                        Err(e) => setup::log(&format!("También falló desmontar el ISO: {e}")),
+                    }
+                }
+                copied?;
+                stage(2, "Guardando la llave del instalador…", 90, None)?;
+                let dir = PathBuf::from(&boot).join("quantum-install");
+                std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+                check()?;
+                std::fs::write(dir.join("quantum.cer"), setup::QUANTUM_CER).map_err(|e| e.to_string())?;
+                if downloaded {
+                    check()?;
+                    if let Err(e) = std::fs::remove_file(&iso) { setup::log(&format!("El ISO descargado quedó en {}: {e}", iso.display())); }
+                }
+                if shrink_q && !still_unallocated {
+                    stage(3, &format!("Achicando el disco C: {} para Quantum…", gb(qsize)), 330,
+                        Some("C: pudo haber quedado más pequeña. Revisa el espacio sin asignar en Administración de discos."))?;
+                    setup::shrink_c(qsize, KEEP)?;
+                }
+                let b = labels.len() - 1;
+                if how == How::Usb && !shrink_q {
+                    stage(b, "Comprobando BitLocker antes de preparar el arranque…", 90, Some(bitlocker))?;
+                    if !setup::suspend_bitlocker()? { work.lock().unwrap().changes.retain(|c| *c != bitlocker); }
+                }
+                stage(b, "Apagando el inicio rápido de Windows…", 90, Some("El inicio rápido de Windows pudo haber quedado desactivado."))?;
+                setup::disable_fast_startup()?;
+                if pc.secureboot {
+                    stage(b, "Pidiendo registrar la llave de arranque seguro…", 90,
+                        Some("Puede haber una solicitud pendiente para registrar la llave de Quantum en el firmware."))?;
+                    setup::request_mok(&[setup::QUANTUM_CER.to_vec()], MOK_PASSWORD)?;
+                }
+                stage(b, "Dejando el instalador como el próximo arranque…", 120,
+                    Some("El firmware pudo haber guardado una entrada de Quantum o cambiado el orden de arranque."))?;
+                setup::boot_next_usb(&boot)?;
+                if how == How::Disk {
+                    stage(b, "Quitando la letra del instalador temporal…", 90, None)?;
+                    setup::hide_partition(&boot)?;
+                }
+                check()
+            };
+            let result = run();
+            let failure = result.err().map(|e| {
+                let action = work.lock().unwrap().action.clone();
+                let message = format!("{action}\n{e}");
+                setup::log(&format!("Falló: {message}"));
+                message
+            });
+            let mut w = work.lock().unwrap();
+            if let Some(message) = failure {
+                if w.error.is_none() { w.error = Some(message); }
+            } else if w.error.is_none() {
+                w.step = labels.len();
+                w.done = true;
             }
-            // 5. respuestas y llave de este PC
-            set(4, 0.3, "Creando la llave de arranque seguro de este PC…");
-            let dir = PathBuf::from(&boot).join("quantum-install");
-            let _ = std::fs::create_dir_all(&dir);
-            // por si el firmware no muestra «Enroll MOK»: la llave de Quantum queda en el pendrive para «Enroll key from disk»
-            let _ = std::fs::write(dir.join("quantum.cer"), setup::QUANTUM_CER);
-            let mok = if secureboot { match setup::machine_key(&dir, &computer) { Ok(c) => Some(c), Err(e) => return fail(format!("No pude crear la llave: {e}")) } } else { None };
-            if let Err(e) = std::fs::write(dir.join("answers.json"), serde_json::to_vec_pretty(&answers).unwrap()) { return fail(e.to_string()); }
-            // 6. espacio
-            if mode == Mode::Beside && shrink {
-                set(5, 0.2, "Achicando Windows (tus archivos no se tocan)…");
-                if bitlocker { if let Err(e) = setup::suspend_bitlocker() { return fail(format!("No pude pausar BitLocker: {e}")); } }
-                if let Err(e) = setup::shrink_c(qsize) { return fail(format!("Windows no dejó achicar el disco: {e}")); }
-            }
-            // 7. arranque
-            set(6, 0.3, "Dejando todo listo para arrancar del pendrive…");
-            if let Some(c) = mok {
-                if let Err(e) = setup::request_mok(&[setup::QUANTUM_CER.to_vec(), c], "quantum") { return fail(e); }
-            }
-            let _ = setup::boot_next_usb(&boot);   // si el firmware no lo acepta, se elige el pendrive a mano
-            let mut w = work.lock().unwrap(); w.step = 7; w.done = true;
         });
-        self.step = Step::Work;
     }
 }
 
-fn header(ui: &mut egui::Ui, logo: &egui::TextureHandle, step: Step) {
-    ui.horizontal(|ui| {
-        ui.add(egui::Image::new(logo).fit_to_exact_size(Vec2::splat(34.0)));
-        ui.label(RichText::new("Instalar Quantum Linux").size(18.0).family(bold()));
-        let (r, _) = ui.allocate_exact_size(Vec2::new(46.0, 22.0), Sense::hover());
-        ui.painter().rect_filled(r, 11.0, AMBER.gamma_multiply(0.2));
-        ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, "BETA", FontId::new(11.0, bold()), AMBER);
-        let names = ["Pendrive", "Cómo", "Cuenta", "Apps", "Tus cosas", "Listo"];
-        let cur = match step { Step::Welcome => 0, Step::Usb => 0, Step::Mode => 1, Step::Account => 2, Step::Apps => 3,
-                               Step::Things | Step::Summary => 4, Step::Work | Step::Done => 5 };
-        ui.add_space((ui.available_width() - 620.0).max(0.0));
-        if step != Step::Welcome {
-            for (i, n) in names.iter().enumerate() {
-                let (r, _) = ui.allocate_exact_size(Vec2::new(22.0, 22.0), Sense::hover());
-                let c = r.center();
-                if i < cur { ui.painter().circle_filled(c, 10.0, INDIGO); ui.painter().text(c, egui::Align2::CENTER_CENTER, icons::CHECK, FontId::new(14.0, icon_font()), Color32::WHITE); }
-                else if i == cur { ui.painter().circle_filled(c, 10.0, brand(i as f32 / 5.0)); ui.painter().text(c, egui::Align2::CENTER_CENTER, (i + 1).to_string(), FontId::new(11.0, bold()), Color32::WHITE); }
-                else { ui.painter().circle_stroke(c, 9.0, Stroke::new(1.5, LINE)); ui.painter().text(c, egui::Align2::CENTER_CENTER, (i + 1).to_string(), FontId::new(11.0, semi()), MUTED); }
-                ui.label(RichText::new(*n).size(13.0).color(if i <= cur { TEXT } else { MUTED }));
-                if i < names.len() - 1 { ui.add_space(4.0); }
+// ------------------------------------------------------------- barra superior: marca y pasos
+const STEPS: [&str; 4] = ["Inicio", "Cómo", "Espacio", "Preparar"];
+
+impl App {
+    fn top(&mut self, ui: &mut egui::Ui) {
+        let full = ui.available_rect_before_wrap();
+        let (bar, _) = ui.allocate_exact_size(Vec2::new(full.width(), 52.0), Sense::hover());
+        let p = ui.painter().clone();
+        // marca
+        let title_g = p.layout_no_wrap("Quantum Linux".into(), f(16.0, head()), FG);
+        let bw = 14.0 + 36.0 + 10.0 + title_g.size().x.max(130.0) + 18.0;
+        let br = Rect::from_min_size(bar.min, Vec2::new(bw, 52.0));
+        p.rect_filled(br, 18.0, PANEL);
+        let lg = Rect::from_min_size(br.min + Vec2::new(6.0, 4.0), Vec2::splat(44.0));
+        p.image(self.logo.id(), lg, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
+        p.galley(Pos2::new(lg.right() + 10.0, br.top() + 9.0), title_g, FG);
+        p.text(Pos2::new(lg.right() + 10.0, br.top() + 30.0), egui::Align2::LEFT_TOP, "Instalador para Windows", body(11.5), MUTED);
+        // pasos con el indicador menta que se desliza
+        let cur = match self.step { Step::Welcome => 0, Step::How => 1, Step::Space => 2, _ => 3 };
+        let font = f(12.5, semi());
+        let ws: Vec<f32> = STEPS.iter().map(|s| p.layout_no_wrap(s.to_string(), font.clone(), FG).size().x + 40.0).collect();
+        let total: f32 = ws.iter().sum::<f32>() + 14.0;
+        let sr = Rect::from_min_size(Pos2::new(bar.right() - total, bar.top()), Vec2::new(total, 52.0));
+        p.rect_filled(sr, 18.0, PANEL);
+        let mut x = sr.left() + 7.0;
+        let xs: Vec<f32> = ws.iter().map(|w| { let x0 = x; x += w; x0 }).collect();
+        let dt = ui.input(|i| i.stable_dt);
+        let ix = self.ind_x.step(xs[cur], dt);
+        let iw = self.ind_w.step(ws[cur], dt);
+        if self.ind_x.moving(xs[cur]) || self.ind_w.moving(ws[cur]) { ui.ctx().request_repaint(); }
+        let ir = Rect::from_min_size(Pos2::new(ix, sr.top() + 7.0), Vec2::new(iw, 38.0));
+        p.rect_filled(ir.translate(Vec2::new(0.0, 5.0)).shrink2(Vec2::new(6.0, 4.0)), 12.0, MINT.gamma_multiply(0.22));
+        p.rect_filled(ir, 12.0, MINT);
+        for (i, s) in STEPS.iter().enumerate() {
+            let inside = ir.contains(Pos2::new(xs[i] + ws[i] / 2.0, ir.center().y));
+            let col = if inside { INK } else if i < cur { FG2 } else { MUTED };
+            let c = Pos2::new(xs[i] + 20.0, sr.center().y);
+            if i < cur && !inside { p.text(c - Vec2::new(4.0, 0.0), egui::Align2::CENTER_CENTER, ic::CHECK, f(15.0, icons()), MINT); }
+            else { p.text(c - Vec2::new(4.0, 0.0), egui::Align2::CENTER_CENTER, (i + 1).to_string(), f(11.0, mono()), col); }
+            p.text(Pos2::new(xs[i] + 28.0, sr.center().y), egui::Align2::LEFT_CENTER, *s, font.clone(), col);
+        }
+    }
+
+    // ------------------------------------------------------------- páginas
+    fn welcome(&mut self, ui: &mut egui::Ui, t: f32) {
+        let scan_error = self.pc.lock().unwrap().as_ref().and_then(|r| r.as_ref().err()).cloned();
+        if let Some(error) = scan_error {
+            show_error(ui, "No se pudo revisar tu PC", &error, &[], t);
+            return;
+        }
+        let w = ui.available_width();
+        let left_w = (w - 300.0).max(420.0);
+        ui.horizontal_top(|ui| {
+            ui.vertical(|ui| {
+                ui.set_width(left_w);
+                ui.add_space(26.0);
+                label(ui, &if self.first.is_empty() { "¡Hola!".to_string() } else { format!("¡Hola, {}!", self.first) }, f(16.0, semi()), MINT);
+                label(ui, "Instala Quantum Linux\nsin complicarte", f(40.0, title()), FG);
+                ui.add_space(2.0);
+                label(ui, "Preparamos el instalador de Quantum en tu PC y lo dejamos listo para arrancar. Después sigues el instalador de siempre, paso a paso.", body(15.0), MUTED);
+                ui.add_space(12.0);
+                for (g, title, d) in [
+                    (ic::HARD_DRIVE, "Sin pendrive", "Usamos 5 GB de tu disco solo mientras instalas."),
+                    (ic::WINDOWS, "Junto a Windows", "Tus archivos no se tocan. Al encender eliges cuál usar."),
+                    (ic::ROCKET, "El instalador de siempre", "Al reiniciar eliges idioma, cuenta y dónde instalar."),
+                ] {
+                    let (r, _) = ui.allocate_exact_size(Vec2::new(left_w, 52.0), Sense::hover());
+                    let p = ui.painter();
+                    icon_box(p, Rect::from_min_size(r.min + Vec2::new(0.0, 5.0), Vec2::splat(42.0)), g, false);
+                    p.text(Pos2::new(r.left() + 56.0, r.top() + 8.0), egui::Align2::LEFT_TOP, title, f(16.0, head()), FG);
+                    p.text(Pos2::new(r.left() + 56.0, r.top() + 29.0), egui::Align2::LEFT_TOP, d, body(13.0), MUTED);
+                }
+                ui.add_space(12.0);
+                match (self.pc(), self.blocker()) {
+                    (None, _) => {
+                        let (r, _) = ui.allocate_exact_size(Vec2::new(240.0, 30.0), Sense::hover());
+                        spinner(ui.painter(), Pos2::new(r.left() + 12.0, r.center().y), 8.0, t);
+                        ui.painter().text(Pos2::new(r.left() + 30.0, r.center().y), egui::Align2::LEFT_CENTER, "Revisando tu PC…", body(13.5), MUTED);
+                    }
+                    (Some(_), Some(b)) => callout(ui, ic::WARNING, "Este PC necesita un pendrive", &b, Tone::Warn, t * 0.17),
+                    (Some(p), None) => {
+                        ui.horizontal_wrapped(|ui| {
+                            ui.spacing_mut().item_spacing = Vec2::new(8.0, 8.0);
+                            chip(ui, ic::MEMORY, "UEFI", Tone::Ok);
+                            chip(ui, ic::STORAGE, &format!("{} de RAM", gb(p.ram)), Tone::Ok);
+                            chip(ui, ic::SHIELD, if p.secureboot { "Arranque seguro: lo preparamos" } else { "Arranque seguro desactivado" }, Tone::Ok);
+                            if p.bitlocker { chip(ui, ic::LOCK, "BitLocker: se pausa temporalmente", Tone::Warn); }
+                        });
+                    }
+                }
+            });
+            // el sello grande con el logo
+            let (rect, _) = ui.allocate_exact_size(Vec2::new(w - left_w - 10.0, 420.0), Sense::hover());
+            let c = rect.center();
+            let p = ui.painter();
+            let breathe = 1.0 + 0.015 * (t * 1.3).sin();
+            seal(p, c, 250.0 * breathe, "", t * std::f32::consts::TAU / 38.0, MINT, 1.0);
+            p.circle_filled(c, 96.0 * breathe, NIGHT);
+            p.image(self.logo.id(), Rect::from_center_size(c, Vec2::splat(178.0 * breathe)), Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
+        });
+    }
+
+    fn how_page(&mut self, ui: &mut egui::Ui, t: f32) {
+        let Some(pc) = self.pc() else { return };
+        h1(ui, "¿Cómo quieres instalar Quantum?");
+        sub(ui, "Sin pendrive es lo más fácil. Con pendrive sirve también para instalar en otro PC.");
+        ui.add_space(8.0);
+        let problem = disk_problem(&pc, ISO);
+        let w = ui.available_width();
+        let cw = (w - 16.0) / 2.0;
+        let mut pick = None;
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = 16.0;
+            let disk = Card { glyph: ic::HARD_DRIVE, title: "Sin pendrive", desc: "Usamos un espacio de tu disco como si fuera el pendrive.",
+                bullets: &["Ocupa 5 GB solo mientras instalas", "Se borra solo al terminar", "Windows queda igual que antes"],
+                tag: problem.is_none().then_some("Recomendado"), note: problem.as_deref().map(|n| (n, Tone::Warn)) };
+            if card(ui, cw, 250.0, &disk, self.how == How::Disk && problem.is_none(), problem.is_none()) { pick = Some(How::Disk); }
+            let usb = Card { glyph: ic::USB, title: "Con un pendrive", desc: "De 8 GB o más. Lo puedes usar después para instalar en otros PCs.",
+                bullets: &["Se borra todo lo que tiene el pendrive"], tag: None, note: None };
+            if card(ui, cw, 250.0, &usb, self.how == How::Usb || problem.is_some(), true) { pick = Some(How::Usb); }
+        });
+        if problem.is_some() { self.how = How::Usb; }
+        if let Some(h) = pick { self.how = h; self.qgb_set = false; }
+        ui.add_space(6.0);
+        // cuando Windows no deja achicar: ordenar el disco y volver a medir
+        let making_room = self.making_room.load(Ordering::Relaxed);
+        let room_result = self.room.lock().unwrap().clone();
+        if let Some(Err(e)) = room_result.as_ref() {
+            callout(ui, ic::ERROR, "No se pudo hacer espacio", e, Tone::Bad, t * 0.17);
+            sub(ui, "Comprueba el estado de la hibernación en Windows, porque pudo haber quedado desactivada.");
+            sub(ui, &format!("Registro en {}", setup::log_path().display()));
+        }
+        if making_room || (problem.is_some() && pc.system_disk().is_some_and(|d| d.gpt)) {
+            if making_room {
+                sub(ui, "Ordenando el disco de Windows… puede tardar varios minutos.");
+            } else if matches!(room_result, Some(Ok(()))) {
+                sub(ui, "Listo. Si sigue sin alcanzar, reinicia Windows y vuelve a abrir el instalador.");
+            } else if button(ui, &mut self.liq, "room", "Hacer espacio", ic::BOLT, Kind::Normal, true) {
+                self.making_room.store(true, Ordering::Relaxed);
+                let (room, pcs, busy) = (self.room.clone(), self.pc.clone(), self.making_room.clone());
+                std::thread::spawn(move || {
+                    let result = setup::make_room().and_then(|_| setup::pc_info().map(|info| {
+                        *pcs.lock().unwrap() = Some(Ok(info));
+                    }));
+                    setup::log(&format!("Hacer espacio: {result:?}"));
+                    *room.lock().unwrap() = Some(result);
+                    busy.store(false, Ordering::Relaxed);
+                });
+            } else {
+                sub(ui, "Apaga la hibernación y junta el espacio libre.");
             }
         }
+        if self.how == How::Usb {
+            // Vuelve a revisar las unidades cuando se conecta un pendrive.
+            static BUSY: AtomicBool = AtomicBool::new(false);
+            if !making_room && !BUSY.swap(true, Ordering::Relaxed) {
+                let (pcs, usb_error) = (self.pc.clone(), self.usb_error.clone());
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_secs(3));
+                    let error = match setup::pc_info() {
+                        Ok(i) => { *pcs.lock().unwrap() = Some(Ok(i)); None }
+                        Err(e) => { setup::log(&format!("Actualizar unidades: {e}")); Some(e) }
+                    };
+                    *usb_error.lock().unwrap() = error;
+                    BUSY.store(false, Ordering::Relaxed);
+                });
+            }
+            let usb_error = self.usb_error.lock().unwrap().clone();
+            if let Some(error) = usb_error {
+                callout(ui, ic::ERROR, "No se pudieron revisar los pendrives", &error, Tone::Bad, t * 0.17);
+                sub(ui, &format!("Registro en {}", setup::log_path().display()));
+                return;
+            }
+            let disks = self.usb_disks();
+            if disks.is_empty() {
+                let (r, _) = ui.allocate_exact_size(Vec2::new(300.0, 34.0), Sense::hover());
+                spinner(ui.painter(), Pos2::new(r.left() + 12.0, r.center().y), 8.0, t);
+                ui.painter().text(Pos2::new(r.left() + 30.0, r.center().y), egui::Align2::LEFT_CENTER, "Conecta un pendrive…", body(14.0), MUTED);
+            }
+            for d in disks {
+                let ok = d.size >= setup::MIN_USB;
+                let det = if ok { format!("{} · se borrará todo lo que tiene", gb(d.size)) } else { format!("{} · es muy chico (mínimo 8 GB)", gb(d.size)) };
+                if row_choice(ui, w.min(620.0), ic::USB, if d.name.is_empty() { "Pendrive" } else { &d.name }, &det, self.selected_usb().is_some_and(|u| u.number == d.number), ok) { self.usb = Some(d); }
+            }
+        } else {
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = Vec2::new(8.0, 8.0);
+                chip(ui, ic::MEMORY, "UEFI", Tone::Ok);
+                chip(ui, ic::SHIELD, if pc.secureboot { "Arranque seguro: lo preparamos" } else { "Arranque seguro desactivado" }, Tone::Ok);
+                if pc.bitlocker { chip(ui, ic::LOCK, "BitLocker: se pausa temporalmente", Tone::Warn); }
+            });
+        }
+    }
+
+    fn space_page(&mut self, ui: &mut egui::Ui, t: f32) {
+        let Some(pc) = self.pc() else { return };
+        let unalloc = uses_unallocated(&pc, self.how);
+        let max = q_max(&pc, self.how);
+        if !self.qgb_set {
+            let def = (pc.c_free / 2).min(max).max(setup::MIN_QUANTUM.min(max));
+            self.qgb = (def / GB) as f32; self.qgb_set = true;
+        }
+        h1(ui, "Hagamos espacio para Quantum");
+        sub(ui, if unalloc { "Tu disco ya tiene espacio sin usar: Windows no se toca." } else { "Achicamos Windows sin borrar tus archivos. Ese espacio lo eliges después en el instalador." });
+        ui.add_space(6.0);
+        if let Some(i) = segmented(ui, &["Junto a Windows", "Lo decido en el instalador"], if self.beside { 0 } else { 1 }) { self.beside = i == 0; }
+        ui.add_space(4.0);
+        let w = ui.available_width();
+        let tmp = tmp_for(self.how);
+        let q = if !self.beside { 0 } else if unalloc { pc.unallocated - tmp } else { (self.qgb as u64) * GB };
+        // la barra del disco
+        let (rect, _) = ui.allocate_exact_size(Vec2::new(w, if self.beside && !unalloc { 196.0 } else { 150.0 }), Sense::hover());
+        let p = ui.painter();
+        p.rect_filled(rect, 24.0, PANEL);
+        let bar = Rect::from_min_size(rect.min + Vec2::new(20.0, 20.0), Vec2::new(w - 40.0, 64.0));
+        let disk = pc.system_disk().map(|d| d.size).unwrap_or(500 * GB).max(1);
+        let mut segs: Vec<(&str, String, Color32, f32, bool)> = vec![];
+        let from_c = if tmp > 0 && pc.unallocated < temp_extent() { temp_shrink() } else { 0 };
+        let win_free = pc.c_free.saturating_sub(from_c + if unalloc { 0 } else { q });
+        segs.push(("Windows (C:)", format!("{} libres", gb(win_free)), Color32::from_rgb(0x24, 0x32, 0x4a), 0.0, false));
+        if q > 0 { segs.push(("Quantum", gb(q), MINT, (q as f32 / disk as f32 * bar.width()).max(120.0), false)); }
+        if tmp > 0 { segs.push(("Instalador", gb(tmp), PANEL2, 96.0, true)); }
+        let fixed: f32 = segs.iter().skip(1).map(|s| s.3 + 3.0).sum();
+        segs[0].3 = bar.width() - fixed;
+        let mut x = bar.left();
+        for (name, det, col, sw, striped) in &segs {
+            let r = Rect::from_min_size(Pos2::new(x, bar.top()), Vec2::new(*sw, bar.height()));
+            p.rect_filled(r, 14.0, *col);
+            if *striped {
+                let cp = p.with_clip_rect(r.shrink(1.0));
+                let mut k = r.left() - r.height();
+                while k < r.right() { cp.line_segment([Pos2::new(k, r.bottom()), Pos2::new(k + r.height(), r.top())], Stroke::new(5.0, Color32::from_rgb(0x2a, 0x24, 0x40))); k += 13.0; }
+                p.rect_stroke(r, 14.0, Stroke::new(1.0, VIOLET), egui::StrokeKind::Inside);
+            }
+            let fg = if *col == MINT { INK } else { FG };
+            p.text(Pos2::new(r.left() + 14.0, r.center().y - 9.0), egui::Align2::LEFT_CENTER, *name, f(14.0, head()), fg);
+            p.text(Pos2::new(r.left() + 14.0, r.center().y + 11.0), egui::Align2::LEFT_CENTER, det, f(11.5, mono()), if *col == MINT { Color32::from_rgb(0x1d, 0x4a, 0x3c) } else { MUTED });
+            x += sw + 3.0;
+        }
+        // leyenda
+        let mut lx = bar.left();
+        let ly = bar.bottom() + 22.0;
+        let mut legend = vec![(Color32::from_rgb(0x24, 0x32, 0x4a), "Windows")];
+        if q > 0 { legend.push((MINT, "Quantum")); }
+        if tmp > 0 { legend.push((VIOLET, "Instalador temporal (se borra al terminar)")); }
+        for (c, s) in legend {
+            p.rect_filled(Rect::from_center_size(Pos2::new(lx + 5.0, ly), Vec2::splat(10.0)), 3.0, c);
+            let r = p.text(Pos2::new(lx + 16.0, ly), egui::Align2::LEFT_CENTER, s, body(12.5), MUTED);
+            lx = r.right() + 18.0;
+        }
+        if !self.beside {
+            let note = if from_c > 0 { "Solo achicamos C: para crear el instalador temporal. Después eliges dónde instalar." }
+                else { "Puedes elegir dónde instalar Quantum después de reiniciar." };
+            p.text(Pos2::new(bar.left(), ly + 34.0), egui::Align2::LEFT_CENTER, note, body(13.0), FG2);
+        } else if unalloc {
+            p.text(Pos2::new(bar.left(), ly + 34.0), egui::Align2::LEFT_CENTER, &format!("Quantum usará los {} sin usar del disco.", gb(q)), body(13.0), FG2);
+        }
+        if self.beside && !unalloc {
+            let sy = ly + 46.0;
+            let row = Rect::from_min_size(Pos2::new(bar.left(), sy - 14.0), Vec2::new(bar.width(), 28.0));
+            p.text(Pos2::new(row.left(), row.center().y), egui::Align2::LEFT_CENTER, "Espacio para Quantum", f(13.0, semi()), MUTED);
+            let val = format!("{} GB", self.qgb as u64);
+            p.text(Pos2::new(row.right(), row.center().y), egui::Align2::RIGHT_CENTER, &val, f(14.0, mono()), MINT);
+            let srect = Rect::from_min_max(Pos2::new(row.left() + 170.0, row.top()), Pos2::new(row.right() - 80.0, row.bottom()));
+            let mut ch = ui.new_child(egui::UiBuilder::new().max_rect(srect));
+            let minv = (setup::MIN_QUANTUM / GB) as f32;
+            let maxv = ((max / GB) as f32).max(minv);
+            let v = slider(&mut ch, srect.width(), self.qgb, minv, maxv);
+            self.qgb = v.round().clamp(minv, maxv);
+            if max < setup::MIN_QUANTUM {
+                ui.add_space(4.0);
+                let why = if pc.system_disk().is_some_and(|d| !d.gpt) {
+                    "El particionado automático requiere GPT.".into()
+                } else if let Some(error) = &pc.shrink_error {
+                    format!("Windows no pudo calcular cuánto puede achicar C:. {}", error.chars().take(160).collect::<String>())
+                } else {
+                    format!("Windows deja achicar C: hasta {}. Quantum necesita {} más el espacio que quedará para Windows.", gb(pc.c_shrinkable), gb(setup::MIN_QUANTUM))
+                };
+                callout(ui, ic::WARNING, "No se puede preparar el espacio", &format!("{why} Puedes elegir «Lo decido en el instalador»."), Tone::Warn, t * 0.17);
+            }
+        }
+        ui.add_space(8.0);
+        callout(ui, ic::LOCK, "Respalda tus archivos", "Guarda una copia de tus archivos importantes antes de preparar la instalación.", Tone::Ok, t * 0.17);
+    }
+
+    fn work_page(&mut self, ui: &mut egui::Ui, t: f32) {
+        let (step, frac, detail, error, changes) = {
+            let w = self.work.lock().unwrap();
+            (w.step, w.frac, w.detail.clone(), w.error.clone(), w.changes.clone())
+        };
+        if let Some(e) = error {
+            show_error(ui, "No se pudo terminar", &e, &changes, t);
+            return;
+        }
+        h1(ui, "Preparando tu PC");
+        sub(ui, if self.how == How::Usb { "Puedes seguir usando tu PC. No desconectes el pendrive." } else { "Puedes seguir usando tu PC mientras tanto." });
+        ui.add_space(10.0);
+        let n = self.labels.len().max(1) as f32;
+        let k = ((step as f32 + frac) / n).min(1.0);
+        let w = ui.available_width();
+        ui.horizontal_top(|ui| {
+            let (r, _) = ui.allocate_exact_size(Vec2::new(170.0, 280.0), Sense::hover());
+            let glow = 0.5 + 0.5 * (t * std::f32::consts::TAU / 1.6).sin();
+            seal(ui.painter(), r.center(), 136.0, ic::DOWNLOAD, t * std::f32::consts::TAU / 2.4, MINT, glow);
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 9.0;
+                let rw = w - 190.0;
+                for (i, l) in self.labels.iter().enumerate() {
+                    let (rr, _) = ui.allocate_exact_size(Vec2::new(rw, 46.0), Sense::hover());
+                    let p = ui.painter();
+                    p.rect_filled(rr, 14.0, PANEL);
+                    if i == step { p.rect_stroke(rr, 14.0, Stroke::new(1.0, MINT.gamma_multiply(0.5)), egui::StrokeKind::Inside); }
+                    let c = Pos2::new(rr.left() + 24.0, rr.center().y);
+                    if i < step { p.circle_filled(c, 12.0, MINT); p.text(c, egui::Align2::CENTER_CENTER, ic::CHECK, f(15.0, icons()), INK); }
+                    else if i == step { spinner(p, c, 10.0, t); }
+                    else { p.circle_filled(c, 12.0, PANEL3); }
+                    p.text(Pos2::new(rr.left() + 48.0, rr.center().y), egui::Align2::LEFT_CENTER, *l, body(14.0), if i <= step { FG } else { MUTED });
+                    let right = if i < step { "listo".to_string() } else if i == step && frac > 0.0 { format!("{:.0} %", frac * 100.0) } else { String::new() };
+                    p.text(Pos2::new(rr.right() - 16.0, rr.center().y), egui::Align2::RIGHT_CENTER, &right, f(12.0, mono()), if i == step { MINT } else { MUTED });
+                }
+            });
+        });
+        ui.add_space(8.0);
+        let (r, _) = ui.allocate_exact_size(Vec2::new(w, 10.0), Sense::hover());
+        progress(ui.painter(), r, k);
+        let (r2, _) = ui.allocate_exact_size(Vec2::new(w, 20.0), Sense::hover());
+        ui.painter().text(Pos2::new(r2.left(), r2.center().y), egui::Align2::LEFT_CENTER, &detail, f(12.5, mono()), MUTED);
+        ui.painter().text(Pos2::new(r2.right(), r2.center().y), egui::Align2::RIGHT_CENTER, &format!("{:.0} %", k * 100.0), f(12.5, mono()), MINT);
+    }
+
+    fn done_page(&mut self, ui: &mut egui::Ui, t: f32) {
+        let secure = self.pc().map(|p| p.secureboot).unwrap_or(false);
+        let w = ui.available_width();
+        let e = (t as f64 - self.page_t0) as f32;
+        ui.horizontal_top(|ui| {
+            let (r, _) = ui.allocate_exact_size(Vec2::new(190.0, 200.0), Sense::hover());
+            seal(ui.painter(), r.center(), 150.0 * pop(e / 0.55), ic::POWER, t * std::f32::consts::TAU / 38.0, MINT, 0.6);
+            ui.vertical(|ui| {
+                ui.set_width(w - 210.0);
+                ui.add_space(30.0);
+                h1(ui, "Todo listo para instalar");
+                sub(ui, "Al reiniciar se abre el instalador de siempre: ahí eliges idioma, cuenta y dónde instalar (el espacio que dejamos libre aparece como «espacio libre»).");
+                ui.add_space(6.0);
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing = Vec2::new(8.0, 8.0);
+                    if self.how == How::Disk { chip(ui, ic::DELETE, "El espacio temporal se borra al terminar", Tone::Ok); }
+                    else { chip(ui, ic::USB, "Deja el pendrive conectado", Tone::Ok); }
+                });
+            });
+        });
+        if secure {
+            // vista de la pantalla azul de MokManager (es así de verdad, por eso va en azul)
+            egui::Frame::new().fill(Color32::from_rgb(0x00, 0x00, 0xAA)).corner_radius(16).inner_margin(Margin::same(18)).show(ui, |ui| {
+                ui.set_width(w - 36.0);
+                label(ui, "Vas a ver una pantalla azul (solo la primera vez, es normal):", f(15.0, head()), Color32::WHITE);
+                ui.add_space(2.0);
+                let steps = ["Toca una tecla", "«Enroll MOK» y Enter", "«Continue» y Enter", "«Yes» y Enter", &format!("Escribe {MOK_PASSWORD} y Enter"), "«Reboot»"];
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing = Vec2::new(18.0, 6.0);
+                    for (i, s) in steps.iter().enumerate() { label_inline(ui, &format!("{}. {s}", i + 1)); }
+                });
+                ui.add_space(2.0);
+                label(ui, "Así tu PC aprende a confiar en Quantum, sin desactivar nada de seguridad. Si no aparece «Enroll MOK»: «Enroll key from disk», luego QUANTUMINST, quantum-install y quantum.cer.", body(12.5), Color32::from_rgb(0xC8, 0xD0, 0xFF));
+            });
+        }
+        ui.add_space(6.0);
+        label(ui, if self.how == How::Disk { "Si el PC vuelve a abrir Windows, apágalo y al encender elige «Quantum Linux (instalación)» en el menú de arranque (F12, F11 o Esc, según la marca)." }
+                  else { "Si el PC vuelve a abrir Windows, apágalo y al encender elige el pendrive en el menú de arranque (F12, F11 o Esc, según la marca)." }, body(13.0), MUTED);
+    }
+}
+
+fn show_error(ui: &mut egui::Ui, title: &str, error: &str, changes: &[&str], t: f32) {
+    h1(ui, title);
+    egui::ScrollArea::vertical().show(ui, |ui| {
+        ui.add_space(6.0);
+        callout(ui, ic::ERROR, "Detalle del error", error, Tone::Bad, t * 0.17);
+        for change in changes { sub(ui, change); }
+        ui.add_space(8.0);
+        sub(ui, &format!("Registro en {}", setup::log_path().display()));
     });
 }
 
-fn field(ui: &mut egui::Ui, label: &str, value: &mut String, password: bool, hint: &str) -> bool {
-    ui.label(RichText::new(label).size(14.0).family(semi()));
-    let r = egui::Frame::new().fill(CARD).corner_radius(14).stroke(Stroke::new(1.0, LINE)).inner_margin(Margin::symmetric(14, 10)).show(ui, |ui| {
-        ui.add(egui::TextEdit::singleline(value).password(password).hint_text(hint).font(FontId::new(16.0, FontFamily::Proportional))
-               .frame(false).desired_width(ui.available_width()))
-    }).inner;
-    r.changed()
+fn label_inline(ui: &mut egui::Ui, s: &str) {
+    let g = ui.painter().layout_no_wrap(s.to_string(), f(14.0, mono()), Color32::WHITE);
+    let (r, _) = ui.allocate_exact_size(g.size(), Sense::hover());
+    ui.painter().galley(r.min, g, Color32::WHITE);
 }
 
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _f: &mut eframe::Frame) {
-        ctx.request_repaint_after(Duration::from_millis(if self.step == Step::Work { 100 } else { 400 }));
-        if self.step == Step::Work && self.work.lock().unwrap().done { self.step = Step::Done; }
+        let now = ctx.input(|i| i.time);
+        let t = now as f32;
+        ctx.request_repaint_after(Duration::from_millis(40));   // estrellas y sellos
+        if self.step == Step::Work {
+            let close_requested = ctx.input(|i| i.viewport().close_requested());
+            let (done, cancel_close, timeout) = {
+                let mut w = self.work.lock().unwrap();
+                let timeout = !w.done && w.error.is_none() && w.expired();
+                if timeout {
+                    self.cancel.store(true, Ordering::Relaxed);
+                    w.error = Some(format!("{}\nSe agotó el tiempo de espera. Windows puede seguir procesando la operación.", w.action));
+                }
+                let active = !w.done && w.error.is_none();
+                let cancellable = w.cancellable(self.labels.len());
+                if close_requested && active && cancellable { self.cancel.store(true, Ordering::Relaxed); }
+                (w.done, close_requested && active && !cancellable, if timeout { w.error.clone() } else { None })
+            };
+            if let Some(timeout) = timeout { std::thread::spawn(move || setup::log(&timeout)); }
+            if done { self.go(Step::Done, now); }
+            if cancel_close { ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose); }
+        }
+        nimbus::background(ctx, t);
+        let failed = self.work.lock().unwrap().error.is_some();
         // pie con los botones
-        let (can_next, next_label): (bool, &str) = match self.step {
-            Step::Welcome => (self.pc().is_some() && self.blocker().is_none(), "Empezar"),
-            Step::Usb => (self.usb.is_some(), "Siguiente"),
-            Step::Mode => (self.mode.is_some() && (self.mode != Some(Mode::Wipe(0)) || true), "Siguiente"),
-            Step::Account => (!self.name.trim().is_empty() && !self.login.is_empty() && self.pw1.len() >= 4 && self.pw1 == self.pw2, "Siguiente"),
-            Step::Apps | Step::Things => (true, "Siguiente"),
-            Step::Summary => (!matches!(self.mode, Some(Mode::Wipe(_))) || self.confirm_wipe, "Instalar Quantum"),
-            _ => (false, ""),
-        };
-        if !matches!(self.step, Step::Work | Step::Done) {
-            egui::TopBottomPanel::bottom("pie").frame(egui::Frame::new().fill(BG).inner_margin(Margin { left: 40, right: 40, top: 12, bottom: 20 }))
-                .show_separator_line(false).show(ctx, |ui| {
-                    ui.horizontal(|ui| {
-                        if self.step == Step::Welcome {
-                            ui.label(RichText::new("Respalda antes tus archivos importantes: es una versión beta.").size(13.0).color(MUTED));
+        egui::TopBottomPanel::bottom("pie").frame(egui::Frame::new().inner_margin(Margin { left: 22, right: 22, top: 10, bottom: 18 }))
+            .show_separator_line(false).show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    let back = match self.step { Step::How if !self.making_room.load(Ordering::Relaxed) => Some(Step::Welcome), Step::Space => Some(Step::How), _ => None };
+                    if let Some(b) = back { if button(ui, &mut self.liq, "back", "Atrás", ic::ARROW_BACK, Kind::Ghost, true) { self.go(b, now); } }
+                    if self.step == Step::Welcome { label_muted(ui, "Te recomendamos respaldar antes tus archivos importantes."); }
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        match self.step {
+                            Step::Welcome | Step::How => {
+                                let ok = self.can_next();
+                                let label = if self.step == Step::Welcome { "Empezar" } else { "Siguiente" };
+                                if button(ui, &mut self.liq, "next", label, ic::ARROW_FORWARD, Kind::Primary, ok) {
+                                    let n = if self.step == Step::Welcome { Step::How } else { Step::Space };
+                                    self.go(n, now);
+                                }
+                            }
+                            Step::Space => {
+                                let ok = self.can_next();
+                                if button(ui, &mut self.liq, "start", "Preparar todo", ic::DOWNLOAD, Kind::Primary, ok) { self.start(); self.go(Step::Work, now); }
+                            }
+                            Step::Work => {
+                                let cancellable = self.work.lock().unwrap().cancellable(self.labels.len());
+                                if failed { if button(ui, &mut self.liq, "close", "Cerrar", "", Kind::Normal, true) { ctx.send_viewport_cmd(egui::ViewportCommand::Close); } }
+                                else if cancellable && button(ui, &mut self.liq, "cancel", "Cancelar", "", Kind::Normal, true) {
+                                    let w = self.work.lock().unwrap();
+                                    if w.cancellable(self.labels.len()) {
+                                        self.cancel.store(true, Ordering::Relaxed);
+                                        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                                    }
+                                }
+                            }
+                            Step::Done => {
+                                if button(ui, &mut self.liq, "reboot", "Reiniciar ahora", ic::RESTART, Kind::Primary, true) {
+                                    let work = self.work.clone();
+                                    let ctx = ctx.clone();
+                                    self.labels = vec!["Reiniciar Windows"];
+                                    {
+                                        let mut w = work.lock().unwrap();
+                                        w.done = false;
+                                        w.step = 0;
+                                        w.action = "Reiniciando Windows…".into();
+                                        w.detail = w.action.clone();
+                                        w.deadline = Some(Instant::now() + Duration::from_secs(30));
+                                        w.idle_deadline = None;
+                                    }
+                                    self.go(Step::Work, now);
+                                    std::thread::spawn(move || match setup::reboot() {
+                                        Ok(()) => { work.lock().unwrap().done = true; ctx.send_viewport_cmd(egui::ViewportCommand::Close); }
+                                        Err(e) => {
+                                            setup::log(&format!("Reiniciar Windows: {e}"));
+                                            work.lock().unwrap().error = Some(format!("No se pudo reiniciar Windows. {e}"));
+                                        }
+                                    });
+                                }
+                                if button(ui, &mut self.liq, "later", "Reiniciar más tarde", "", Kind::Normal, true) { ctx.send_viewport_cmd(egui::ViewportCommand::Close); }
+                            }
                         }
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if primary(ui, next_label, if self.step == Step::Summary { icons::DOWNLOAD } else { icons::ARROW_FORWARD }, can_next) {
-                                self.step = match self.step {
-                                    Step::Welcome => Step::Usb, Step::Usb => Step::Mode, Step::Mode => Step::Account,
-                                    Step::Account => Step::Apps, Step::Apps => Step::Things, Step::Things => Step::Summary,
-                                    s => s,
-                                };
-                                if self.step == Step::Summary && next_label == "Instalar Quantum" { self.start(); }
-                            }
-                            if self.step != Step::Welcome && secondary(ui, "Atrás", icons::ARROW_BACK) {
-                                self.step = match self.step {
-                                    Step::Usb => Step::Welcome, Step::Mode => Step::Usb, Step::Account => Step::Mode, Step::Apps => Step::Account,
-                                    Step::Things => Step::Apps, Step::Summary => Step::Things, s => s,
-                                };
-                            }
-                        });
                     });
                 });
-        }
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(BG).inner_margin(Margin::symmetric(40, 26))).show(ctx, |ui| {
-            header(ui, &self.logo, self.step);
-            ui.add_space(14.0);
-            match self.step {
-                Step::Welcome => self.welcome(ui),
-                Step::Usb => self.usb_page(ui),
-                Step::Mode => self.mode_page(ui),
-                Step::Account => self.account(ui),
-                Step::Apps => self.apps(ui),
-                Step::Things => self.things_page(ui),
-                Step::Summary => self.summary(ui),
-                Step::Work => self.work_page(ui),
-                Step::Done => self.done(ui),
-            }
+            });
+        egui::CentralPanel::default().frame(egui::Frame::new().inner_margin(Margin { left: 22, right: 22, top: 18, bottom: 0 })).show(ctx, |ui| {
+            self.top(ui);
+            ui.add_space(18.0);
+            // cambio de página: entra desde 14 px abajo, transparente (guía §6.3)
+            let k = ease_out(((now - self.page_t0) / 0.42) as f32);
+            if k < 1.0 { ctx.request_repaint(); }
+            ui.add_space((1.0 - k) * 14.0);
+            ui.scope(|ui| {
+                ui.set_opacity(k);
+                match self.step {
+                    Step::Welcome => self.welcome(ui, t),
+                    Step::How => self.how_page(ui, t),
+                    Step::Space => self.space_page(ui, t),
+                    Step::Work => self.work_page(ui, t),
+                    Step::Done => self.done_page(ui, t),
+                }
+            });
         });
     }
 }
 
-impl App {
-    fn welcome(&mut self, ui: &mut egui::Ui) {
-        let first = self.name.split_whitespace().next().unwrap_or("").to_string();
-        ui.add_space(20.0);
-        ui.horizontal(|ui| {
-            ui.vertical(|ui| {
-                ui.set_width((ui.available_width() - 300.0).max(420.0));
-                ui.label(RichText::new(if first.is_empty() { "¡Hola!".to_string() } else { format!("¡Hola, {first}!") }).size(18.0).family(semi()).color(LILAC));
-                ui.label(RichText::new("Instala Quantum Linux\nsin complicarte").size(38.0).family(bold()));
-                ui.add_space(4.0);
-                ui.label(RichText::new("Respondes unas preguntas, conectas un pendrive y Quantum se instala solo. No hace falta entrar a la BIOS ni saber de computadores.").size(16.0).color(MUTED));
-                ui.add_space(14.0);
-                for (g, t, title, d) in [
-                    (icons::USB, 0.0, "Un pendrive de 8 GB o más", "Se borra: usa uno sin cosas importantes."),
-                    (icons::DESKTOP_WINDOWS, 0.45, "Junto a Windows o en su lugar", "Tú eliges. Si lo dejas, al encender eliges cuál usar."),
-                    (icons::FOLDER, 0.9, "Llévate tus cosas", "Tus archivos, tu foto, tu fondo y tus redes Wi-Fi."),
-                ] {
-                    ui.horizontal(|ui| {
-                        let (r, _) = ui.allocate_exact_size(Vec2::splat(40.0), Sense::hover());
-                        ui.painter().circle_filled(r.center(), 20.0, brand(t).gamma_multiply(0.22));
-                        ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, g, FontId::new(22.0, icon_font()), brand(t));
-                        ui.vertical(|ui| {
-                            ui.spacing_mut().item_spacing.y = 1.0;
-                            ui.label(RichText::new(title).size(15.5).family(semi()));
-                            ui.label(RichText::new(d).size(13.5).color(MUTED));
-                        });
-                    });
-                }
-                ui.add_space(14.0);
-                match (self.pc(), self.blocker()) {
-                    (None, _) => { ui.horizontal(|ui| { ui.spinner(); ui.label(RichText::new("Revisando tu PC…").color(MUTED)); }); }
-                    (Some(_), Some(b)) => { ui.label(RichText::new(b).size(14.0).color(AMBER)); }
-                    (Some(p), None) => {
-                        let ram = p.ram / GB;
-                        ui.label(RichText::new(format!("Tu PC está listo: {} GB de RAM · {}", ram,
-                            if p.secureboot { "arranque seguro activo" } else { "arranque seguro desactivado" })).size(13.5).color(GREEN));
-                    }
-                }
-            });
-            let (rect, _) = ui.allocate_exact_size(Vec2::new(280.0, 420.0), Sense::hover());
-            let c = rect.center();
-            let t = ui.input(|i| i.time) as f32;
-            for k in 0..3 {
-                let r = 120.0 + k as f32 * 16.0 + (t * 1.2 + k as f32).sin() * 3.0;
-                ui.painter().circle_stroke(c, r, Stroke::new(1.5, brand(k as f32 / 2.0).gamma_multiply(0.35)));
-            }
-            ui.painter().circle_filled(c, 108.0, INDIGO.gamma_multiply(0.12));
-            ui.painter().image(self.logo.id(), Rect::from_center_size(c, Vec2::splat(170.0)), Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
-            ui.ctx().request_repaint_after(Duration::from_millis(33));
-        });
-    }
-
-    fn usb_page(&mut self, ui: &mut egui::Ui) {
-        ui.label(RichText::new("Conecta un pendrive").size(28.0).family(bold()));
-        ui.label(RichText::new("De 8 GB o más. Se borra todo lo que tenga y ahí se prepara Quantum (y tus cosas, si las llevas).").size(15.0).color(MUTED));
-        ui.add_space(12.0);
-        // se vuelve a revisar cada pocos segundos por si lo conectan ahora
-        if ui.input(|i| i.time) as u64 % 3 == 0 && !self.pc.lock().unwrap().is_none() {
-            let pc = self.pc.clone();
-            static BUSY: AtomicBool = AtomicBool::new(false);
-            if !BUSY.swap(true, Ordering::Relaxed) {
-                std::thread::spawn(move || { let i = setup::pc_info(); *pc.lock().unwrap() = Some(i); std::thread::sleep(Duration::from_secs(2)); BUSY.store(false, Ordering::Relaxed); });
-            }
-        }
-        let disks = self.usb_disks();
-        if disks.is_empty() {
-            ui.horizontal(|ui| { ui.spinner(); ui.label(RichText::new("Esperando un pendrive…").size(16.0).color(MUTED)); });
-        }
-        let w = ui.available_width().min(760.0);
-        for d in disks {
-            let ok = d.size >= setup::MIN_USB;
-            let on = self.usb == Some(d.number);
-            let detail = if ok { format!("{} · se borrará todo lo que tiene", gb(d.size)) } else { format!("{} · es muy chico (mínimo 8 GB)", gb(d.size)) };
-            if choice(ui, w, icons::USB, 0.3, if d.name.is_empty() { "Pendrive" } else { &d.name }, &detail, None, on, ok) { self.usb = Some(d.number); }
-        }
-    }
-
-    fn mode_page(&mut self, ui: &mut egui::Ui) {
-        let Some(pc) = self.pc() else { return };
-        ui.label(RichText::new("¿Cómo quieres instalar Quantum?").size(28.0).family(bold()));
-        ui.add_space(10.0);
-        let w = ui.available_width().min(820.0);
-        let size = pc.beside_size();
-        let sys = pc.system_disk().cloned();
-        if let Some(sd) = &sys {
-            let ok = size >= setup::MIN_QUANTUM && sd.gpt;
-            let detail = if ok && pc.uses_unallocated() { format!("Quantum usará {} de espacio sin usar del disco. Windows queda igual. Al encender eliges cuál usar.", gb(size)) }
-                         else if ok { format!("Quantum usará {} y Windows se queda con el resto. Al encender eliges cuál usar.", gb(size)) }
-                         else if !sd.gpt { "Tu disco usa el formato antiguo (MBR). Para instalar junto a Windows, usa el ISO.".to_string() }
-                         else if pc.shrink_limited() {
-                             format!("Tienes {} libres, pero Windows solo deja usar {}: algunos de sus archivos (hibernación, paginación) están al final del disco.",
-                                     gb(pc.c_free), gb(size))
-                         }
-                         else { format!("No hay espacio suficiente: Quantum necesita al menos {} libres en Windows.", gb(2 * setup::MIN_QUANTUM)) };
-            if choice(ui, w, icons::DESKTOP_WINDOWS, 0.1, "Junto a Windows (recomendado)", &detail,
-                      ok.then_some(("No se borra nada de Windows: solo se usa espacio libre.", GREEN)), self.mode == Some(Mode::Beside), ok) {
-                self.mode = Some(Mode::Beside);
-            }
-            // cuando Windows no deja achicar: botón para ordenar el disco y volver a medir
-            if !ok && sd.gpt && pc.shrink_limited() {
-                let st = *self.room.lock().unwrap();
-                ui.horizontal(|ui| {
-                    ui.add_space(20.0);
-                    match st {
-                        1 => { ui.spinner(); ui.label(RichText::new("Ordenando el disco de Windows… puede tardar varios minutos. No apagues el PC.").size(14.0).color(MUTED)); }
-                        2 => { ui.label(RichText::new("Listo. Si sigue sin alcanzar, reinicia Windows y vuelve a abrir el instalador.").size(14.0).color(MUTED)); }
-                        _ => {
-                            if secondary(ui, "Hacer espacio", icons::BOLT) {
-                                *self.room.lock().unwrap() = 1;
-                                let (room, pcs) = (self.room.clone(), self.pc.clone());
-                                std::thread::spawn(move || {
-                                    let r = setup::make_room();
-                                    setup::log(&format!("make_room: {r:?}"));
-                                    let i = setup::pc_info();
-                                    *pcs.lock().unwrap() = Some(i);
-                                    *room.lock().unwrap() = 2;
-                                });
-                            }
-                            ui.label(RichText::new("Apaga la hibernación y junta el espacio libre. No borra nada.").size(13.5).color(MUTED));
-                        }
-                    }
-                });
-            }
-            ui.add_space(6.0);
-            if choice(ui, w, icons::WARNING, 0.9, "Reemplazar Windows",
-                      &format!("Quantum ocupa todo el disco ({}). Windows y todo lo que tiene se borran.", gb(sd.size)),
-                      Some(("Si eliges «Llévate tus cosas», tus archivos se guardan antes en el pendrive.", AMBER)),
-                      self.mode == Some(Mode::Wipe(sd.number)), true) {
-                self.mode = Some(Mode::Wipe(sd.number)); self.confirm_wipe = false;
-            }
-        }
-        for d in pc.disks.iter().filter(|d| !d.system && !d.usb && d.size >= 40 * GB) {
-            ui.add_space(6.0);
-            if choice(ui, w, icons::HARD_DRIVE, 0.5, &format!("En el disco {}", d.name), &format!("{} · se borra todo lo que tiene ese disco. Windows no se toca.", gb(d.size)),
-                      None, self.mode == Some(Mode::Wipe(d.number)), true) {
-                self.mode = Some(Mode::Wipe(d.number)); self.confirm_wipe = false;
-            }
-        }
-    }
-
-    fn account(&mut self, ui: &mut egui::Ui) {
-        ui.label(RichText::new("Tu cuenta en Quantum").size(28.0).family(bold()));
-        ui.label(RichText::new("Con esto entras a Quantum. Usa una contraseña que recuerdes.").size(15.0).color(MUTED));
-        ui.add_space(12.0);
-        ui.set_max_width(560.0);
-        if field(ui, "Tu nombre", &mut self.name, false, "Por ejemplo: Juan Pérez") && !self.login_edited {
-            self.login = setup::login_from(&self.name);
-        }
-        ui.add_space(6.0);
-        if field(ui, "Nombre de usuario", &mut self.login, false, "juan") {
-            self.login_edited = true;
-            self.login = self.login.to_lowercase().chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-').collect();
-        }
-        ui.add_space(6.0);
-        field(ui, "Contraseña", &mut self.pw1, true, "Mínimo 4 caracteres");
-        ui.add_space(6.0);
-        field(ui, "Repite la contraseña", &mut self.pw2, true, "");
-        if !self.pw2.is_empty() && self.pw1 != self.pw2 { ui.label(RichText::new("Las contraseñas no coinciden").size(13.0).color(RED)); }
-        ui.add_space(10.0);
-        ui.checkbox(&mut self.autologin, RichText::new("Entrar sin pedir la contraseña al encender").size(14.5));
-    }
-
-    fn apps(&mut self, ui: &mut egui::Ui) {
-        ui.label(RichText::new("Tus apps y juegos").size(28.0).family(bold()));
-        ui.label(RichText::new("Ya marcamos las que usabas en Windows. Se instalan solas al entrar a Quantum por primera vez.").size(15.0).color(MUTED));
-        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            let w = ui.available_width();
-            let cols = if w > 900.0 { 3 } else { 2 };
-            let cw = (w - 12.0 * (cols as f32 - 1.0)) / cols as f32 - 1.0;
-            for (i, (title, hint, opts)) in SECTIONS.iter().enumerate() {
-                section(ui, title, hint);
-                for row in opts.chunks(cols) {
-                    ui.horizontal(|ui| {
-                        for (j, o) in row.iter().enumerate() {
-                            let on = self.chosen.contains(o.id);
-                            let glyph = match o.kind { "steam" | "game" => icons::SPORTS_ESPORTS, "ai" => icons::BOLT, _ => icons::APPS };
-                            if choice(ui, cw, glyph, (i as f32 + j as f32 * 0.3) / 5.0, o.name, o.note, None, on, true) {
-                                if on { self.chosen.remove(o.id); } else {
-                                    if o.kind == "ai" { for x in opts.iter() { self.chosen.remove(x.id); } }
-                                    self.chosen.insert(o.id);
-                                }
-                            }
-                        }
-                    });
-                }
-            }
-        });
-    }
-
-    fn things_page(&mut self, ui: &mut egui::Ui) {
-        ui.label(RichText::new("¿Te llevas tus cosas de Windows?").size(28.0).family(bold()));
-        ui.label(RichText::new("Se copian al pendrive y Quantum las deja en su lugar. En Windows no se borra nada.").size(15.0).color(MUTED));
-        ui.add_space(12.0);
-        let w = ui.available_width().min(820.0);
-        let size = *self.things_size.lock().unwrap();
-        let detail = match size { Some(s) => format!("Escritorio, Documentos, Imágenes, Música, Videos y Descargas · {}", gb(s)), None => "Calculando…".into() };
-        let usb = self.usb_disks().into_iter().find(|d| Some(d.number) == self.usb);
-        let room = usb.map(|u| u.size.saturating_sub(8 * GB)).unwrap_or(0);
-        let fits = size.is_none_or(|s| s <= room);
-        if choice(ui, w, icons::FOLDER, 0.0, "Sí, llevar mis cosas", &detail,
-                  (!fits).then_some(("No caben en el pendrive: usa uno más grande o no las lleves.", RED)), self.things, true) { self.things = true; }
-        ui.add_space(6.0);
-        ui.label(RichText::new("   También se llevan tu foto de cuenta, tu fondo, tu teclado, tus favoritos y tus redes Wi-Fi.").size(13.5).color(MUTED));
-        ui.add_space(6.0);
-        if choice(ui, w, icons::CLOSE, 0.6, "No, empezar de cero", "Podrás traerlas después con «Pasar a Quantum».", None, !self.things, true) { self.things = false; }
-    }
-
-    fn summary(&mut self, ui: &mut egui::Ui) {
-        let Some(pc) = self.pc() else { return };
-        ui.label(RichText::new("Todo listo para instalar").size(28.0).family(bold()));
-        ui.add_space(10.0);
-        let usb = self.usb_disks().into_iter().find(|d| Some(d.number) == self.usb).map(|d| d.name).unwrap_or_default();
-        let how = match &self.mode {
-            Some(Mode::Beside) => format!("Junto a Windows · Quantum usará {}", gb(pc.beside_size())),
-            Some(Mode::Wipe(n)) => format!("Borrando el disco {}", pc.disks.iter().find(|d| d.number == *n).map(|d| d.name.clone()).unwrap_or_default()),
-            None => String::new(),
-        };
-        let n_apps = self.chosen.len();
-        for (g, t, v) in [(icons::USB, "Pendrive", format!("{usb} (se borra)")), (icons::DESKTOP_WINDOWS, "Instalación", how),
-                          (icons::ACCOUNT_CIRCLE, "Cuenta", format!("{} ({})", self.name.trim(), self.login)),
-                          (icons::APPS, "Apps y juegos", plural(n_apps, "elegida", "elegidas")),
-                          (icons::FOLDER, "Tus cosas de Windows", if self.things { "Se llevan".into() } else { "No".into() })] {
-            ui.horizontal(|ui| {
-                icon(ui, g, 22.0, LILAC);
-                ui.label(RichText::new(t).size(15.0).color(MUTED));
-                ui.label(RichText::new(v).size(15.0).family(semi()));
-            });
-        }
-        ui.add_space(12.0);
-        ui.label(RichText::new("Primero se descarga Quantum (3,7 GB). Después el PC se reinicia solo y la instalación sigue sin que hagas nada, salvo una confirmación en una pantalla azul que te explicamos al final.").size(14.0).color(MUTED));
-        if matches!(self.mode, Some(Mode::Wipe(_))) {
-            ui.add_space(10.0);
-            ui.checkbox(&mut self.confirm_wipe, RichText::new("Entiendo que ese disco se borra por completo").size(15.0).color(RED));
-        }
-    }
-
-    fn work_page(&mut self, ui: &mut egui::Ui) {
-        let w = self.work.lock().unwrap();
-        ui.add_space(30.0);
-        if let Some(e) = &w.error {
-            ui.label(RichText::new("No se pudo terminar").size(30.0).family(bold()).color(AMBER));
-            ui.label(RichText::new(e).size(16.0).color(MUTED));
-            ui.label(RichText::new("No se cambió nada en Windows. Revisa el pendrive y tu conexión y vuelve a abrir el instalador.").size(14.0).color(MUTED));
-            return;
-        }
-        let total = WORK.len() as f32;
-        let k = ((w.step as f32 + w.frac) / total).min(1.0);
-        ui.horizontal(|ui| {
-            let (rect, _) = ui.allocate_exact_size(Vec2::new(280.0, 280.0), Sense::hover());
-            let c = rect.center();
-            ui.painter().circle_stroke(c, 110.0, Stroke::new(12.0, CARD_HI));
-            let n = 120; let sweep = k.max(0.005) * std::f32::consts::TAU;
-            let pts: Vec<Pos2> = (0..=n).map(|i| { let a = -std::f32::consts::FRAC_PI_2 + sweep * i as f32 / n as f32; c + Vec2::new(a.cos(), a.sin()) * 110.0 }).collect();
-            for (i, seg) in pts.windows(2).enumerate() { ui.painter().line_segment([seg[0], seg[1]], Stroke::new(12.0, brand(i as f32 / n as f32))); }
-            ui.painter().image(self.logo.id(), Rect::from_center_size(c, Vec2::splat(110.0)), Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
-            ui.add_space(30.0);
-            ui.vertical(|ui| {
-                ui.label(RichText::new("Preparando todo").size(30.0).family(bold()));
-                ui.label(RichText::new(format!("{:.0} % · Puedes seguir usando tu PC. No desconectes el pendrive.", k * 100.0)).size(15.0).color(MUTED));
-                ui.add_space(10.0);
-                for (i, s) in WORK.iter().enumerate() {
-                    if i == 3 && !self.things { continue; }
-                    if i == 5 && self.mode != Some(Mode::Beside) { continue; }
-                    ui.horizontal(|ui| {
-                        let (r, _) = ui.allocate_exact_size(Vec2::splat(26.0), Sense::hover());
-                        if i < w.step { ui.painter().circle_filled(r.center(), 12.0, GREEN); ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, icons::CHECK, FontId::new(16.0, icon_font()), Color32::WHITE); }
-                        else if i == w.step { ui.painter().circle_filled(r.center(), 12.0, INDIGO); ui.painter().circle_filled(r.center(), 5.0 + (ui.input(|x| x.time) as f32 * 5.0).sin() * 1.5, Color32::WHITE); }
-                        else { ui.painter().circle_stroke(r.center(), 11.0, Stroke::new(1.5, LINE)); }
-                        ui.vertical(|ui| {
-                            ui.label(RichText::new(*s).size(16.0).family(semi()).color(if i <= w.step { TEXT } else { MUTED }));
-                            if i == w.step && !w.detail.is_empty() { ui.label(RichText::new(&w.detail).size(13.0).color(MUTED)); }
-                        });
-                    });
-                }
-            });
-        });
-    }
-
-    fn done(&mut self, ui: &mut egui::Ui) {
-        let secure = self.pc().map(|p| p.secureboot).unwrap_or(false);
-        ui.add_space(10.0);
-        ui.label(RichText::new("¡Todo listo! Ahora reinicia").size(32.0).family(bold()));
-        ui.label(RichText::new("Deja el pendrive conectado. Quantum se instala solo y vuelve a arrancar ya instalado.").size(16.0).color(MUTED));
-        ui.add_space(14.0);
-        if secure {
-            egui::Frame::new().fill(Color32::from_rgb(0x00, 0x00, 0xAA)).corner_radius(14).inner_margin(Margin::same(18)).show(ui, |ui| {
-                ui.set_width(ui.available_width().min(760.0));
-                ui.label(RichText::new("Vas a ver una pantalla azul (es normal, solo la primera vez):").size(16.0).family(semi()).color(Color32::WHITE));
-                ui.add_space(6.0);
-                for (i, t) in ["Toca una tecla", "Elige «Enroll MOK» y Enter", "Elige «Continue» y Enter", "Elige «Yes» y Enter",
-                               "Escribe la clave quantum y Enter", "Elige «Reboot»"].iter().enumerate() {
-                    ui.label(RichText::new(format!("{}. {t}", i + 1)).size(15.0).color(Color32::WHITE));
-                }
-                ui.add_space(4.0);
-                ui.label(RichText::new("Así tu PC aprende a confiar en Quantum. Sin desactivar nada de seguridad.").size(13.0).color(Color32::from_rgb(0xC8, 0xD0, 0xFF)));
-                ui.label(RichText::new("Si no aparece «Enroll MOK»: elige «Enroll key from disk», luego QUANTUMINST, quantum-install y quantum.cer; después Continue, Yes y Reboot.").size(13.0).color(Color32::from_rgb(0xC8, 0xD0, 0xFF)));
-            });
-        }
-        ui.add_space(16.0);
-        ui.label(RichText::new("Si el PC vuelve a abrir Windows, apágalo y al encender elige el pendrive en el menú de arranque (F12, F11 o Esc según la marca).").size(13.5).color(MUTED));
-        ui.add_space(12.0);
-        if primary(ui, "Reiniciar ahora", icons::ARROW_FORWARD, true) { setup::reboot(); ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close); }
-    }
+fn label_muted(ui: &mut egui::Ui, s: &str) {
+    let g = ui.painter().layout_no_wrap(s.to_string(), body(13.0), MUTED);
+    let (r, _) = ui.allocate_exact_size(g.size(), Sense::hover());
+    ui.painter().galley(r.min, g, MUTED);
 }
 
 fn main() -> eframe::Result {
@@ -670,11 +844,11 @@ fn main() -> eframe::Result {
     setup::log("inicio");
     // instalar-quantum --solo-llave: solo pide registrar la llave de Quantum (para probar el arranque seguro)
     if std::env::args().any(|a| a == "--solo-llave") {
-        let r = setup::request_mok(&[setup::QUANTUM_CER.to_vec()], "quantum");
+        let r = setup::request_mok(&[setup::QUANTUM_CER.to_vec()], MOK_PASSWORD);
         setup::log(&format!("solo-llave: {r:?}"));
         return Ok(());
     }
-    // instalar-quantum --solo-arranque E: — solo crea la entrada de arranque del pendrive (diagnóstico)
+    // instalar-quantum --solo-arranque E: — solo crea la entrada de arranque (diagnóstico)
     if let Some(i) = std::env::args().position(|a| a == "--solo-arranque") {
         let l = std::env::args().nth(i + 1).unwrap_or("E:".into());
         let r = setup::boot_next_usb(&l);
@@ -685,7 +859,7 @@ fn main() -> eframe::Result {
         let i = i.to_rgba8();
         Arc::new(egui::IconData { width: i.width(), height: i.height(), rgba: i.into_raw() })
     });
-    let mut vp = egui::ViewportBuilder::default().with_inner_size([1040.0, 720.0]).with_min_inner_size([900.0, 640.0]).with_title("Instalar Quantum Linux");
+    let mut vp = egui::ViewportBuilder::default().with_inner_size([1000.0, 700.0]).with_min_inner_size([900.0, 640.0]).with_title("Instalar Quantum Linux");
     if let Some(i) = icon { vp = vp.with_icon(i); }
     let mut wgpu_options = eframe::egui_wgpu::WgpuConfiguration::default();
     if cfg!(windows) {
@@ -695,6 +869,56 @@ fn main() -> eframe::Result {
         }
     }
     let options = eframe::NativeOptions { viewport: vp, centered: true, renderer: eframe::Renderer::Wgpu, wgpu_options, ..Default::default() };
-    let _ = StrokeKind::Inside;
     eframe::run_native("Instalar Quantum Linux", options, Box::new(|cc| Ok(Box::new(App::new(cc)))))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pc() -> PcInfo {
+        PcInfo {
+            c_free: 100 * GB, c_shrinkable: 40 * GB,
+            disks: vec![Disk { system: true, gpt: true, ..Default::default() }],
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn only_reserves_space_on_c_when_the_temporary_partition_needs_it() {
+        let mut pc = pc();
+        assert_eq!(q_max(&pc, How::Usb), 39 * GB);
+        assert_eq!(q_max(&pc, How::Disk), 33 * GB);
+        pc.unallocated = temp_extent();
+        assert_eq!(q_max(&pc, How::Disk), 39 * GB);
+        assert!(!uses_unallocated(&pc, How::Disk));
+        pc.unallocated += setup::MIN_QUANTUM;
+        pc.c_shrinkable = 0;
+        assert!(uses_unallocated(&pc, How::Disk));
+        assert!(q_max(&pc, How::Disk) >= setup::MIN_QUANTUM);
+    }
+
+    #[test]
+    fn distinguishes_mbr_and_the_actual_shrink_limit() {
+        let mut pc = pc();
+        pc.c_shrinkable = temp_shrink() - 1;
+        assert!(disk_problem(&pc, ISO).is_some());
+        pc.c_shrinkable += 1;
+        assert!(disk_problem(&pc, ISO).is_none());
+        pc.disks[0].gpt = false;
+        assert_eq!(q_max(&pc, How::Usb), 0);
+        assert!(disk_problem(&pc, ISO).unwrap().contains("MBR"));
+    }
+
+    #[test]
+    fn expired_or_cancelled_work_cannot_move_to_another_step() {
+        let work = Arc::new(Mutex::new(WorkState::default()));
+        let cancel = AtomicBool::new(false);
+        assert!(check_work(&work, &cancel).is_ok());
+        work.lock().unwrap().deadline = Some(Instant::now());
+        assert!(check_work(&work, &cancel).is_err());
+        work.lock().unwrap().deadline = None;
+        cancel.store(true, Ordering::Relaxed);
+        assert!(check_work(&work, &cancel).is_err());
+    }
 }

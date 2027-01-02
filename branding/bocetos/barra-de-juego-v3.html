@@ -1,0 +1,226 @@
+<title>Barra de juego v3</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: ficha de diseño para que MoonOS programe la barra
+   IDEA la barra misma, encima de un juego, con la ficha técnica debajo como en un manual de estilo
+   PICTURE las dos pantallas (barra abierta y barra cerrada) a tamaño real escaladas
+   COLOUR noche #0c0b12, paneles violeta oscuro, acento lila pastel #c3b1ff, celeste para grabar, rosa para micrófono silenciado
+   TYPE Manrope (títulos y cifras grandes) + Inter (interfaz) + JetBrains Mono (cifras y atajos)
+   LAYOUT título y cambios arriba, pantallas a todo el ancho, luego la ficha en tablas; en el teléfono todo en una columna */
+:root{color-scheme:dark;
+ --night:#0c0b12;--panel:#16151f;--panel-2:#1f1d2b;--panel-3:#292638;--line:#2c2a3a;
+ --acc:#c3b1ff;--acc-ink:#1a1530;--acc-soft:rgba(195,177,255,.14);--cele:#a6dcff;--rosa:#ffb3c6;
+ --fg:#f1f0f7;--fg-2:#d8d5e6;--muted:#aaa6bd;--bg:#07060b}
+*{box-sizing:border-box;min-width:0;margin:0;padding:0}
+body{background:var(--bg);color:var(--fg);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(24px,3.5vw,52px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1500px;margin:0 auto}
+h1{font:800 clamp(32px,4vw,46px)/1.05 Manrope,sans-serif;letter-spacing:-.02em}
+.lead{color:var(--muted);font-size:17px;margin-top:10px;max-width:70ch}
+.changes{display:grid;grid-template-columns:repeat(auto-fit,minmax(15em,1fr));gap:10px;margin-top:22px}
+.changes div{background:var(--panel);border-radius:16px;padding:14px 16px;display:flex;gap:12px;align-items:flex-start;font-size:15px;color:var(--fg-2)}
+.changes svg{flex:none;width:22px;height:22px;stroke:var(--acc);margin-top:1px}
+.changes b{color:var(--fg);display:block;font-weight:600}
+.cap{font:600 15px Inter;color:var(--fg-2);margin:28px 0 10px}.cap span{color:var(--muted);font-weight:500}
+.stage{position:relative;width:100%;aspect-ratio:1824/1026;border-radius:clamp(10px,1.2vw,18px);overflow:hidden}
+.screen{position:absolute;left:0;top:0;width:1824px;height:1026px;transform-origin:0 0;font-family:Inter,sans-serif}
+/* juego de fondo */
+.game{position:absolute;inset:0;background:#3b3157}.sky{position:absolute;inset:0 0 45% 0;background:#4a3d6e}
+.sun{position:absolute;left:1180px;top:250px;width:170px;height:170px;border-radius:50%;background:#f3c9a0}
+.mnt{position:absolute;bottom:430px;width:0;height:0;border-left:260px solid transparent;border-right:260px solid transparent;border-bottom:300px solid #322a4c}
+.gr{position:absolute;left:0;right:0;bottom:0;height:45%;background:#211b33}
+.road{position:absolute;left:50%;bottom:0;width:0;height:0;transform:translateX(-50%);border-left:500px solid transparent;border-right:500px solid transparent;border-bottom:440px solid #17132a}
+.car{position:absolute;left:822px;bottom:90px;width:180px;height:64px;border-radius:22px 22px 10px 10px;background:#e48aa6}
+.ghud{position:absolute;right:40px;bottom:30px;font:800 60px Manrope;color:#fff}.ghud small{font:600 18px Inter;opacity:.8;margin-left:6px}
+.dim{position:absolute;inset:0;background:rgba(7,6,12,.74)}
+svg.i{fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;stroke:currentColor}
+/* barra de arriba */
+.bar{position:absolute;left:50%;top:26px;transform:translateX(-50%);display:flex;gap:12px;white-space:nowrap}
+.pill{background:var(--panel);border-radius:22px;padding:8px;display:flex;align-items:center;gap:6px;height:62px}
+.brand{gap:12px;padding:8px 20px 8px 8px}.brand .lg{width:46px;height:46px;border-radius:14px;background:var(--acc);display:grid;place-items:center;color:var(--acc-ink)}
+.brand .lg svg{width:24px;height:24px}.brand b{font:700 20px Manrope;display:block;line-height:1.15}.brand small{font-size:15px;color:var(--muted)}
+.tab{display:flex;align-items:center;gap:9px;padding:0 18px;height:46px;border-radius:15px;font:600 17.5px Inter;color:var(--muted)}
+.tab svg{width:22px;height:22px}.tab.on{background:var(--acc);color:var(--acc-ink)}
+.tab.mute{background:rgba(255,179,198,.16);color:var(--rosa)}
+.stat{font:500 17px 'JetBrains Mono',monospace;color:var(--fg-2);padding:0 16px}
+.icb{width:46px;height:46px;border-radius:15px;display:grid;place-items:center;color:var(--fg-2)}.icb svg{width:23px;height:23px}
+/* widgets */
+.card{position:absolute;top:138px;width:560px;background:var(--panel);border-radius:28px;padding:26px}
+.ch{display:flex;align-items:center;gap:12px;margin-bottom:18px}.ch h3{font:700 22px Manrope;flex:1}
+.pin{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;color:var(--muted)}.pin svg{width:19px;height:19px}.pin.on{background:var(--acc-soft);color:var(--acc)}
+.fps{display:flex;align-items:baseline;gap:10px}.fps b{font:800 86px Manrope;line-height:1}.fps span{font:600 19px Inter;color:var(--muted)}
+.spark{display:block;margin:14px 0 16px}
+.row{display:grid;grid-template-columns:128px 1fr 78px 58px;align-items:center;gap:14px;padding:12px 0;border-top:1px solid var(--line)}
+.row .k{font:600 17.5px Inter;color:var(--fg-2)}.tr{height:8px;border-radius:4px;background:var(--panel-3);overflow:hidden}.tr i{display:block;height:100%;background:var(--acc);border-radius:4px}
+.row .v{font:500 17px 'JetBrains Mono';text-align:right}.row .t{font:500 17px 'JetBrains Mono';color:var(--muted);text-align:right}
+.btns{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.bt{background:var(--panel-2);border-radius:22px;padding:18px 10px;display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center}
+.bt .ic{width:56px;height:56px;border-radius:17px;display:grid;place-items:center;background:var(--panel-3);color:var(--fg)}.bt .ic svg{width:26px;height:26px}
+.bt b{font:600 17.5px Inter}.bt small{font:500 15px 'JetBrains Mono';color:var(--muted);margin-top:-6px}
+.bt.p{background:var(--acc)}.bt.p .ic{background:rgba(26,21,48,.14);color:var(--acc-ink)}.bt.p b{color:var(--acc-ink)}.bt.p small{color:rgba(26,21,48,.68)}
+.rec{display:flex;align-items:center;gap:10px;margin-top:16px;font:500 16px Inter;color:var(--fg-2)}.rec i{width:10px;height:10px;border-radius:50%;background:var(--cele)}
+.recent{display:flex;align-items:center;gap:10px;margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}
+.th{width:84px;height:48px;border-radius:10px;background:linear-gradient(#4a3d6e 55%,#211b33 55%);position:relative;overflow:hidden}.th::after{content:'';position:absolute;left:34px;bottom:6px;width:16px;height:7px;border-radius:3px;background:#e48aa6}
+.folder{margin-left:auto;display:flex;align-items:center;gap:9px;height:48px;padding:0 16px;border-radius:15px;background:var(--panel-2);font:600 16px Inter;color:var(--fg)}.folder svg{width:21px;height:21px;color:var(--acc)}
+.mix{display:flex;flex-direction:column;gap:16px}
+.ch2{display:grid;grid-template-columns:46px 108px 1fr 44px;align-items:center;gap:14px}
+.ai{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;background:var(--panel-3);color:var(--fg-2)}.ai svg{width:22px;height:22px}
+.ch2 b{font:600 17.5px Inter}.sl{height:8px;border-radius:4px;background:var(--panel-3);position:relative}
+.sl b{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:var(--acc)}.sl i{position:absolute;top:50%;width:20px;height:20px;margin:-10px 0 0 -10px;border-radius:50%;background:var(--fg)}
+.ch2 .pc{font:500 17px 'JetBrains Mono';color:var(--muted);text-align:right}
+.ch2.off .ai{background:rgba(255,179,198,.16);color:var(--rosa)}.ch2.off .sl{opacity:.35}.ch2.off .pc{color:var(--rosa)}
+.hint{position:absolute;left:50%;bottom:26px;transform:translateX(-50%);font:500 17px 'JetBrains Mono';color:var(--fg-2);white-space:nowrap}
+.hint b{color:var(--fg);font-weight:500;background:var(--panel-2);padding:4px 10px;border-radius:8px}
+.mini{position:absolute;left:26px;top:24px;display:flex;gap:14px;align-items:center;background:rgba(22,21,31,.92);border-radius:17px;padding:11px 18px;font:500 17px 'JetBrains Mono';color:var(--fg-2)}
+.mini b{font:800 27px Manrope;color:var(--fg)}.mini .sep{width:1px;height:20px;background:var(--line)}.mini svg{width:20px;height:20px;color:var(--rosa)}
+.toast{position:absolute;right:28px;top:24px;display:flex;align-items:center;gap:14px;background:var(--panel);border-radius:20px;padding:14px 14px 14px 14px}
+.toast .ic{width:52px;height:52px;border-radius:15px;display:grid;place-items:center;background:var(--acc);color:var(--acc-ink)}.toast .ic svg{width:25px;height:25px}
+.toast b{font:700 19px Manrope;display:block}.toast small{font-size:16px;color:var(--fg-2)}
+.toast .open{margin-left:10px;height:44px;padding:0 16px;border-radius:13px;background:var(--panel-2);display:flex;align-items:center;font:600 16px Inter}
+/* ficha */
+h2{font:800 clamp(24px,2.6vw,32px)/1.1 Manrope;letter-spacing:-.01em;margin-bottom:6px}
+.sub{color:var(--muted);margin-bottom:18px;max-width:70ch}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr));gap:clamp(20px,3vw,40px)}
+.sw{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.sw div{background:var(--panel);border-radius:14px;padding:10px;font-size:14px;color:var(--fg-2)}
+.sw i{display:block;height:46px;border-radius:9px;margin-bottom:8px;border:1px solid rgba(255,255,255,.08)}
+.sw b{display:block;color:var(--fg);font-weight:600}.sw code{font:500 13px 'JetBrains Mono';color:var(--muted);overflow-wrap:anywhere}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:left;font-weight:600;color:var(--muted);padding:8px 10px;border-bottom:1px solid var(--line)}
+td{padding:9px 10px;border-bottom:1px solid #1d1b28;color:var(--fg-2);vertical-align:top}
+td:first-child{color:var(--fg);font-weight:600}
+td code,p code{font:500 13.5px 'JetBrains Mono';color:var(--acc);overflow-wrap:anywhere}
+.num{white-space:nowrap;font-family:'JetBrains Mono',monospace;font-size:14px}
+details{background:var(--panel);border-radius:16px;padding:14px 18px;margin-top:20px}
+summary{cursor:pointer;font-weight:600}
+pre{overflow-x:auto;font:500 13px/1.6 'JetBrains Mono';color:var(--fg-2);margin-top:12px}
+.note{font-size:14px;color:var(--muted);margin-top:14px}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}}
+</style>
+
+<section class="band"><div class="wrap">
+ <h1>Barra de juego · v3</h1>
+ <p class="lead">Para MoonOS y Quantum Linux. Misma barra que la v2 con los cambios que pidió MoonOS. Debajo están los colores, tamaños y tipografía para programarla.</p>
+ <div class="changes" id="changes"></div>
+ <p class="cap">Pantalla 1 · barra abierta <span>· se abre con Super + G encima de cualquier juego</span></p>
+ <div class="stage"><div class="screen" id="s1"></div></div>
+ <p class="cap">Pantalla 2 · barra cerrada <span>· contador fijado, micrófono silenciado y aviso de clip con acceso a la carpeta</span></p>
+ <div class="stage"><div class="screen" id="s2"></div></div>
+</div></section>
+
+<section class="band"><div class="wrap">
+ <h2>Colores</h2>
+ <p class="sub">Paneles sólidos y un solo acento. El celeste solo indica «grabando» y el rosa solo «micrófono silenciado». Los grises de texto subieron de contraste respecto de la v2.</p>
+ <div class="sw" id="sw"></div>
+</div></section>
+
+<section class="band"><div class="wrap grid2">
+ <div><h2>Tipografía</h2><p class="sub">Tamaños pensados para 1920 × 1080; un 35 % más grandes que la v2. En otras resoluciones, escalar todo junto (altura de pantalla / 1080).</p>
+  <div class="scroll"><table><thead><tr><th>Uso</th><th>Fuente</th><th>Peso</th><th>Tamaño</th><th>v2</th></tr></thead><tbody id="type"></tbody></table></div></div>
+ <div><h2>Medidas</h2><p class="sub">Esquinas redondeadas grandes, separación generosa y áreas de clic de al menos 44 px.</p>
+  <div class="scroll"><table><thead><tr><th>Pieza</th><th>Medida</th></tr></thead><tbody id="size"></tbody></table></div></div>
+</div></section>
+
+<section class="band"><div class="wrap grid2">
+ <div><h2>Atajos</h2><p class="sub">Los mismos de la v2, más silenciar el micrófono.</p>
+  <div class="scroll"><table><thead><tr><th>Acción</th><th>Atajo</th></tr></thead><tbody id="keys"></tbody></table></div></div>
+ <div><h2>Notas técnicas</h2><p class="sub">Encaja con lo que propuso MoonOS.</p>
+  <div class="scroll"><table><thead><tr><th>Parte</th><th>Cómo</th></tr></thead><tbody id="tech"></tbody></table></div></div>
+</div>
+<div class="wrap" style="margin-top:clamp(28px,4vw,56px)"><h2>Animaciones</h2><p class="sub">Los efectos del video de la barra, con tiempos exactos. «Retraso» cuenta desde que se aprieta Super + G (o desde la acción). Las curvas están abajo con su equivalente en CSS y en QML.</p>
+ <div class="scroll"><table><thead><tr><th>Efecto</th><th>Qué pasa</th><th>Duración</th><th>Retraso</th><th>Curva</th></tr></thead><tbody id="anim"></tbody></table></div>
+ <h3 style="font:700 20px Manrope;margin:26px 0 8px">Curvas</h3>
+ <div class="scroll"><table><thead><tr><th>Nombre</th><th>CSS</th><th>QML</th><th>Sensación</th></tr></thead><tbody id="ease"></tbody></table></div>
+ <p class="note">Con «Reducir movimiento» activado: sin desenfoque, sin rebote ni resorte, todo en 120 ms con fundido. Nada de esto debe tapar el juego más de lo necesario: los efectos corren sobre la capa de la barra, no sobre el juego.</p></div>
+<div class="wrap"><details><summary>Tokens en JSON (para copiar)</summary><pre id="json"></pre></details>
+<p class="note">Fuentes gratuitas de Google Fonts: Manrope, Inter y JetBrains Mono. Íconos: Lucide (licencia ISC), trazo de 2 px.</p></div>
+</section>
+
+<script>
+{
+const I={gauge:'<path d="M12 14l4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>',cam:'<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
+ vol:'<path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>',moon:'<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+ pin:'<path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>',
+ rew:'<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/>',dot:'<circle cx="12" cy="12" r="6"/>',img:'<rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.09-3.09a2 2 0 0 0-2.82 0L6 21"/>',
+ game:'<line x1="6" x2="10" y1="12" y2="12"/><line x1="8" x2="8" y1="10" y2="14"/><circle cx="15" cy="13" r="1"/><circle cx="18" cy="11" r="1"/><rect width="20" height="12" x="2" y="6" rx="4"/>',
+ chat:'<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>',music:'<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',check:'<path d="M20 6 9 17l-5-5"/>',
+ mic:'<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v1a7 7 0 0 1-14 0v-1"/><path d="M12 18v4"/>',
+ micoff:'<path d="M2 2l20 20"/><path d="M18.89 13.23A7 7 0 0 0 19 12v-1"/><path d="M5 10v1a7 7 0 0 0 12 5"/><path d="M15 9.34V5a3 3 0 0 0-5.68-1.33"/><path d="M9 9v3a3 3 0 0 0 5.12 2.12"/><path d="M12 19v3"/>',
+ folder:'<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+ gear:'<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
+ type:'<path d="M4 7V4h16v3"/><path d="M9 20h6"/><path d="M12 4v16"/>'};
+const ic=n=>`<svg class="i" viewBox="0 0 24 24">${I[n]}</svg>`;
+const $=id=>document.getElementById(id);
+$('changes').innerHTML=[['type','Texto y números 35 % más grandes','y grises con más contraste'],['micoff','Silenciar el micrófono','en la barra, en Audio y en el contador'],['folder','Carpeta de clips y capturas','con las últimas tres y botón «Abrir carpeta»'],['gear','Ajustes y Esc para cerrar','botón arriba a la derecha e indicación abajo']]
+ .map(([i,a,b])=>`<div>${ic(i)}<span><b>${a}</b>${b}</span></div>`).join('');
+const game=`<div class="game"><div class="sky"></div><div class="sun"></div><div class="mnt" style="left:80px"></div><div class="mnt" style="left:440px;bottom:420px"></div><div class="mnt" style="left:1280px"></div><div class="mnt" style="left:1520px;bottom:425px"></div><div class="gr"></div><div class="road"></div><div class="car"></div><div class="ghud">186<small>km/h</small></div></div>`;
+let p=[];for(let i=0;i<=48;i++){const v=140+Math.sin(i*.6)*5+Math.sin(i*1.7)*3+(i>30&&i<34?-16:0);p.push(`${(i*(508/48)).toFixed(1)},${(56-(v-110)/40*56).toFixed(1)}`);}
+const spark=`<svg class="spark" width="508" height="56" viewBox="0 0 508 56"><polyline points="${p.join(' ')}" fill="none" stroke="#c3b1ff" stroke-width="2.5" stroke-linejoin="round"/></svg>`;
+const row=(k,pc,v,t)=>`<div class="row"><span class="k">${k}</span><span class="tr"><i style="width:${pc}%"></i></span><span class="v">${v}</span><span class="t">${t}</span></div>`;
+const chan=(n,i,v,off)=>`<div class="ch2${off?' off':''}"><span class="ai">${ic(i)}</span><b>${n}</b><div class="sl"><b style="width:${v}%"></b><i style="left:${v}%"></i></div><span class="pc">${off?'0':v}</span></div>`;
+$('s1').innerHTML=game+`<div class="dim"></div>
+ <div class="bar"><div class="pill brand"><span class="lg">${ic('game')}</span><div><b>Barra de juego</b><small>Carreras Neón</small></div></div>
+  <div class="pill"><span class="tab on">${ic('gauge')}Rendimiento</span><span class="tab on">${ic('cam')}Capturas</span><span class="tab on">${ic('vol')}Audio</span><span class="tab">${ic('moon')}No molestar</span></div>
+  <div class="pill"><span class="tab mute">${ic('micoff')}Micrófono</span><span class="stat">21:14</span><span class="icb">${ic('gear')}</span></div></div>
+ <div class="card" style="left:52px"><div class="ch"><h3>Rendimiento</h3><span class="pin on">${ic('pin')}</span></div>
+  <div class="fps"><b>142</b><span>FPS</span></div>${spark}${row('Procesador',38,'38 %','62°')}${row('Gráfica',71,'71 %','68°')}${row('Memoria',58,'9,2 GB','')}</div>
+ <div class="card" style="left:632px"><div class="ch"><h3>Capturas</h3><span class="pin">${ic('pin')}</span></div>
+  <div class="btns"><div class="bt p"><span class="ic">${ic('rew')}</span><b>Últimos 30 s</b><small>Super Alt G</small></div><div class="bt"><span class="ic">${ic('img')}</span><b>Captura</b><small>Super Alt S</small></div><div class="bt"><span class="ic">${ic('dot')}</span><b>Grabar</b><small>Super Alt R</small></div></div>
+  <div class="rec"><i></i>Guardando los últimos 30 s en segundo plano</div>
+  <div class="recent"><span class="th"></span><span class="th"></span><span class="th"></span><span class="folder">${ic('folder')}Abrir carpeta</span></div></div>
+ <div class="card" style="left:1212px"><div class="ch"><h3>Audio</h3><span class="pin">${ic('pin')}</span></div>
+  <div class="mix">${chan('Juego','game',80)}${chan('Discord','chat',55)}${chan('Música','music',30)}${chan('Micrófono','micoff',70,1)}</div></div>
+ <div class="hint"><b>Esc</b> o <b>Super G</b> para cerrar</div>`;
+$('s2').innerHTML=game+`<div class="mini"><b>142</b>FPS<span class="sep"></span>CPU 38 % · 62°<span class="sep"></span>GPU 71 % · 68°<span class="sep"></span>${ic('micoff')}</div>
+ <div class="toast"><span class="ic">${ic('check')}</span><div><b>Clip guardado</b><small>Últimos 30 s · Videos/Clips</small></div><span class="open">Abrir carpeta</span></div>`;
+const fit=()=>document.querySelectorAll('.stage').forEach(s=>{s.firstElementChild.style.transform=`scale(${s.clientWidth/1824})`;});
+const ro=new ResizeObserver(fit);document.querySelectorAll('.stage').forEach(s=>ro.observe(s));fit();
+const C=[['night','#0c0b12','Fondo base'],['dim','rgba(7,6,12,.74)','Oscurecer el juego'],['panel','#16151f','Paneles y barra'],['panel-2','#1f1d2b','Botones'],['panel-3','#292638','Íconos y pistas'],['line','#2c2a3a','Separadores'],
+ ['fg','#f1f0f7','Texto principal'],['fg-2','#d8d5e6','Texto secundario'],['muted','#aaa6bd','Texto apagado'],['acc','#c3b1ff','Acento lila'],['acc-ink','#1a1530','Texto sobre acento'],['acc-soft','rgba(195,177,255,.14)','Fondo de activo suave'],
+ ['cele','#a6dcff','Grabando'],['rosa','#ffb3c6','Micrófono silenciado']];
+$('sw').innerHTML=C.map(([n,v,u])=>`<div><i style="background:${v}"></i><b>${u}</b><code>--${n} ${v}</code></div>`).join('');
+const T=[['Número de FPS','Manrope','800','86 px','64'],['Título de widget','Manrope','700','22 px','16'],['Nombre del juego','Manrope','700','20 px','15'],['Número del contador fijo','Manrope','800','27 px','20'],
+ ['Pestañas y botones','Inter','600','17,5 px','13'],['Etiquetas (Procesador, Juego…)','Inter','600','17,5 px','13'],['Texto secundario','Inter','500','16 px','12'],['Cifras, porcentajes, hora','JetBrains Mono','500','17 px','12,5'],['Atajos bajo los botones','JetBrains Mono','500','15 px','11']];
+$('type').innerHTML=T.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td><td class="num">${r[2]}</td><td class="num">${r[3]}</td><td class="num">${r[4]}</td></tr>`).join('');
+const S=[['Widget','560 px de ancho, esquinas 28, relleno 26'],['Separación entre widgets','20 px; arriba a 138 px del borde'],['Barra de arriba','pastillas de 62 px de alto, esquinas 22, separación 12'],['Pestaña','46 px de alto, esquinas 15, relleno lateral 18'],
+ ['Botón grande (Últimos 30 s…)','esquinas 22; ícono en cuadro de 56 px, esquinas 17'],['Ícono de canal de audio','46 px, esquinas 14'],['Deslizador','pista de 8 px, perilla de 20 px'],['Miniaturas recientes','84 × 48 px, esquinas 10'],
+ ['Contador fijo','esquinas 17, relleno 11 × 18, fondo panel al 92 %'],['Aviso (toast)','esquinas 20; ícono 52 px; dura 4 s'],['Íconos','22–26 px, trazo de 2 px'],['Animación','abrir 220 ms (ease-out), cerrar 160 ms (ease-in)']];
+$('size').innerHTML=S.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('');
+const KY=[['Abrir y cerrar la barra','Super + G'],['Cerrar la barra','Esc'],['Guardar los últimos 30 s','Super + Alt + G'],['Captura de pantalla','Super + Alt + S'],['Empezar o parar de grabar','Super + Alt + R'],['Silenciar el micrófono','Super + Alt + M']];
+$('keys').innerHTML=KY.map(r=>`<tr><td>${r[0]}</td><td class="num">${r[1]}</td></tr>`).join('');
+const TE=[['FPS, CPU y GPU','MangoHud; leer su registro (<code>output_folder</code>) o su socket para mostrar los números en la barra'],['Últimos 30 s','<code>gpu-screen-recorder -r 30</code> en modo repetición; guardar con la señal <code>SIGUSR1</code>'],['Grabar','<code>gpu-screen-recorder</code> sin <code>-r</code>; parar con <code>SIGINT</code>'],
+ ['Volumen por aplicación','PipeWire: <code>wpctl status</code> para listar y <code>wpctl set-volume ID 0.8</code>'],['Silenciar micrófono','<code>wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle</code>'],['Abrir carpeta','<code>xdg-open ~/Videos/Clips</code>; las capturas en <code>~/Imágenes/Capturas</code>']];
+$('tech').innerHTML=TE.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('');
+const EA=[['Salida','cubic-bezier(.33,1,.68,1)','Easing.OutCubic','arranca rápido y frena suave'],['Entrada','cubic-bezier(.32,0,.67,0)','Easing.InCubic','arranca lento, para cerrar o irse'],['Suave','cubic-bezier(.65,0,.35,1)','Easing.InOutCubic','para transformar una cosa en otra'],
+ ['Rebote','cubic-bezier(.34,1.56,.64,1)','Easing.OutBack (overshoot 1.6)','se pasa un poco y vuelve'],['Resorte','linear(0,1.15 45%,.97 70%,1)','SpringAnimation { spring: 4; damping: 0.35 }','oscila una vez y se asienta']];
+$('ease').innerHTML=EA.map(r=>`<tr><td>${r[0]}</td><td><code>${r[1]}</code></td><td><code>${r[2]}</code></td><td>${r[3]}</td></tr>`).join('');
+const AN=[
+ ['Fondo oscurecido','el juego se oscurece de 0 a 74 % de negro','400 ms','0','Salida'],
+ ['Barra de arriba','baja 30 px y cada pastilla se estira desde el centro (ancho de 30 % a 100 %), una tras otra','500 ms','50 / 110 / 170 ms','Rebote'],
+ ['Pestañas encendidas','el color lila sube desde abajo como un líquido; el texto cambia de color a la mitad','300 ms','350 ms + 70 ms entre cada una','Salida'],
+ ['Activar No molestar','sube el relleno, un anillo se expande (escala 1 a 1,25, se apaga) y la luna se mece hasta 28°','340 ms + 600 ms','al clic','Salida'],
+ ['Widgets al abrir','suben 36 px, pasan de desenfoque 10 px a nítido, escala 0,96 a 1 y aparecen; en cascada','550 ms','300 ms + 120 ms entre cada uno','Salida'],
+ ['Widgets al cerrar','orden inverso: bajan 40 px, se desenfocan 8 px y se apagan','350 ms','70 ms entre cada uno','Entrada'],
+ ['Pasar el mouse por un widget','sube 3 px y aparece una sombra 0 18 px 40 px negra al 35 %','150 ms','0','Salida'],
+ ['Número de FPS','dígitos tipo rodillo: al abrir cuentan de 0 al valor; después se actualiza cada 0,6 s girando hasta el número nuevo','1,1 s / 250 ms','400 ms','Salida'],
+ ['Historial de FPS','la línea se dibuja de izquierda a derecha y luego corre; un punto late en la punta','1 s','500 ms','Salida'],
+ ['Barras de CPU, GPU y memoria','crecen desde 0 con un pequeño rebote','900 ms','600 ms + 80 ms entre cada una','Resorte'],
+ ['Punto «grabando»','respira: opacidad de 45 % a 100 %','ciclo 1,3 s','siempre','seno'],
+ ['Arrastrar un volumen','la perilla crece a 1,35×, sale un halo lila de 8 px al 18 % y aparece un globito con el valor encima','120 ms','al tomarla','Salida'],
+ ['Apretar un botón grande','se hunde a 0,96; un líquido lila lo llena y se disuelve; el ícono gira −90° y se encoge mientras aparece un check que se dibuja','120 ms + 340 ms + 350 ms','al clic','Salida / Rebote'],
+ ['Clip guardado: borde','una sombra interna lila de 60 px en el borde de la pantalla sube y baja','700 ms','al guardar','seno'],
+ ['Aviso (toast)','entra desde la derecha (420 px); una barra fina abajo se vacía mientras dura; sale hacia la derecha','600 ms entrar, 4 s visible, 300 ms salir','200 ms','Resorte / Entrada'],
+ ['Captura de pantalla','destello blanco al 22 %; la imagen se achica desde pantalla completa a una miniatura de 280 px en la esquina de abajo a la derecha (esquinas de 0 a 14, con sombra)','250 ms + 550 ms','al capturar','Salida'],
+ ['Fijar un widget','el alfiler se mece hasta 25° y salta 4 px; el borde del widget brilla una vez','500 ms + 700 ms','al clic','seno'],
+ ['Cerrar con un widget fijado','el widget fijado se encoge y se convierte en el contador chico: posición, tamaño, esquinas de 28 a 17 y número de 86 a 27 px','750 ms','150 ms','Suave'],
+ ['Silenciar el micrófono (nuevo)','la pastilla pasa a rosa, la raya del ícono se dibuja de arriba abajo y en el contador aparece el ícono con un pequeño salto (escala 0,6 a 1)','160 ms + 200 ms + 250 ms','al clic o Super + Alt + M','Salida / Rebote'],
+ ['Nueva miniatura (nuevo)','la miniatura nueva entra por la izquierda y empuja a las otras; la cuarta se va por la derecha','250 ms','al guardar','Salida']];
+$('anim').innerHTML=AN.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td><td class="num">${r[2]}</td><td>${r[3]}</td><td>${r[4]}</td></tr>`).join('');
+const J={motion:{easing:Object.fromEntries(EA.map(r=>[r[0],{css:r[1],qml:r[2]}])),openMs:{dim:400,bar:500,widget:550,widgetStagger:120},closeMs:{widget:350,widgetStagger:70},toastMs:4000},color:Object.fromEntries(C.map(([n,v])=>[n,v])),font:{display:'Manrope',ui:'Inter',mono:'JetBrains Mono'},size:Object.fromEntries(T.map(r=>[r[0],{font:r[1],weight:+r[2],px:parseFloat(r[3].replace(',','.'))}])),
+ radius:{widget:28,pill:22,button:22,tab:15,icon:14,thumb:10},spacing:{widgetPadding:26,widgetGap:20,barGap:12},baseResolution:'1920x1080'};
+$('json').textContent=JSON.stringify(J,null,2);
+}
+</script>

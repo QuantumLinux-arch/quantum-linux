@@ -1,0 +1,26 @@
+# Maintainer: Quantum Linux <https://github.com/quantum-linux>
+
+pkgname=quantum-actualizaciones
+pkgver=1.0.0
+pkgrel=3
+pkgdesc="Actualizaciones: pone Quantum al día en una ventana, con las novedades y el avance de cada etapa"
+arch=('any')
+url="https://github.com/quantum-linux"
+license=('GPL-3.0-or-later')
+depends=('quantum-settings' 'quantum-shell>=1.0.0-115' 'python' 'python-pyqt6' 'qt6-declarative' 'qt6-svg' 'pacman-contrib' 'polkit')
+optdepends=('flatpak: actualizar también las apps de Flathub'
+            'reflector: buscar servidores que respondan si fallan los de siempre')
+
+_src="$startdir/src"
+
+package() {
+  install -d "$pkgdir/usr/lib/quantum-actualizaciones"
+  cp -r "$_src/quantum_actualizaciones" "$pkgdir/usr/lib/quantum-actualizaciones/"
+  rm -rf "$pkgdir/usr/lib/quantum-actualizaciones/quantum_actualizaciones/__pycache__"
+  python -m compileall -q -j 0 -o 0 -o 1 -s "$pkgdir" -p / "$pkgdir/usr/lib/quantum-actualizaciones"
+  install -Dm755 "$startdir/files/quantum-actualizaciones" "$pkgdir/usr/bin/quantum-actualizaciones"
+  install -Dm755 "$startdir/files/actualizar" "$pkgdir/usr/lib/quantum/actualizaciones/actualizar"
+  install -Dm644 "$startdir/files/org.quantumlinux.actualizaciones.policy" "$pkgdir/usr/share/polkit-1/actions/org.quantumlinux.actualizaciones.policy"
+  install -Dm644 "$startdir/files/quantum-actualizaciones.desktop" "$pkgdir/usr/share/applications/quantum-actualizaciones.desktop"
+  install -Dm644 "$startdir/files/quantum-actualizaciones.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/quantum-actualizaciones.svg"
+}

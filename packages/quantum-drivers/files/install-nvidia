@@ -26,7 +26,9 @@ fi
 if [[ "$mode" == open ]]; then
     echo "PASO 1 Descargando el driver"
     pacman -Sy --needed --noconfirm archlinux-keyring >/dev/null 2>&1
-    pacman -S --needed --noconfirm linux-zen-headers nvidia-open-dkms nvidia-utils lib32-nvidia-utils nvidia-settings \
+    # los headers de cada kernel instalado (linux-zen, linux-cachyos…): DKMS compila el driver para todos
+    headers=$(cat /usr/lib/modules/*/pkgbase 2>/dev/null | sort -u | sed 's/$/-headers/' | tr '\n' ' ')
+    pacman -S --needed --noconfirm ${headers:-linux-zen-headers} nvidia-open-dkms nvidia-utils lib32-nvidia-utils nvidia-settings \
         || { echo "ERROR no se pudo instalar el driver (¿hay internet?)"; exit 3; }
 fi
 

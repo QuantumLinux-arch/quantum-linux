@@ -1,0 +1,98 @@
+<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><link rel="stylesheet" href="comun.css">
+<style>
+.nav { width: 270px; padding: 22px 14px; background: rgba(255,255,255,.025); border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px; }
+.brand { display: flex; align-items: center; gap: 12px; padding: 4px 10px 18px; }
+.brand .logo { width: 40px; height: 40px; border-radius: 12px; background: var(--grad); display: grid; place-items: center; color: #fff; }
+.search { display: flex; align-items: center; gap: 10px; background: #110f1a; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; color: var(--dim); font-size: 13px; margin-bottom: 14px; }
+.grp { font-size: 11px; font-weight: 700; letter-spacing: .8px; color: var(--dim); text-transform: uppercase; padding: 14px 12px 6px; }
+.it { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 11px; font-size: 13.5px; color: var(--muted); font-weight: 500; position: relative; }
+.it .i { font-size: 20px; }
+.it.on { background: rgba(143,132,255,.14); color: var(--fg); font-weight: 600; }
+.it.on::before { content: ""; position: absolute; left: 0; top: 11px; bottom: 11px; width: 3px; border-radius: 2px; background: var(--grad); }
+.it.on .i { color: var(--primary); }
+.main { flex: 1; padding: 26px 34px; overflow: hidden; }
+.crumb { font-size: 13px; color: var(--dim); margin-bottom: 4px; }
+.prev { height: 196px; margin: 18px 0 20px; }
+.sec { font-size: 13px; font-weight: 700; color: var(--muted); margin: 18px 0 8px 4px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+.row { display: flex; align-items: center; gap: 16px; padding: 14px 18px; border-top: 1px solid var(--line); }
+.row:first-child { border-top: 0; }
+.row .ic { width: 36px; height: 36px; border-radius: 10px; background: rgba(143,132,255,.12); color: var(--primary); display: grid; place-items: center; flex: none; }
+.row .tx { flex: 1; } .row .tx b { display: block; font-size: 14px; font-weight: 600; margin-bottom: 2px; }
+.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.items { display: flex; gap: 8px; flex-wrap: wrap; padding: 14px 18px; }
+.chip { display: flex; align-items: center; gap: 8px; padding: 8px 12px 8px 8px; border-radius: 11px; background: var(--high); font-size: 12.5px; font-weight: 600; }
+.chip .h { color: var(--dim); font-size: 18px; } .chip.off { opacity: .45; background: transparent; border: 1px dashed rgba(255,255,255,.15); }
+.more { display: flex; align-items: center; gap: 10px; padding: 14px 18px; color: var(--muted); font-size: 13.5px; font-weight: 600; }
+</style></head><body>
+<div class="tag">Boceto A · <b>Ajustes ordenados</b></div>
+<div class="win">
+  <div class="nav">
+    <div class="brand"><div class="logo"><span class="i f">palette</span></div><div><h2>Personalizar</h2><div class="small">Tu escritorio, a tu manera</div></div></div>
+    <div class="search"><span class="i">search</span>Buscar una opción…</div>
+    <div class="it"><span class="i">auto_awesome</span>Estilos</div>
+    <div class="grp">Apariencia</div>
+    <div class="it"><span class="i">wallpaper</span>Fondo y colores</div>
+    <div class="it on"><span class="i f">dock_to_bottom</span>Barra de tareas</div>
+    <div class="it"><span class="i">desktop_windows</span>Escritorio</div>
+    <div class="it"><span class="i">web_asset</span>Ventanas</div>
+    <div class="it"><span class="i">lock</span>Pantalla de bloqueo</div>
+    <div class="it"><span class="i">music_note</span>Sonidos</div>
+    <div class="grp">Dispositivos</div>
+    <div class="it"><span class="i">brightness_6</span>Pantalla y luz nocturna</div>
+    <div class="it"><span class="i">mouse</span>Mouse y touchpad</div>
+    <div style="flex:1"></div>
+    <div class="it"><span class="i">undo</span>Deshacer cambios</div>
+  </div>
+  <div class="main">
+    <div class="crumb">Personalizar › Apariencia</div>
+    <h1>Barra de tareas</h1>
+    <div class="mini prev">
+      <div class="w" style="left:60px;top:26px;width:330px;height:120px"><i style="left:14px;top:34px;width:200px"></i><i style="left:14px;top:48px;width:150px"></i></div>
+      <div class="w" style="left:420px;top:40px;width:260px;height:96px"><i style="left:14px;top:34px;width:140px"></i></div>
+      <div class="bar" style="left:50%;transform:translateX(-50%);bottom:12px;height:40px;border-radius:14px;background:rgba(20,17,30,.55);border:1px solid rgba(255,255,255,.12);backdrop-filter:blur(6px)">
+        <span class="i f" style="font-size:20px;color:#fff">blur_on</span><span class="i" style="font-size:18px;color:#ddd">search</span>
+        <div class="ap" style="background:#ff7a3d"></div><div class="ap" style="background:#3dd6ff"></div><div class="ap" style="background:#7b61ff"></div><div class="ap" style="background:#2ecc71"></div>
+        <span style="width:10px"></span><span class="i" style="font-size:16px;color:#ddd">wifi</span><span style="font-size:11px;color:#fff;font-weight:600">21:50</span>
+      </div>
+    </div>
+    <div class="cols">
+      <div>
+        <div class="sec">Posición y forma</div>
+        <div class="card">
+          <div class="row"><div class="ic"><span class="i">swap_vert</span></div><div class="tx"><b>Posición</b><span class="muted">Dónde va la barra en la pantalla.</span></div><div class="seg"><span class="on">Abajo</span><span>Arriba</span><span>Izq.</span><span>Der.</span></div></div>
+          <div class="row"><div class="ic"><span class="i">rounded_corner</span></div><div class="tx"><b>Forma</b><span class="muted">Flotante, pegada o tipo dock.</span></div><div class="seg"><span class="on">Flotante</span><span>Pegada</span><span>Dock</span></div></div>
+          <div class="row"><div class="ic"><span class="i">format_align_center</span></div><div class="tx"><b>Apps</b><span class="muted">Centradas, como Windows 11.</span></div><div class="seg"><span class="on">Centro</span><span>Izquierda</span></div></div>
+        </div>
+        <div class="sec">Aspecto</div>
+        <div class="card">
+          <div class="row"><div class="ic"><span class="i">height</span></div><div class="tx"><b>Tamaño</b></div><div class="slider"><i style="width:50%"></i><b style="left:46%"></b></div><span class="val">48 px</span></div>
+          <div class="row"><div class="ic"><span class="i">opacity</span></div><div class="tx"><b>Transparencia</b><span class="muted">Al 100 % solo se ven los íconos.</span></div><div class="slider"><i style="width:70%"></i><b style="left:66%"></b></div><span class="val">70 %</span></div>
+          <div class="row"><div class="ic"><span class="i">visibility_off</span></div><div class="tx"><b>Ocultar automáticamente</b></div><div class="sw"></div></div>
+        </div>
+      </div>
+      <div>
+        <div class="sec">Qué aparece en la barra · arrastra para ordenar</div>
+        <div class="card">
+          <div class="items">
+            <div class="chip"><span class="i h">drag_indicator</span><span class="i f" style="color:var(--primary)">blur_on</span>Inicio</div>
+            <div class="chip"><span class="i h">drag_indicator</span><span class="i">search</span>Buscar</div>
+            <div class="chip"><span class="i h">drag_indicator</span><span class="i">smart_toy</span>Quarki</div>
+            <div class="chip"><span class="i h">drag_indicator</span><span class="i">apps</span>Apps abiertas</div>
+            <div class="chip"><span class="i h">drag_indicator</span><span class="i">wifi</span>Bandeja</div>
+            <div class="chip"><span class="i h">drag_indicator</span><span class="i">schedule</span>Reloj</div>
+            <div class="chip off"><span class="i h">add</span><span class="i">desktop_windows</span>Mostrar escritorio</div>
+            <div class="chip off"><span class="i h">add</span><span class="i">memory</span>Uso del PC</div>
+          </div>
+        </div>
+        <div class="sec">Reloj</div>
+        <div class="card">
+          <div class="row"><div class="ic"><span class="i">schedule</span></div><div class="tx"><b>Formato</b></div><div class="seg"><span class="on">24 h</span><span>12 h</span></div></div>
+          <div class="row"><div class="ic"><span class="i">calendar_today</span></div><div class="tx"><b>Mostrar la fecha</b></div><div class="sw on"></div></div>
+        </div>
+        <div class="sec">&nbsp;</div>
+        <div class="card"><div class="more"><span class="i">tune</span><span style="flex:1">Más opciones: barra de arriba, isla dinámica, segundos…</span><span class="i">expand_more</span></div></div>
+      </div>
+    </div>
+  </div>
+</div></body></html>

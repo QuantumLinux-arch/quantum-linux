@@ -50,7 +50,7 @@ RowLayout {
             anchors.centerIn: parent
             spacing: 6
             Icon { text: "restart_alt"; size: 18; fill: 1; color: Theme.primary }
-            Txt { text: "Reiniciar"; font.weight: Font.Bold; color: Theme.primary }
+            Txt { text: I18n.t("Reiniciar"); font.weight: Font.Bold; color: Theme.primary }
         }
         MouseArea {
             id: rbArea
@@ -64,7 +64,7 @@ RowLayout {
     Clock { compact: root.compact; visible: root.showClock }
     IconButton {
         icon: Notifs.count > 0 ? "notifications_unread" : Settings.notifications.dnd ? "notifications_off" : "notifications"
-        onClicked: Shell.toggleControlCenter()
+        onClicked: Shell.toggleNotifications()
     }
     IconButton {
         icon: "power_settings_new"

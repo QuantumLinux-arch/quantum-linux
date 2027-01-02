@@ -8,7 +8,7 @@ Window {
     visibility: Window.FullScreen
     width: 1920; height: 1080
     color: "#07060D"
-    title: "Instalando Quantum Linux"
+    title: tr.t("Instalando Quantum Linux")
 
     readonly property color cyan: "#4FD8FF"
     readonly property color indigo: "#6A5CFF"
@@ -56,7 +56,7 @@ Window {
                     c.lineWidth = 12; c.lineCap = "round";
                     c.strokeStyle = "rgba(255,255,255,0.08)"; c.beginPath(); c.arc(width / 2, height / 2, r, 0, Math.PI * 2); c.stroke();
                     const g = c.createLinearGradient(0, 0, width, height);
-                    g.addColorStop(0, "#4FD8FF"); g.addColorStop(0.5, "#6A5CFF"); g.addColorStop(1, "#B14DFF");
+                    g.addColorStop(0, "#8FD8FF"); g.addColorStop(0.35, "#4F8BFF"); g.addColorStop(0.68, "#6A5CFF"); g.addColorStop(1, "#A04DFF");
                     c.strokeStyle = win.failed ? "#FF6B7A" : g; c.beginPath();
                     c.arc(width / 2, height / 2, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0.005, k)); c.stroke();
                 }
@@ -68,28 +68,34 @@ Window {
                 readonly property real k: width / 256
                 scale: 1 + 0.03 * Math.sin(win.time * 1.6)
                 Image { anchors.fill: parent; source: "quantum-atom.svg"; sourceSize: Qt.size(600, 600) }
+                // los tres electrones del logo (órbitas 104x38 a 90°, -30° y 30°) dibujando su estela;
+                // por detrás del círculo se esconden
                 Repeater {
-                    model: [90, -30, 30]
+                    model: [{ rot: 90, ph: 0.45 }, { rot: -30, ph: 0.6 }, { rot: 30, ph: 2.6 }]
                     Item {
                         id: orb
-                        required property real modelData
-                        required property int index
+                        required property var modelData
                         anchors.fill: parent
-                        rotation: modelData
-                        readonly property real a: win.time * [2.4, 1.9, 2.1][index] + index * 2.09
+                        readonly property real cr: Math.cos(modelData.rot * Math.PI / 180)
+                        readonly property real sr: Math.sin(modelData.rot * Math.PI / 180)
+                        readonly property real a: win.time * 1.4 + modelData.ph
                         Repeater {
-                            model: 6
+                            model: 22
                             Rectangle {
                                 required property int index
-                                readonly property real b: orb.a - index * 0.08
-                                readonly property real sz: (20 - index * 2.4)
-                                x: atom.width / 2 + 104 * atom.k * Math.cos(b) - sz / 2
-                                y: atom.height / 2 + 38 * atom.k * Math.sin(b) - sz / 2
+                                readonly property real b: orb.a - index * 0.06
+                                readonly property real ex: 104 * Math.cos(b)
+                                readonly property real ey: 38 * Math.sin(b)
+                                readonly property real px: ex * orb.cr - ey * orb.sr
+                                readonly property real py: ex * orb.sr + ey * orb.cr
+                                readonly property real f: 1 - index / 22
+                                readonly property real sz: index === 0 ? 14 : 4 + 7 * f
+                                x: atom.width / 2 + px * atom.k - sz / 2
+                                y: atom.height / 2 + py * atom.k - sz / 2
                                 width: sz; height: sz; radius: sz / 2
-                                color: index === 0 ? "white" : [win.cyan, win.indigo, win.violet][orb.index]
-                                opacity: index === 0 ? 1 : 0.55 * (1 - index / 6)
-                                border.width: index === 0 ? 3 : 0
-                                border.color: [win.cyan, win.indigo, win.violet][orb.index]
+                                visible: !(Math.sin(b) < 0 && Math.sqrt(px * px + py * py) < 31)
+                                color: index === 0 ? "white" : Qt.rgba(0.31 + 0.6 * f * f, 0.55 + 0.4 * f, 1.0, 1)
+                                opacity: index === 0 ? 1 : 0.85 * f
                             }
                         }
                     }
@@ -103,14 +109,14 @@ Window {
             anchors.verticalCenter: parent.verticalCenter
             spacing: 18
             Text {
-                text: win.failed ? "La instalación se detuvo" : win.done ? (install.name ? "¡Listo, " + install.name + "!" : "¡Listo!") : "Instalando Quantum Linux"
+                text: win.failed ? tr.t("La instalación se detuvo") : win.done ? (install.name ? tr.t("¡Listo, ") + install.name + "!" : tr.t("¡Listo!")) : tr.t("Instalando Quantum Linux")
                 color: "white"; font.family: "Inter"; font.pixelSize: 54; font.weight: Font.Black
             }
             Text {
                 width: parent.width; wrapMode: Text.WordWrap
                 text: win.failed ? install.error
-                    : win.done ? "Quantum ya está instalado. Al reiniciar, saca el pendrive cuando veas el logo."
-                    : Math.round(install.percent) + " % · No apagues el PC. Puedes ir por un café: esto es automático."
+                    : win.done ? tr.t("Quantum ya está instalado. Al reiniciar, saca el pendrive cuando veas el logo.")
+                    : Math.round(install.percent) + tr.t(" % · No apagues el PC. Puedes ir por un café: esto es automático.")
                 color: win.failed ? "#FFB4BC" : "#B9B3D6"; font.family: "Inter"; font.pixelSize: 20
             }
             Item { width: 1; height: 10 }
@@ -161,12 +167,12 @@ Window {
                     GradientStop { position: 0.5; color: win.indigo }
                     GradientStop { position: 1; color: win.violet }
                 }
-                Text { id: btnText; anchors.centerIn: parent; text: win.done ? "Reiniciar ahora" : "Reiniciar"; color: "white"; font.family: "Inter"; font.pixelSize: 20; font.weight: Font.Bold }
+                Text { id: btnText; anchors.centerIn: parent; text: win.done ? tr.t("Reiniciar ahora") : tr.t("Reiniciar"); color: "white"; font.family: "Inter"; font.pixelSize: 20; font.weight: Font.Bold }
                 MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: install.reboot() }
             }
             Text {
                 visible: win.done
-                text: "Se reinicia sola en " + Math.max(0, 30 - Math.floor(win.time - doneAt.t)) + " s"
+                text: tr.t("Se reinicia sola en ") + Math.max(0, 30 - Math.floor(win.time - doneAt.t)) + " s"
                 color: "#9C95B8"; font.family: "Inter"; font.pixelSize: 15
             }
         }

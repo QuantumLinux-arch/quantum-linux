@@ -14,8 +14,8 @@ Rectangle {
     property bool popup: false
     // Muchas apps (y notify-send -i) mandan el ícono como "imagen": entonces
     // se usa como ícono y no como imagen grande.
-    readonly property string iconSource: notif.appIcon ? Quickshell.iconPath(notif.appIcon, true) : notif.image
-    readonly property bool bigImage: notif.appIcon !== "" && notif.image !== ""
+    readonly property string iconSource: Icons.src(notif?.appIcon, notif?.image ?? "")
+    readonly property bool bigImage: !!notif?.appIcon && !!notif?.image
 
     implicitHeight: content.implicitHeight + 24
     radius: Theme.radius
@@ -57,6 +57,7 @@ Rectangle {
                 implicitSize: 26
                 visible: status === Image.Ready
                 source: root.iconSource
+                asynchronous: false
             }
             Icon {
                 anchors.centerIn: parent
@@ -109,9 +110,11 @@ Rectangle {
                 Layout.fillWidth: true
                 Layout.preferredHeight: visible ? 140 : 0
                 visible: root.bigImage && status === Image.Ready
-                source: root.notif.image
+                source: Icons.src(root.notif.image, "")
                 fillMode: Image.PreserveAspectCrop
-                asynchronous: true
+                // Los proveedores de íconos pueden usar QIcon y QPixmap (#66, #68).
+                asynchronous: !source.toString().startsWith("image:")
+                cache: true
             }
 
             // Botones de acción

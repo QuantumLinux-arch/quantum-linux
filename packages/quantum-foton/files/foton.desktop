@@ -2,7 +2,9 @@
 Type=Application
 Name=Fotón
 GenericName=Juegos
+GenericName[en]=Games
 Comment=Todos tus juegos en un solo lugar y una tienda de juegos gratis
+Comment[en]=All your games in one place and a store of free games
 Exec=foton
 Icon=foton
 Terminal=false
@@ -13,4 +15,5 @@ Actions=tienda;
 
 [Desktop Action tienda]
 Name=Tienda de juegos
+Name[en]=Game store
 Exec=foton --tienda

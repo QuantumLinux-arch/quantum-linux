@@ -1,0 +1,151 @@
+#!/usr/bin/env python3
+"""Cursores de Quantum: lista los temas de cursor instalados (con una vista previa), instala los que descargues
+(.tar.gz / .tar.xz / .zip o una carpeta, por ejemplo de gnome-look.org) y quita los tuyos.
+
+  quantum-cursors list                 → JSON: [{id, name, user, preview}]  (las vistas previas van a ~/.cache)
+  quantum-cursors install ARCHIVO      → instala en ~/.local/share/icons; imprime los temas agregados
+  quantum-cursors remove ID            → quita un tema tuyo (los del sistema no se tocan)
+"""
+import json, os, shutil, struct, sys, tarfile, tempfile, zipfile
+from pathlib import Path
+
+HOME = Path.home()
+USER_DIR = Path(os.environ.get("XDG_DATA_HOME", HOME / ".local/share")) / "icons"
+DIRS = [USER_DIR, HOME / ".icons", Path("/usr/share/icons"), Path("/usr/local/share/icons")]
+CACHE = Path(os.environ.get("XDG_CACHE_HOME", HOME / ".cache")) / "quantum" / "cursors"
+# los cuatro de la vista previa: flecha, mano, texto y espera (con nombres alternativos)
+SHAPES = [("left_ptr", "default", "arrow"), ("hand2", "pointer", "hand1"), ("xterm", "text", "ibeam"), ("watch", "wait", "progress", "left_ptr_watch")]
+
+
+def themes():
+    seen, out = set(), []
+    for base in DIRS:
+        if not base.is_dir():
+            continue
+        for d in sorted(base.iterdir()):
+            if d.name in seen or d.name == "default" or not (d / "cursors").is_dir():
+                continue
+            seen.add(d.name)
+            name = d.name
+            idx = d / "index.theme"
+            if idx.exists():
+                for line in idx.read_text(errors="ignore").splitlines():
+                    if line.startswith("Name=") and line[5:].strip():
+                        name = line[5:].strip(); break
+            out.append({"id": d.name, "name": name, "user": base in (USER_DIR, HOME / ".icons"), "dir": d})
+    return out
+
+
+def xcursor_image(path, want=32):
+    """la imagen del tamaño más cercano a «want» de un archivo Xcursor → (ancho, alto, xhot, yhot, píxeles ARGB)"""
+    data = path.read_bytes()
+    if data[:4] != b"Xcur":
+        return None
+    ntoc = struct.unpack_from("<I", data, 12)[0]
+    best = None
+    for i in range(ntoc):
+        typ, sub, pos = struct.unpack_from("<III", data, 16 + i * 12)
+        if typ == 0xFFFD0002 and (best is None or abs(sub - want) < abs(best[0] - want)):
+            best = (sub, pos)
+    if not best:
+        return None
+    _, pos = best
+    _, _, _, _, w, h, xh, yh, _ = struct.unpack_from("<IIIIIIIII", data, pos)
+    return w, h, xh, yh, data[pos + 36: pos + 36 + w * h * 4]
+
+
+def find_shape(d, names):
+    for n in names:
+        p = d / "cursors" / n
+        if p.exists():
+            try:
+                return xcursor_image(p.resolve())
+            except (OSError, struct.error):
+                return None
+    return None
+
+
+def preview(t):
+    """PNG con los cuatro cursores lado a lado (se regenera si el tema cambió)"""
+    CACHE.mkdir(parents=True, exist_ok=True)
+    out = CACHE / f"{t['id']}.png"
+    try:
+        stamp = max((p.stat().st_mtime for p in (t["dir"] / "cursors").iterdir()), default=0)
+    except OSError:
+        stamp = 0
+    if out.exists() and out.stat().st_mtime >= stamp:
+        return str(out)
+    try:
+        from PIL import Image
+    except ImportError:
+        return ""
+    cell, pad = 48, 10
+    img = Image.new("RGBA", (len(SHAPES) * (cell + pad) - pad, cell), (0, 0, 0, 0))
+    for k, names in enumerate(SHAPES):
+        r = find_shape(t["dir"], names)
+        if not r:
+            continue
+        w, h, xh, yh, px = r
+        im = Image.frombuffer("RGBA", (w, h), px, "raw", "BGRA", 0, 1)
+        im.thumbnail((cell, cell))
+        img.alpha_composite(im, (k * (cell + pad) + (cell - im.width) // 2, (cell - im.height) // 2))
+    img.save(out)
+    return str(out)
+
+
+def cmd_list():
+    out = [{"id": t["id"], "name": t["name"], "user": t["user"], "preview": preview(t)} for t in themes()]
+    print(json.dumps(out, ensure_ascii=False))
+
+
+def cmd_install(src):
+    src = Path(src).expanduser()
+    USER_DIR.mkdir(parents=True, exist_ok=True)
+    added = []
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        if src.is_dir():
+            shutil.copytree(src, root / src.name, symlinks=True)
+        elif zipfile.is_zipfile(src):
+            with zipfile.ZipFile(src) as z:
+                for m in z.namelist():                      # nada fuera de la carpeta temporal
+                    if m.startswith("/") or ".." in Path(m).parts:
+                        raise SystemExit("El archivo tiene rutas no válidas.")
+                z.extractall(root)
+        elif tarfile.is_tarfile(src):
+            with tarfile.open(src) as t:
+                t.extractall(root, filter="data")
+        else:
+            raise SystemExit("No es un tema de cursores (usa .tar.gz, .tar.xz, .zip o una carpeta).")
+        for cur in root.rglob("cursors"):
+            theme = cur.parent
+            if not cur.is_dir() or theme == root:
+                continue
+            dest = USER_DIR / theme.name
+            if dest.exists():
+                shutil.rmtree(dest)
+            shutil.copytree(theme, dest, symlinks=True)
+            added.append(theme.name)
+    if not added:
+        raise SystemExit("No se encontró ningún tema de cursores dentro (debe tener una carpeta «cursors»).")
+    print(json.dumps(added, ensure_ascii=False))
+
+
+def cmd_remove(tid):
+    d = USER_DIR / tid
+    if "/" in tid or not (d / "cursors").is_dir():
+        raise SystemExit("Solo se pueden quitar los cursores que agregaste tú.")
+    shutil.rmtree(d)
+    (CACHE / f"{tid}.png").unlink(missing_ok=True)
+
+
+if __name__ == "__main__":
+    a = sys.argv[1:]
+    if a == ["list"]:
+        cmd_list()
+    elif len(a) == 2 and a[0] == "install":
+        cmd_install(a[1])
+    elif len(a) == 2 and a[0] == "remove":
+        cmd_remove(a[1])
+    else:
+        print(__doc__.strip()); sys.exit(2)

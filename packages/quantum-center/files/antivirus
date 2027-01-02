@@ -1,0 +1,30 @@
+#!/bin/bash
+# Quantum Linux: analizar los archivos de la persona con ClamAV (Centro Quantum → Sistema).
+# Se ejecuta como usuario; pide la contraseña solo para instalar ClamAV o actualizar la lista de virus.
+c() { echo -e "\e[1;38;2;79;216;255m$*\e[0m"; }
+if ! command -v clamscan >/dev/null; then
+    c "Instalando el antivirus (ClamAV)…"
+    sudo pacman -S --needed --noconfirm clamav || exit 1
+fi
+c "Actualizando la lista de virus conocidos…"
+sudo freshclam --quiet || echo "No se pudo actualizar (¿sin internet?). Se usa la lista que había."
+dirs=()
+for d in DOWNLOAD DESKTOP DOCUMENTS; do
+    p=$(xdg-user-dir "$d" 2>/dev/null)
+    [ -n "$p" ] && [ -d "$p" ] && [ "$p" != "$HOME" ] && dirs+=("$p")
+done
+[ "$1" = "--todo" ] && dirs=("$HOME")
+[ ${#dirs[@]} -eq 0 ] && dirs=("$HOME")
+echo
+c "Analizando: ${dirs[*]}"
+echo "Puede tardar unos minutos. Solo se muestran los archivos con problemas."
+echo
+clamscan -r -i --no-summary --exclude-dir='/\.cache/' --exclude-dir='/\.local/share/Steam/' "${dirs[@]}"
+s=$?
+echo
+case $s in
+    0) echo -e "\e[1;32mNo se encontró nada peligroso.\e[0m" ;;
+    1) echo -e "\e[1;31mSe encontraron archivos peligrosos (están arriba).\e[0m Si no los reconoces, bórralos." ;;
+    *) echo "El análisis no terminó bien (código $s)."; exit $s ;;
+esac
+exit 0

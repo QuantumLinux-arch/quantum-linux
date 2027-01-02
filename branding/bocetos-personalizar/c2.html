@@ -1,0 +1,47 @@
+<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><link rel="stylesheet" href="comun.css">
+<style>
+.win { flex-direction: column; padding: 26px 40px; }
+.hd { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
+.back { width: 40px; height: 40px; border-radius: 12px; background: var(--high); display: grid; place-items: center; }
+.prev { height: 150px; margin-bottom: 22px; }
+.q { font-size: 15px; font-weight: 700; margin: 0 0 10px 2px; }
+.choices { display: grid; grid-template-columns: repeat(3,1fr); gap: 14px; margin-bottom: 22px; }
+.ch { border-radius: 16px; background: var(--card); border: 1px solid var(--line); padding: 12px; }
+.ch.on { border: 2px solid var(--primary); background: rgba(143,132,255,.08); }
+.ch .pv { height: 74px; border-radius: 10px; background: linear-gradient(160deg,#2b2546,#15121f); position: relative; margin-bottom: 10px; }
+.ch b { display: flex; align-items: center; justify-content: space-between; font-size: 14px; } .ch .muted { font-size: 12.5px; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.box { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px 18px; display: flex; flex-direction: column; gap: 14px; }
+.ln { display: flex; align-items: center; gap: 12px; font-size: 13.5px; font-weight: 600; } .ln .t { flex: 1; }
+.more { margin-top: 14px; display: flex; align-items: center; gap: 10px; padding: 14px 18px; border-radius: 16px; border: 1px dashed rgba(255,255,255,.14); color: var(--muted); font-size: 13.5px; font-weight: 600; }
+.check { width: 22px; height: 22px; border-radius: 50%; background: var(--primary); display: grid; place-items: center; color: #fff; }
+</style></head><body>
+<div class="tag">Boceto C · <b>Mosaico visual</b> — sección</div>
+<div class="win">
+  <div class="hd"><div class="back"><span class="i">arrow_back</span></div><div><div class="small">Personalizar</div><h1>Barra de tareas</h1></div>
+    <div style="margin-left:auto" class="btn"><span class="i">undo</span>Deshacer</div></div>
+  <div class="mini prev">
+    <div class="w" style="left:120px;top:20px;width:380px;height:90px"><i style="left:14px;top:34px;width:200px"></i></div>
+    <div class="bar" style="left:50%;transform:translateX(-50%);bottom:10px;height:36px;border-radius:12px;background:rgba(20,17,30,.5);border:1px solid rgba(255,255,255,.12)">
+      <span class="i f" style="font-size:18px;color:#fff">blur_on</span><div class="ap" style="width:20px;height:20px;background:#ff7a3d"></div><div class="ap" style="width:20px;height:20px;background:#3dd6ff"></div><div class="ap" style="width:20px;height:20px;background:#7b61ff"></div><span style="font-size:11px;color:#fff;font-weight:600;margin-left:8px">21:50</span></div>
+  </div>
+  <div class="q">¿Cómo quieres tu barra?</div>
+  <div class="choices">
+    <div class="ch on"><div class="pv"><i style="position:absolute;left:30px;right:30px;bottom:8px;height:12px;border-radius:6px;background:var(--primary)"></i></div><b>Flotante <span class="check"><span class="i" style="font-size:16px">check</span></span></b><span class="muted">Separada del borde, con esquinas redondas.</span></div>
+    <div class="ch"><div class="pv"><i style="position:absolute;left:0;right:0;bottom:0;height:12px;background:#8f84ff99"></i></div><b>Pegada</b><span class="muted">De borde a borde, como Windows 10.</span></div>
+    <div class="ch"><div class="pv"><i style="position:absolute;left:70px;right:70px;bottom:8px;height:12px;border-radius:6px;background:#8f84ff99"></i></div><b>Dock</b><span class="muted">Solo las apps, al centro, como macOS.</span></div>
+  </div>
+  <div class="two">
+    <div class="box">
+      <div class="ln"><span class="i">swap_vert</span><span class="t">Posición</span><div class="seg"><span class="on">Abajo</span><span>Arriba</span><span>Izq.</span><span>Der.</span></div></div>
+      <div class="ln"><span class="i">opacity</span><span class="t">Transparencia</span><div class="slider" style="width:150px"><i style="width:70%"></i><b style="left:66%"></b></div><span class="val">70 %</span></div>
+      <div class="ln"><span class="i">height</span><span class="t">Tamaño</span><div class="seg"><span>Chica</span><span class="on">Mediana</span><span>Grande</span></div></div>
+    </div>
+    <div class="box">
+      <div class="ln"><span class="i">visibility_off</span><span class="t">Ocultar automáticamente</span><div class="sw"></div></div>
+      <div class="ln"><span class="i">schedule</span><span class="t">Reloj con fecha</span><div class="sw on"></div></div>
+      <div class="ln"><span class="i">widgets</span><span class="t">Botones de la barra</span><span class="muted">Inicio, Buscar, Bandeja</span><span class="i">chevron_right</span></div>
+    </div>
+  </div>
+  <div class="more"><span class="i">tune</span><span style="flex:1">Más opciones · barra de arriba, isla dinámica, segundos en el reloj</span><span class="i">expand_more</span></div>
+</div></body></html>

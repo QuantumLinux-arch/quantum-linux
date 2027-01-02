@@ -2,12 +2,12 @@
 
 pkgname=quantum-ayuda
 pkgver=1.0.0
-pkgrel=3
+pkgrel=7
 pkgdesc="Ayuda y sugerencias: reportar un problema o enviar una idea a quienes hacen Quantum"
 arch=('any')
 url="https://github.com/quantum-linux"
 license=('GPL-3.0-or-later')
-depends=('python' 'python-pyqt6' 'qt6-declarative' 'qt6-svg' 'pciutils' 'quantum-shell')
+depends=('quantum-settings' 'python' 'python-pyqt6' 'qt6-declarative' 'qt6-svg' 'pciutils' 'quantum-shell')
 optdepends=('mesa-utils: nombre de la gráfica que dibuja el escritorio')
 
 _src="$startdir/src"

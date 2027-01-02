@@ -1,0 +1,412 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Boceto B · Átomo · Quantum Linux 3.0</title>
+<link rel="icon" href="media/quantum-mark.svg">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL@20..48,400..600,0..1&display=block" rel="stylesheet">
+<link rel="stylesheet" href="qweb.css">
+<link rel="stylesheet" href="escritorio.css">
+<style>
+/* ---------- 1. Gancho: «da miedo» se tacha y se vuelve «es fácil» ---------- */
+.hero { position: relative; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 120px 24px 60px; overflow: hidden; }
+.aurora { position: absolute; inset: -20%; z-index: -1; filter: blur(90px) saturate(1.3); opacity: .0; transition: opacity 2s var(--ease); }
+body.color .aurora { opacity: .5; }
+.aurora i { position: absolute; border-radius: 50%; mix-blend-mode: screen; }
+.aurora i:nth-child(1) { width: 46vw; height: 46vw; left: 14%; top: 8%; background: #2a6bff; animation: flota 18s ease-in-out infinite; }
+.aurora i:nth-child(2) { width: 40vw; height: 40vw; right: 10%; top: 14%; background: #7a3cff; animation: flota 22s ease-in-out -6s infinite reverse; }
+.aurora i:nth-child(3) { width: 34vw; height: 34vw; left: 38%; top: 40%; background: #1fc8ff; opacity: .55; animation: flota 26s ease-in-out -12s infinite; }
+@keyframes flota { 0%, 100% { transform: translate(0,0) scale(1); } 33% { transform: translate(6vw,-4vh) scale(1.1); } 66% { transform: translate(-5vw,5vh) scale(.92); } }
+.hero::after { content: ""; position: absolute; inset: 0; z-index: -1; background: radial-gradient(ellipse at 50% 120%, var(--bg) 30%, transparent 70%), linear-gradient(transparent 70%, var(--bg)); }
+.ruido { position: absolute; inset: 0; z-index: -1; opacity: .06; background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence baseFrequency='.9' numOctaves='2'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"); }
+#atomo { width: min(300px, 46vw); height: min(300px, 46vw); margin-bottom: 8px; }
+.hero h1 { font-size: clamp(50px, 8.6vw, 138px); color: #6E7082; transition: color 1s var(--ease); }
+body.color .hero h1 { color: #fff; }
+.cambia { position: relative; display: inline-grid; }
+.cambia > * { grid-area: 1 / 1; }
+.viejo { position: relative; color: #6E7082; transition: opacity .6s var(--ease) .5s, filter .6s var(--ease) .5s, transform .8s var(--ease) .5s; }
+.viejo::after { content: ""; position: absolute; left: -2%; right: -2%; top: 54%; height: .09em; border-radius: 99px; background: var(--rojo); transform: scaleX(0); transform-origin: left; transition: transform .45s cubic-bezier(.7,0,.3,1); box-shadow: 0 0 20px rgba(255,74,61,.6); }
+body.tacha .viejo::after { transform: scaleX(1); }
+body.color .viejo { opacity: 0; filter: blur(14px); transform: translateY(.3em) scale(.9); }
+.nuevo { opacity: 0; }
+.nuevo .c { display: inline-block; opacity: 0; transform: translateY(.5em) scale(.8); filter: blur(10px); background: var(--g); background-size: var(--ancho) 100%; background-position: calc(var(--x) * -1) 0; -webkit-background-clip: text; background-clip: text; color: transparent; transition: all .7s var(--back); transition-delay: calc(.75s + var(--i) * 45ms); }
+body.color .nuevo { opacity: 1; }
+body.color .nuevo .c { opacity: 1; transform: none; filter: drop-shadow(0 0 30px rgba(106,92,255,.5)); }
+.hero .sub { margin: 26px auto 34px; }
+.hero .acc { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
+.pildoras { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 30px; }
+.pildoras span { font-size: 13px; font-weight: 600; color: var(--mut); padding: 7px 13px; border-radius: 99px; border: 1px solid var(--line); background: rgba(255,255,255,.03); }
+.pildoras .ms { font-size: 15px; vertical-align: -3px; margin-right: 5px; color: var(--menta); }
+
+/* ---------- 2. Pruébalo: el escritorio de verdad, en la página ---------- */
+#plano { padding: 6vh 0 12vh; position: relative; }
+#plano .cab-p { text-align: center; margin-bottom: 44px; }
+#plano .cab-p p { color: var(--mut); margin: 16px auto 0; max-width: 620px; }
+.marco-demo { width: min(1240px, calc(100% - 48px), calc((100vh - 150px) * 16 / 9)); margin: 0 auto; perspective: 1600px; }
+.marco-demo .ven { transform-origin: 50% 100%; will-change: transform; border-radius: 16px; }
+.marco-demo .ven > .bar span.vivo { margin-left: 10px; letter-spacing: normal; color: var(--menta); font-weight: 700; display: inline-flex; gap: 6px; align-items: center; }
+.marco-demo .ven > .bar span.vivo i { width: 7px; height: 7px; border-radius: 50%; background: var(--menta); box-shadow: 0 0 10px var(--menta); animation: latir 1.6s ease-in-out infinite; }
+@keyframes latir { 50% { opacity: .35; } }
+.brillo-d { position: absolute; left: 50%; bottom: 4vh; width: 70vw; height: 30vh; transform: translateX(-50%); background: radial-gradient(closest-side, rgba(106,92,255,.35), transparent); filter: blur(50px); z-index: -1; }
+.probar { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; margin-top: 28px; }
+.probar button { display: inline-flex; align-items: center; gap: 8px; height: 42px; padding: 0 16px; border-radius: 99px; border: 1px solid var(--line); background: rgba(255,255,255,.04); color: #D8DAE6; font: 600 14px Inter; cursor: pointer; transition: all .35s var(--ease); }
+.probar button .ms { color: var(--c1); font-size: 19px; }
+.probar button:hover { background: rgba(255,255,255,.1); color: #fff; transform: translateY(-2px); }
+.probar button:active { transform: scale(.96); }
+.probar small { width: 100%; text-align: center; color: var(--dim); font-size: 13px; margin-top: 4px; }
+
+/* ---------- 3. Bento de novedades ---------- */
+#nuevo { padding: 14vh 0 10vh; }
+.titulo { text-align: center; margin-bottom: 60px; }
+.titulo .kick { margin-bottom: 22px; }
+.titulo p { color: var(--mut); margin: 18px auto 0; max-width: 560px; }
+.grid { display: grid; grid-template-columns: repeat(12, 1fr); grid-auto-rows: 250px; gap: 16px; }
+.card { display: flex; flex-direction: column; padding: 26px; }
+.card .med { margin: -26px -26px 20px; flex: 1; overflow: hidden; position: relative; border-bottom: 1px solid var(--line); }
+.card .med video, .card .med img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top left; transition: transform 1.2s var(--ease); }
+.card:hover .med video, .card:hover .med img { transform: scale(1.04); }
+.card .med::after { content: ""; position: absolute; inset: 0; background: linear-gradient(transparent 55%, rgba(5,5,10,.9)); }
+.card h3 { font-size: 24px; letter-spacing: -.02em; display: flex; align-items: center; gap: 10px; }
+.card h3 .ms { font-size: 22px; color: var(--c1); }
+.card p { color: var(--mut); font-size: 15px; margin-top: 6px; }
+.g1 { grid-column: span 7; grid-row: span 2; }
+.g2 { grid-column: span 5; grid-row: span 2; }
+.g3 { grid-column: span 4; grid-row: span 2; }
+.g4 { grid-column: span 4; grid-row: span 2; }
+.g5 { grid-column: span 4; grid-row: span 2; }
+.g6 { grid-column: span 6; grid-row: span 2; }
+.g7 { grid-column: span 6; grid-row: span 2; }
+.g2 .med { background: radial-gradient(circle at 50% 60%, rgba(255,190,60,.25), transparent 60%); }
+.vasos { position: absolute; inset: 0; display: grid; place-items: center; font-size: 110px; z-index: 1; }
+@media (max-width: 900px) { .grid > * { grid-column: span 12 !important; } }
+
+/* ---------- 4. Cinta de todo lo que trae ---------- */
+.cinta { padding: 6vh 0; overflow: hidden; -webkit-mask: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); mask: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); }
+.cinta .fila { display: flex; gap: 14px; width: max-content; animation: cinta 46s linear infinite; }
+.cinta .fila.r { animation-direction: reverse; animation-duration: 54s; margin-top: 14px; }
+.cinta span { display: inline-flex; align-items: center; gap: 9px; padding: 14px 20px; border-radius: 16px; background: var(--card); border: 1px solid var(--line); font-weight: 700; font-size: 16px; white-space: nowrap; }
+.cinta span .ms { color: var(--c1); }
+@keyframes cinta { to { transform: translateX(-50%); } }
+
+/* ---------- 5. Tres pasos con una línea que se dibuja ---------- */
+#pasos { height: 240vh; position: relative; }
+#pasos .pin { position: sticky; top: 0; height: 100vh; display: flex; align-items: center; }
+#pasos .in2 { display: grid; grid-template-columns: 1fr 1.1fr; gap: 6vw; align-items: center; }
+.lista { position: relative; padding-left: 46px; }
+.lista svg { position: absolute; left: 11px; top: 14px; height: calc(100% - 28px); width: 4px; overflow: visible; }
+.lista li { list-style: none; padding: 22px 0; opacity: .3; transition: opacity .6s; }
+.lista li.act { opacity: 1; }
+.lista li b { position: absolute; left: 0; width: 26px; height: 26px; border-radius: 50%; background: var(--bg); border: 2px solid var(--dim); display: grid; place-items: center; font-size: 12px; transition: all .5s var(--back); margin-top: 4px; }
+.lista li.act b { border-color: var(--c1); background: var(--c2); box-shadow: 0 0 20px var(--c2); transform: scale(1.15); }
+.lista h3 { font-size: clamp(28px, 3vw, 40px); }
+.lista p { color: var(--mut); margin-top: 6px; }
+.pantalla { position: relative; aspect-ratio: 16/10; }
+.pantalla .ven { position: absolute; inset: 0; opacity: 0; transform: translateY(30px) scale(.96); transition: all .9s var(--ease); }
+.pantalla .ven.act { opacity: 1; transform: none; }
+.pantalla .ven img { width: 100%; height: calc(100% - 30px); object-fit: cover; object-position: top; }
+@media (max-width: 900px) { #pasos .in2 { grid-template-columns: 1fr; } .pantalla { display: none; } }
+
+
+/* ---------- 6. Comunidad: el átomo de la comunidad (cada colaborador es un electrón) ---------- */
+#comunidad { padding: 16vh 0 8vh; position: relative; }
+#comunidad .cab { text-align: center; margin-bottom: 30px; }
+#comunidad .cab p { color: var(--mut); max-width: 600px; margin: 18px auto 0; }
+.equipo { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 56px; }
+.pc { padding: 28px; display: flex; flex-direction: column; gap: 4px; min-height: 250px; }
+.pc .av { position: relative; width: 78px; height: 78px; margin-bottom: 18px; }
+.pc .av img, .pc .av .ini { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: grid; place-items: center; font-size: 30px; font-weight: 900; background: #1C1C2B; position: relative; z-index: 1; }
+.pc .av::before { content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 1.5px solid rgba(255,255,255,.12); transition: all .6s var(--back); }
+.pc .av::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; background: conic-gradient(from var(--ang, 0deg), transparent 0 70%, rgba(255,255,255,.8) 88%, transparent); -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px)); mask: radial-gradient(closest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px)); opacity: 0; transition: opacity .4s; animation: gira 2.4s linear infinite; }
+.pc:hover .av::before { inset: -9px; border-color: rgba(79,216,255,.35); }
+.pc:hover .av::after { opacity: 1; }
+.pc .rol { font-size: 13px; font-weight: 700; color: var(--c1); }
+.pc h3 { font-size: 26px; letter-spacing: -.02em; }
+.pc p { color: var(--mut); font-size: 15px; margin-top: 6px; }
+.pc .ir { position: absolute; top: 24px; right: 24px; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: rgba(255,255,255,.05); border: 1px solid var(--line); color: var(--mut); transition: all .4s var(--back); }
+.pc:hover .ir { background: #F4F5FA; color: #08080E; transform: rotate(-45deg); }
+.pc.tu { grid-column: 1 / -1; min-height: 0; flex-direction: row; align-items: center; gap: 24px; background: linear-gradient(0deg, rgba(255,255,255,.02), rgba(255,255,255,.02)), var(--card); }
+.pc.tu .caras { display: flex; }
+.pc.tu .caras span { width: 44px; height: 44px; border-radius: 50%; border: 3px solid var(--bg); margin-left: -12px; background: #1C1C2B center/cover; display: grid; place-items: center; font-weight: 800; font-size: 15px; }
+.pc.tu .caras span:first-child { margin-left: 0; }
+.pc.tu h3 { font-size: 24px; }
+.pc.tu .btn { margin-left: auto; flex: 0 0 auto; }
+@media (max-width: 900px) { .equipo { grid-template-columns: 1fr; } .pc.tu { flex-direction: column; align-items: flex-start; } .pc.tu .btn { margin-left: 0; } }
+.todos { text-align: center; margin: 64px auto 0; max-width: 720px; color: var(--mut); font-size: 17px; }
+.todos .ms { color: var(--rojo); vertical-align: -4px; }
+.redes { display: flex; justify-content: center; gap: 12px; margin-top: 22px; flex-wrap: wrap; }
+.libre { margin-top: 70px; text-align: center; }
+.libre h3 { font-size: 15px; letter-spacing: .18em; text-transform: uppercase; color: var(--dim); font-weight: 800; margin-bottom: 20px; }
+.libre .chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; max-width: 860px; margin: 0 auto; }
+.libre .chips a { padding: 9px 16px; border-radius: 99px; border: 1px solid var(--line); background: var(--card); font-weight: 600; font-size: 14.5px; color: #C9CBDA; transition: all .4s var(--ease); }
+.libre .chips a:hover { color: #fff; border-color: rgba(255,255,255,.25); transform: translateY(-2px); }
+@media (max-width: 900px) { .com { grid-template-columns: 1fr; } }
+
+/* ---------- 7. Sobre mí ---------- */
+#sobre-mi { padding: 14vh 0; }
+.yo { display: grid; grid-template-columns: .85fr 1.15fr; gap: 6vw; align-items: center; }
+.retrato { position: relative; width: min(440px, 100%); margin: 0 auto; }
+.retrato .marco { position: relative; border-radius: 50%; overflow: hidden; aspect-ratio: 1; box-shadow: 0 60px 120px -40px rgba(0,0,0,.9), 0 0 0 1px rgba(255,255,255,.08); }
+.retrato .marco img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 12%; transform: scale(1.06); transition: transform 1.4s var(--ease); }
+.retrato:hover .marco img { transform: scale(1); }
+.retrato .marco::after { content: ""; position: absolute; inset: 0; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12), inset 0 -40px 60px -30px rgba(5,5,10,.5); }
+.retrato .aro { position: absolute; inset: -12px; border-radius: 50%; border: 1px solid rgba(255,255,255,.1); }
+.retrato .aro::after { content: ""; position: absolute; inset: -1px; border-radius: 50%; background: conic-gradient(from var(--ang, 0deg), transparent 0 75%, rgba(92,225,185,.9) 92%, transparent); -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 2px), #000 calc(100% - 1px)); mask: radial-gradient(closest-side, transparent calc(100% - 2px), #000 calc(100% - 1px)); animation: gira 6s linear infinite; }
+.retrato svg.orb { position: absolute; inset: -14%; width: 128%; height: 128%; overflow: visible; pointer-events: none; }
+.retrato svg.orb ellipse { fill: none; stroke: rgba(255,255,255,.14); stroke-width: 1.2; }
+.retrato svg.orb circle { fill: #fff; filter: drop-shadow(0 0 8px #9fe8ff); }
+.chip { position: absolute; display: flex; align-items: center; gap: 8px; padding: 10px 15px; border-radius: 14px; background: rgba(14,14,24,.78); border: 1px solid var(--line); backdrop-filter: blur(14px); font-size: 13.5px; font-weight: 700; box-shadow: 0 24px 50px -20px #000; animation: flotar 6s ease-in-out infinite; }
+.chip .ms { color: var(--menta); }
+.chip.c1 { left: -14%; top: 6%; }
+.chip.c2 { right: -12%; bottom: 8%; animation-delay: -3s; }
+@keyframes flotar { 50% { transform: translateY(-10px); } }
+.yo h2 { font-size: clamp(44px, 5.6vw, 86px); margin: 18px 0 22px; }
+.yo p.txt { color: #C9CBDA; font-size: 19px; max-width: 560px; }
+.yo .redes { justify-content: flex-start; margin-top: 30px; }
+.yo .nota { color: var(--dim); font-size: 14px; margin-top: 18px; font-style: italic; }
+.cafe { margin-top: 38px; display: flex; gap: 20px; align-items: center; padding: 22px 24px; max-width: 560px; }
+.cafe .tz { width: 54px; height: 54px; flex: 0 0 auto; border-radius: 16px; background: rgba(255,94,91,.12); display: grid; place-items: center; }
+.cafe .tz .ms { color: #FF7A6B; font-size: 28px; }
+.cafe b { display: block; font-size: 18px; }
+.cafe span { color: var(--mut); font-size: 14.5px; }
+.cafe .btn { margin-left: auto; height: 44px; padding: 0 18px; font-size: 14.5px; flex: 0 0 auto; }
+@media (max-width: 900px) { .yo { grid-template-columns: 1fr; } .chip.c1 { left: 0; } .chip.c2 { right: 0; } .cafe { flex-wrap: wrap; } .cafe .btn { margin-left: 0; } }
+
+/* ---------- 8. Descargar ---------- */
+#descargar { padding: 14vh 0; text-align: center; position: relative; }
+#descargar .caja { position: relative; max-width: 880px; margin: 0 auto; padding: 70px 40px; border-radius: 36px; }
+#descargar .caja::before { background: radial-gradient(500px circle at var(--mx, 50%) var(--my, 0%), rgba(106,92,255,.25), transparent 60%); opacity: 1; }
+.anillo { position: absolute; inset: -1px; border-radius: inherit; padding: 1.5px; background: conic-gradient(from var(--ang, 0deg), transparent 0 72%, rgba(255,255,255,.55) 86%, transparent); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; animation: gira 5s linear infinite; pointer-events: none; }
+@property --ang { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+@keyframes gira { to { --ang: 360deg; } }
+#descargar .datos { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; margin: 26px 0 34px; }
+#descargar .datos span { font-size: 13.5px; font-weight: 600; padding: 7px 13px; border-radius: 99px; background: rgba(255,255,255,.05); border: 1px solid var(--line); color: #D4D6E4; }
+#descargar .acc { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<div class="boceto"><b>Boceto B</b> · Átomo <a href="index.html">ver los tres</a></div>
+
+<nav class="nav">
+  <a class="logo" href="#"><img src="media/logo.png" alt="">Quantum Linux</a>
+  <a class="l" href="#nuevo">Novedades</a><a class="l" href="#pasos">Instalar</a><a class="l" href="#comunidad">Comunidad</a><a class="l" href="#sobre-mi">Sobre mí</a>
+  <a class="btn pri" href="#descargar" data-magnet=".2"><span class="ms">download</span>Descargar</a>
+</nav>
+
+<!-- 1. Gancho -->
+<header class="hero">
+  <div class="aurora"><i></i><i></i><i></i></div><div class="ruido"></div>
+  <canvas id="atomo"></canvas>
+  <span class="kick" data-rev style="--d:100"><i>3.0</i>Quantum Linux «Quásar» · <b>ya disponible</b></span>
+  <h1 style="margin-top:24px">Cambiar de Windows<br><span class="cambia"><span class="viejo">da miedo.</span><span class="nuevo" id="nuevo-t">es fácil.</span></span></h1>
+  <p class="sub" data-rev style="--d:2100">Quantum se ve y se usa como lo que ya conoces. Tus programas de Windows, tus juegos y tus archivos vienen contigo.</p>
+  <div class="acc" data-rev style="--d:2300">
+    <a class="btn pri" href="#descargar" data-magnet><span class="ms">download</span>Descargar gratis</a>
+    <a class="btn sec" href="#nuevo" data-magnet><span class="ms">auto_awesome</span>Lo nuevo de la 3.0</a>
+  </div>
+  <div class="pildoras" data-rev style="--d:2500"><span><span class="ms">check_circle</span>Gratis y sin anuncios</span><span><span class="ms">check_circle</span>Steam y Proton listos</span><span><span class="ms">check_circle</span>Se instala desde Windows</span></div>
+</header>
+
+<!-- 2. Pruébalo -->
+<section id="plano">
+  <div class="brillo-d"></div>
+  <div class="wrap cab-p">
+    <h2 data-split="words">No te lo contamos. <span class="grad">Pruébalo.</span></h2>
+    <p data-rev style="--d:250">Este es el escritorio de Quantum 3.0, aquí mismo. Haz clic derecho, arrastra los íconos, ábrelos con doble clic o pídele algo a Shade.</p>
+  </div>
+  <div class="marco-demo"><div class="ven" id="venPlano"><div class="bar">Quantum 3.0<span class="vivo"><i></i>en vivo</span><span>— ▢ ✕</span></div><div class="demo" id="demo"></div></div></div>
+  <div class="probar wrap" data-rev>
+    <button data-demo="menu"><span class="ms">right_click</span>Clic derecho de cristal</button>
+    <button data-demo="malla"><span class="ms">drag_pan</span>La malla al arrastrar</button>
+    <button data-demo="shade"><span class="ms">auto_awesome</span>Shade · Super + H</button>
+    <button data-demo="exe"><span class="ms">sports_bar</span>Un .exe con Beer</button>
+    <button data-demo="inicio"><span class="ms">apps</span>Menú de Inicio</button>
+    <small>o úsalo tú: también funcionan Supr, F2, Enter y Esc</small>
+  </div>
+</section>
+
+<!-- 3. Novedades -->
+<section id="nuevo">
+  <div class="wrap">
+    <div class="titulo">
+      <span class="kick" data-rev><i>3.0</i>Quásar</span>
+      <h2 data-split="words">Todo lo nuevo, <span class="grad">en una actualización.</span></h2>
+      <p data-rev style="--d:300">Si ya tienes Quantum, te llega solo. Si no, empieza aquí.</p>
+    </div>
+    <div class="grid">
+      <article class="spot card g1" data-rev data-tilt="3"><div class="med"><video data-auto src="media/shade.mp4" poster="media/shade.webp"></video></div><h3><span class="ms">auto_awesome</span>Shade, la IA de Quantum</h3><p>Le pides algo con tus palabras y, antes de cambiar algo, siempre te pregunta. Corre en tu PC, sin internet.</p></article>
+      <article class="spot card g2" data-rev data-tilt="3" style="--d:100"><div class="med"><img src="media/beer.webp" alt=""></div><h3><span class="ms">sports_bar</span>Beer, nuestro Wine</h3><p>Programas de Windows (.exe) con doble clic, sin configurar nada.</p></article>
+      <article class="spot card g3" data-rev data-tilt="3"><div class="med"><video data-auto src="media/act.mp4" poster="media/act.webp"></video></div><h3><span class="ms">system_update_alt</span>Actualizaciones</h3><p>Ves qué llega y en qué etapa va.</p></article>
+      <article class="spot card g4" data-rev data-tilt="3" style="--d:100"><div class="med"><video data-auto src="media/malla.mp4" poster="media/malla.webp"></video></div><h3><span class="ms">grid_view</span>Cristal</h3><p>Clic derecho nuevo y una malla que muestra dónde cae el ícono.</p></article>
+      <article class="spot card g5" data-rev data-tilt="3" style="--d:200"><div class="med"><video data-auto src="media/foton.mp4" poster="media/foton.webp"></video></div><h3><span class="ms">sports_esports</span>Fotón renovado</h3><p>Tu juego llena la ventana.</p></article>
+      <article class="spot card g6" data-rev data-tilt="3"><div class="med"><video data-auto src="media/store.mp4" poster="media/store.webp"></video></div><h3><span class="ms">storefront</span>Quantum Store renovada</h3><p>Encuentra apps por lo que quieres hacer, no solo por su nombre.</p></article>
+      <article class="spot card g7" data-rev data-tilt="3" style="--d:100"><div class="med"><img src="media/quasar-poster.webp" alt=""></div><h3><span class="ms">blur_circular</span>Fondo Quásar</h3><p>Un agujero negro rojo que curva la luz a su alrededor.</p></article>
+    </div>
+  </div>
+</section>
+
+<!-- 4. Cinta -->
+<div class="cinta" aria-hidden="true">
+  <div class="fila" id="f1"></div>
+  <div class="fila r" id="f2"></div>
+</div>
+
+<!-- 5. Pasos -->
+<section id="pasos">
+  <div class="pin">
+    <div class="wrap in2">
+      <div>
+        <h2 data-split="words" style="font-size:clamp(38px,4.6vw,66px);margin-bottom:30px">Así de <span class="grad">fácil.</span></h2>
+        <ol class="lista" id="lista">
+          <svg viewBox="0 0 4 100" preserveAspectRatio="none"><line x1="2" y1="0" x2="2" y2="100" stroke="rgba(255,255,255,.1)" stroke-width="4"/><line id="linea" x1="2" y1="0" x2="2" y2="100" stroke="#4FD8FF" stroke-width="4" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1"/><defs><linearGradient id="gl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4FD8FF"/><stop offset=".5" stop-color="#6A5CFF"/><stop offset="1" stop-color="#B14DFF"/></linearGradient></defs></svg>
+          <li><b>1</b><h3>Descárgalo.</h3><p>Una ISO de 4,8 GB, gratis. O el instalador para Windows.</p></li>
+          <li><b>2</b><h3>Elige qué quieres.</h3><p>Navegador, oficina, juegos y los modelos de Shade, durante la instalación.</p></li>
+          <li><b>3</b><h3>Actualízalo sin miedo.</h3><p>Antes de cada actualización se guarda una copia del sistema.</p></li>
+        </ol>
+      </div>
+      <div class="pantalla">
+        <div class="ven"><div class="bar">Quantum 3.0<span>— ▢ ✕</span></div><img src="media/escritorio.webp" alt=""></div>
+        <div class="ven"><div class="bar">Instalar Quantum<span>— ▢ ✕</span></div><img src="media/instalador.webp" alt=""></div>
+        <div class="ven"><div class="bar">Actualizaciones<span>— ▢ ✕</span></div><img src="media/act.webp" alt=""></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+
+<!-- 6. Comunidad -->
+<section id="comunidad">
+  <div class="wrap">
+    <div class="cab">
+      <span class="kick" data-rev><i><span class="ms" style="font-size:13px">favorite</span></i>Créditos</span>
+      <h2 data-split="words" style="margin-top:22px">Hecho con <span class="grad">la comunidad.</span></h2>
+      <p data-rev style="--d:300">Quantum no lo hace una empresa. Lo hacen estas personas, junto a quienes lo prueban y lo comparten cada semana.</p>
+    </div>
+    <div class="equipo" id="equipo"></div>
+        <div class="redes" data-rev style="--d:150">
+      <a class="btn sec" href="https://www.tiktok.com/@quantum.os" target="_blank" rel="noopener" data-magnet=".15"><span class="ms">play_circle</span>TikTok @quantum.os</a>
+      <a class="btn sec" href="https://github.com/QuantumLinux-arch" target="_blank" rel="noopener" data-magnet=".15"><span class="ms">code</span>GitHub</a>
+    </div>
+    <div class="libre" data-rev>
+      <h3>Construido sobre software libre</h3>
+      <div class="chips"><a href="https://archlinux.org" target="_blank" rel="noopener">Arch Linux</a><a href="https://wayfire.org" target="_blank" rel="noopener">Wayfire</a><a href="https://quickshell.org" target="_blank" rel="noopener">Quickshell</a><a href="https://calamares.io" target="_blank" rel="noopener">Calamares</a><a href="https://waydro.id" target="_blank" rel="noopener">Waydroid</a><a href="https://github.com/InioX/matugen" target="_blank" rel="noopener">matugen</a><a href="https://github.com/PapirusDevelopmentTeam/papirus-icon-theme" target="_blank" rel="noopener">Papirus</a><a href="https://fonts.google.com/icons" target="_blank" rel="noopener">Material Symbols</a><a href="https://rsms.me/inter/" target="_blank" rel="noopener">Inter</a><a href="https://cachyos.org" target="_blank" rel="noopener">CachyOS</a></div>
+    </div>
+  </div>
+</section>
+
+<!-- 7. Sobre mí -->
+<section id="sobre-mi">
+  <div class="wrap yo">
+    <div class="retrato" data-rev>
+      <svg class="orb" viewBox="-100 -100 200 200" aria-hidden="true">
+        <ellipse id="o1" rx="96" ry="34" transform="rotate(-24)"/><ellipse id="o2" rx="96" ry="34" transform="rotate(36)"/>
+        <circle id="e1" r="2.4"/><circle id="e2" r="2"/>
+      </svg>
+      <div class="aro"></div><div class="marco" data-tilt="6"><img src="media/beako.webp" alt="Foto de perfil de Telmo: Beatrice"></div>
+      <div class="chip c1"><span class="ms">rocket_launch</span>Creador de Quantum Linux</div>
+      <div class="chip c2"><span class="ms">visibility</span>Beatrice vigila esta página</div>
+    </div>
+    <div>
+      <span class="kick" data-rev><i><span class="ms" style="font-size:13px">person</span></i>Sobre mí</span>
+      <h2 data-split="words">Hola, <span class="grad">soy Telmo.</span></h2>
+      <p class="txt" data-rev style="--d:200">Hago Quantum para que pasarse de Windows sea fácil y para jugar sin complicarse. Lo construyo en mi tiempo libre, junto a la comunidad que lo prueba y lo mejora cada semana. Si te gusta, compártelo: eso ayuda muchísimo.</p>
+      <div class="redes" data-rev style="--d:320">
+        <a class="btn sec" href="https://www.tiktok.com/@quantum.os" target="_blank" rel="noopener" data-magnet=".15"><span class="ms">play_circle</span>@quantum.os</a>
+        <a class="btn sec" href="https://discord.gg/cKzypYQsM" target="_blank" rel="noopener" data-magnet=".15"><span class="ms">forum</span>Discord</a>
+        <a class="btn sec" href="https://github.com/QuantumLinux-arch" target="_blank" rel="noopener" data-magnet=".15"><span class="ms">code</span>QuantumLinux-arch</a>
+      </div>
+      <p class="nota" data-rev style="--d:400">Y Beatrice vigila esta página desde la foto… supongo.</p>
+      <div class="spot cafe" data-rev style="--d:480">
+        <div class="tz"><span class="ms">coffee</span></div>
+        <div><b>Invítame un café</b><span>Quantum es gratis y siempre lo será. Si quieres que siga creciendo, apóyalo en Ko-fi.</span></div>
+        <a class="btn pri" href="https://ko-fi.com/quantumlinux" target="_blank" rel="noopener" data-magnet=".2">Apoyar</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 8. Descargar -->
+<section id="descargar">
+  <div class="wrap">
+    <div class="spot caja" data-rev><span class="anillo"></span>
+      <span class="kick"><i>3.0</i>Quásar · 1 de enero de 2027</span>
+      <h2 style="margin-top:24px">Tu PC, <span class="grad">mejor.</span></h2>
+      <div class="datos"><span>ISO de 4,8 GB</span><span>UEFI y BIOS</span><span>Arranque seguro</span><span>Se actualiza sola</span><span>4 GB de RAM (8 recomendado)</span></div>
+      <div class="acc"><a class="btn pri" href="#" data-magnet><span class="ms">download</span>Descargar ISO</a><a class="btn sec" href="#" data-magnet><span class="ms">install_desktop</span>Instalar desde Windows</a></div>
+    </div>
+  </div>
+</section>
+
+<section class="cierre" data-in>
+  <div>
+    <div class="estrella"><div class="rayo"></div><svg viewBox="-100 -100 200 200"><path d="M0,-96 Q11,-11 96,0 Q11,11 0,96 Q-11,11 -96,0 Q-11,-11 0,-96Z"/></svg><img src="media/logo.png" alt="Quantum Linux"></div>
+    <h2 class="t1">Quantum Linux</h2>
+    <p class="sub t2" style="margin:14px auto 30px">Como Windows, pero mejor. Hecho con la comunidad.</p>
+    <div class="acc"><a class="btn pri" href="#descargar" data-magnet><span class="ms">download</span>Descargar gratis</a></div>
+  </div>
+</section>
+<footer class="pie"><div class="wrap"><span>Quantum Linux 3.0 «Quásar»</span><span>quantumlinux-arch.github.io</span></div></footer>
+
+<script src="media/quasar.js"></script>
+<script src="qweb.js"></script>
+<script src="escritorio.js"></script>
+<script>
+const $ = s => document.querySelector(s);
+// letras de «es fácil.» con el degradado repartido a lo ancho de la palabra
+(() => { const el = $('#nuevo-t'), t = el.textContent; el.textContent = ''; [...t].forEach((c, i) => { const s = document.createElement('span'); s.className = 'c'; s.textContent = c === ' ' ? '\u00a0' : c; s.style.setProperty('--i', i); el.append(s); }); })();
+Q.iniciar();
+requestAnimationFrame(() => { const el = $('#nuevo-t'), W = el.offsetWidth; el.querySelectorAll('.c').forEach(s => { s.style.setProperty('--ancho', W + 'px'); s.style.setProperty('--x', s.offsetLeft + 'px'); }); });
+
+// 1. El golpe: se tacha «da miedo», entra «es fácil.» y el átomo toma color.
+const at = new Q.Atomo($('#atomo'), { luz: 0, giro: 10 });
+setTimeout(() => document.body.classList.add('tacha'), 1100);
+setTimeout(() => {
+  document.body.classList.add('color');
+  const t0 = performance.now(), f = n => { at.luz = Q.ease.out(Q.clamp((n - t0) / 900)); if (at.luz < 1) requestAnimationFrame(f); }; requestAnimationFrame(f);
+}, 1650);
+
+// 2. El escritorio de verdad: llega inclinado y se endereza al entrar en pantalla
+const demo = Escritorio($('#demo'));
+document.querySelectorAll('[data-demo]').forEach(b => b.addEventListener('click', () => demo.demos[b.dataset.demo]()));
+const venP = $('#venPlano');
+const inclinar = () => { const r = venP.getBoundingClientRect(), u = Q.ease.out(Q.clamp(1 - (r.top - innerHeight * .12) / (innerHeight * .75))); venP.style.transform = u >= 1 ? '' : `rotateX(${(1 - u) * 32}deg) scale(${.86 + u * .14}) translateY(${(1 - u) * 60}px)`; requestAnimationFrame(inclinar); };
+requestAnimationFrame(inclinar);
+
+// 4. La cinta
+const cosas = [['auto_awesome', 'Shade'], ['sports_bar', 'Beer'], ['sports_esports', 'Fotón'], ['storefront', 'Quantum Store'], ['android', 'Apps de Android'], ['widgets', 'Widgets'], ['smartphone', 'Quantum Link'], ['print', 'Impresoras'], ['mood', 'Panel de emojis'], ['self_improvement', 'Modos'], ['security', 'Antivirus'], ['health_and_safety', 'Quantum Salud'], ['palette', 'Galería de estilos'], ['dark_mode', 'Modo oscuro'], ['translate', 'Tres idiomas'], ['verified_user', 'Arranque seguro']];
+const fila = (el, l) => { const h = l.map(([i, t]) => `<span><span class="ms">${i}</span>${t}</span>`).join(''); el.innerHTML = h + h; };
+fila($('#f1'), cosas.slice(0, 8)); fila($('#f2'), cosas.slice(8));
+
+// 5. Pasos: la línea se dibuja y cambia la pantalla
+const items = [...document.querySelectorAll('#lista li')], pant = [...document.querySelectorAll('.pantalla .ven')];
+Q.escena($('#pasos'), p => {
+  const q = Q.map(p, .05, .9); $('#linea').style.strokeDashoffset = 1 - q;
+  const k = Math.min(2, Math.floor(q * 3)); items.forEach((li, i) => li.classList.toggle('act', i <= k)); pant.forEach((v, i) => v.classList.toggle('act', i === k));
+});
+
+// 6. Colaboradores (Telmo tiene su propia sección más abajo)
+const gente = [
+  { n: 'Lauty', r: 'Multiusos', t: 'Primer colaborador oficial. Creó el Discord de Quantum y ayuda en todo lo que haga falta.', f: 'media/lauty.webp', l: 'https://discord.gg/cKzypYQsM' },
+  { n: 'Naoko', r: 'Soporte y comunidad', t: 'Ayuda en el Discord: responde dudas, atiende los tickets y acompaña a quienes llegan a Quantum.', f: 'media/naoko.webp', l: 'https://discord.gg/cKzypYQsM' },
+  { n: 'Yzz', r: 'Dev del servidor', t: 'Mejoró el servidor de Discord de Quantum con su experiencia y lo dejó mucho más ordenado y profesional.', i: 'Y', l: 'https://discord.gg/cKzypYQsM' },
+  { n: 'Interactive proyects', r: 'Diseño web y Aurora', t: 'Mejoró esta página y adaptó MacShell a Quantum: así nació Aurora, el quinto estilo del escritorio.', f: 'media/interactive-proyects.webp' },
+  { n: '0-ss', r: 'Creó MacShell', t: 'Creador de MacShell, la base de Aurora. Gracias por compartirlo con licencia libre.', i: '0', l: 'https://github.com/0-ss/MacShell' },
+  { n: 'ilyamiro', r: 'Inspiró Serpantium', t: 'Creador de Serpantinum, el escritorio que inspiró a Serpantium.', f: 'media/ilyamiro.webp', l: 'https://www.tiktok.com/@ilyamiro.dev' },
+];
+$('#equipo').innerHTML = gente.map((g, i) => `<${g.l ? `a href="${g.l}" target="_blank" rel="noopener"` : 'div'} class="spot pc" data-rev data-tilt="5" style="--d:${(i % 3) * 110}"><div class="av">${g.f ? `<img src="${g.f}" alt="">` : `<span class="ini">${g.i}</span>`}</div><span class="rol">${g.r}</span><h3>${g.n}</h3><p>${g.t}</p>${g.l ? '<span class="ir"><span class="ms">arrow_forward</span></span>' : ''}</${g.l ? 'a' : 'div'}>`).join('')
+  + `<div class="spot pc tu" data-rev><div class="caras">${gente.map(g => g.f ? `<span style="background-image:url(${g.f})"></span>` : `<span>${g.i}</span>`).join('')}<span style="background:#F4F5FA;color:#08080E">+</span></div><div><h3>¿Y tú?</h3><p style="margin:0">Prueba, reporta y comparte: cada idea en TikTok y Discord decide qué llega en la próxima versión.</p></div><a class="btn pri" href="https://discord.gg/cKzypYQsM" target="_blank" rel="noopener" data-magnet=".2"><span class="ms">forum</span>Únete al Discord</a></div>`;
+Q.revelar($('#equipo')); Q.interaccion($('#equipo'));
+
+// 7. Dos electrones que dan vueltas alrededor de tu foto
+const e1 = $('#e1'), e2 = $('#e2');
+const orbFoto = now => {
+  const t = now / 1000, p = (a, g) => { const x0 = Math.cos(a) * 96, y0 = Math.sin(a) * 34, G = g * Math.PI / 180; return [x0 * Math.cos(G) - y0 * Math.sin(G), x0 * Math.sin(G) + y0 * Math.cos(G)]; };
+  const [x1, y1] = p(t * .9, -24), [x2, y2] = p(-t * .7 + 2, 36);
+  e1.setAttribute('cx', x1); e1.setAttribute('cy', y1); e2.setAttribute('cx', x2); e2.setAttribute('cy', y2);
+  requestAnimationFrame(orbFoto);
+};
+requestAnimationFrame(orbFoto);
+</script>
+</body>
+</html>

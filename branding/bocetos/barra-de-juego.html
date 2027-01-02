@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Barra de juego · boceto</title>
+<style>
+@font-face{font-family:Manrope;src:url(/home/telmop/dev/GHE/estilo-nimbus/fonts/manrope.woff2) format('woff2');font-weight:200 800}
+@font-face{font-family:Inter;src:url(/home/telmop/dev/GHE/estilo-nimbus/fonts/inter.woff2) format('woff2');font-weight:100 900}
+@font-face{font-family:JBM;src:url(/home/telmop/dev/GHE/estilo-nimbus/fonts/jbmono.woff2) format('woff2');font-weight:100 800}
+:root{
+ /* Nimbus con acentos pastel: lila y celeste */
+ --night:#0d0c16;--panel:rgba(22,20,36,.86);--panel-2:#221f36;--panel-3:#2d2946;--line:rgba(255,255,255,.07);
+ --lila:#c3b1ff;--lila-2:#d8ccff;--cele:#a6dcff;--cele-2:#c6eaff;--ink:#17142a;
+ --lila-soft:rgba(195,177,255,.14);--cele-soft:rgba(166,220,255,.14);
+ --fg:#eeebfa;--fg-2:#cbc6e2;--muted:#9a94b8;--rosa:#ffb3c7;
+ --grad:linear-gradient(135deg,#a6dcff,#c3b1ff);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{width:1920px;background:#07060c;color:var(--fg);font:14px/1.45 Inter;padding:40px 48px 60px}
+h1{font:800 44px Manrope;letter-spacing:-.01em}
+h1 span{background:var(--grad);-webkit-background-clip:text;color:transparent}
+.lead{color:var(--muted);font-size:17px;margin-top:6px;max-width:1350px}
+.lbl{font:500 12.5px JBM;color:var(--muted);margin:30px 0 10px}.lbl b{color:var(--lila);font-weight:500}
+/* la pantalla del juego */
+.screen{position:relative;width:1824px;height:1026px;border-radius:18px;overflow:hidden;box-shadow:0 30px 90px rgba(0,0,0,.6)}
+.game{position:absolute;inset:0;background:
+  radial-gradient(60% 50% at 70% 30%,rgba(255,170,120,.55),transparent 60%),
+  linear-gradient(180deg,#2b2a5e 0%,#5a3d78 38%,#c0728a 58%,#2a2140 59%,#1a1530 100%)}
+.game .sun{position:absolute;left:1180px;top:270px;width:180px;height:180px;border-radius:50%;background:radial-gradient(circle,#ffe9c4,#ffb27a 60%,transparent 62%);filter:blur(1px)}
+.game .mnt{position:absolute;bottom:420px;width:0;height:0;border-left:260px solid transparent;border-right:260px solid transparent;border-bottom:300px solid #3a2a55}
+.game .mnt.b{border-bottom-color:#2f2348}
+.game .road{position:absolute;left:50%;bottom:0;width:0;height:0;transform:translateX(-50%);border-left:520px solid transparent;border-right:520px solid transparent;border-bottom:420px solid #15112a}
+.game .car{position:absolute;left:820px;bottom:90px;width:190px;height:70px;border-radius:24px 24px 10px 10px;background:linear-gradient(#ff8fb0,#c8577e);box-shadow:0 18px 30px rgba(0,0,0,.5)}
+.game .hud{position:absolute;right:40px;bottom:34px;font:800 64px Manrope;color:#fff;text-shadow:0 4px 16px rgba(0,0,0,.6)}
+.game .hud small{font:600 20px Inter;opacity:.8;margin-left:6px}
+.dim{position:absolute;inset:0;background:rgba(8,6,18,.55);backdrop-filter:blur(6px)}
+/* estrellas tenues sobre el oscurecido */
+.stars{position:absolute;inset:0;pointer-events:none}
+/* barra superior */
+.bar{position:absolute;left:50%;top:26px;transform:translateX(-50%);display:flex;gap:10px;align-items:center}
+.pill{background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:8px;display:flex;align-items:center;gap:6px;box-shadow:0 20px 50px rgba(0,0,0,.45);backdrop-filter:blur(14px)}
+.brand{gap:10px;padding-right:16px}.brand .lg{width:38px;height:38px;border-radius:12px;background:var(--grad);display:grid;place-items:center}
+.brand b{font:700 15px Manrope;display:block}.brand small{font-size:11.5px;color:var(--muted)}
+.tb{display:flex;align-items:center;gap:8px;padding:9px 14px;border-radius:13px;font:600 13.5px Inter;color:var(--fg-2)}
+.tb svg{width:18px;height:18px;stroke:currentColor}
+.tb.on{background:var(--grad);color:var(--ink);box-shadow:0 6px 22px rgba(166,220,255,.25)}
+.stat{font:500 13px JBM;color:var(--muted);padding:0 12px}.stat b{color:var(--cele);font-weight:500}
+/* tarjetas (widgets) */
+.card{position:absolute;background:var(--panel);border:1px solid var(--line);border-radius:24px;padding:20px;box-shadow:0 30px 80px rgba(0,0,0,.5);backdrop-filter:blur(16px)}
+.ch{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+.ch .ib{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;background:var(--lila-soft)}
+.ch .ib svg{width:19px;height:19px;stroke:var(--lila)}
+.ch .ib.c{background:var(--cele-soft)}.ch .ib.c svg{stroke:var(--cele)}
+.ch h3{font:700 17px Manrope;flex:1}
+.ch .pin{width:30px;height:30px;border-radius:10px;display:grid;place-items:center;background:var(--panel-2)}
+.ch .pin svg{width:15px;height:15px;stroke:var(--muted)}
+.fps{display:flex;align-items:flex-end;gap:10px}
+.fps b{font:800 72px Manrope;line-height:.9;background:var(--grad);-webkit-background-clip:text;color:transparent}
+.fps span{font:600 15px Inter;color:var(--muted);margin-bottom:8px}
+.spark{height:62px;margin:10px 0 14px}
+.mets{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.met{background:var(--panel-2);border-radius:16px;padding:12px 14px}
+.met .k{font:600 11.5px Inter;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+.met .v{font:700 22px Manrope;margin-top:2px}.met .v small{font:500 12px JBM;color:var(--muted);margin-left:4px}
+.met .bar0{height:6px;border-radius:3px;background:var(--panel-3);margin-top:8px;overflow:hidden}.met .bar0 i{display:block;height:100%;border-radius:3px;background:var(--grad)}
+.met .t{font:500 12px JBM;color:var(--rosa);float:right;margin-top:4px}
+.acts{display:flex;flex-direction:column;gap:10px}
+.act{display:flex;align-items:center;gap:14px;background:var(--panel-2);border-radius:16px;padding:12px 14px}
+.act .ic{width:42px;height:42px;border-radius:13px;display:grid;place-items:center;background:var(--panel-3);flex:none}
+.act .ic svg{width:20px;height:20px;stroke:var(--fg)}
+.act b{font:700 15px Manrope;display:block}.act small{font-size:12.5px;color:var(--muted)}
+.act .key{margin-left:auto;font:500 12px JBM;color:var(--muted);background:var(--panel-3);padding:5px 9px;border-radius:8px}
+.act.hi{background:linear-gradient(135deg,rgba(166,220,255,.18),rgba(195,177,255,.18));outline:1px solid rgba(195,177,255,.35)}
+.act.hi .ic{background:var(--grad)}.act.hi .ic svg{stroke:var(--ink)}
+.rec{display:inline-flex;align-items:center;gap:6px;font:600 11.5px Inter;color:var(--cele);margin-top:2px}
+.rec i{width:8px;height:8px;border-radius:50%;background:var(--cele);box-shadow:0 0 10px var(--cele)}
+.thumbs{display:flex;gap:8px;margin-top:12px}
+.thumbs div{flex:1;height:64px;border-radius:12px;background:linear-gradient(135deg,#5a3d78,#c0728a);position:relative;overflow:hidden}
+.thumbs div span{position:absolute;right:6px;bottom:5px;font:500 10.5px JBM;color:#fff;background:rgba(0,0,0,.45);padding:2px 6px;border-radius:6px}
+.mix{display:flex;flex-direction:column;gap:16px}
+.ch2{display:flex;align-items:center;gap:12px}
+.ch2 .ai{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;flex:none;font:800 14px Manrope;color:var(--ink)}
+.ch2 .nm{width:84px}.ch2 .nm b{font:700 14px Manrope;display:block}.ch2 .nm small{font-size:11.5px;color:var(--muted)}
+.sl{flex:1;height:8px;border-radius:4px;background:var(--panel-3);position:relative}
+.sl b{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:var(--grad)}
+.sl i{position:absolute;top:50%;width:20px;height:20px;margin:-10px 0 0 -10px;border-radius:50%;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.5)}
+.ch2 .pc{font:500 12.5px JBM;color:var(--fg-2);width:40px;text-align:right}
+.dnd{display:flex;align-items:center;gap:14px;background:var(--panel-2);border-radius:16px;padding:14px;margin-top:16px}
+.dnd b{font:700 15px Manrope;display:block}.dnd small{font-size:12.5px;color:var(--muted)}
+.sw{margin-left:auto;width:46px;height:27px;border-radius:14px;background:var(--grad);position:relative;flex:none}
+.sw::after{content:'';position:absolute;right:3px;top:3px;width:21px;height:21px;border-radius:50%;background:var(--ink)}
+.hint{position:absolute;left:50%;bottom:26px;transform:translateX(-50%);font:500 13px JBM;color:var(--muted);background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:8px 16px}
+.hint b{color:var(--lila);font-weight:500}
+/* cerrada */
+.mini{position:absolute;left:28px;top:24px;display:flex;gap:14px;align-items:center;background:rgba(14,12,26,.62);border:1px solid var(--line);border-radius:16px;padding:10px 16px;font:500 14px JBM;color:var(--fg-2);backdrop-filter:blur(10px)}
+.mini b{font:800 22px Manrope;background:var(--grad);-webkit-background-clip:text;color:transparent}
+.mini .sep{width:1px;height:18px;background:var(--line)}
+.toast{position:absolute;right:30px;top:24px;display:flex;align-items:center;gap:14px;background:var(--panel);border:1px solid rgba(195,177,255,.3);border-radius:18px;padding:12px 18px 12px 12px;box-shadow:0 20px 50px rgba(0,0,0,.5);backdrop-filter:blur(14px)}
+.toast .tv{width:84px;height:48px;border-radius:10px;background:linear-gradient(135deg,#5a3d78,#c0728a)}
+.toast b{font:700 15px Manrope;display:block}.toast small{font-size:12.5px;color:var(--muted)}
+.notes{margin-top:30px;display:grid;grid-template-columns:repeat(3,1fr);gap:24px}
+.note{background:#14121f;border-radius:24px;padding:22px 26px;font-size:14.5px;color:var(--fg-2)}
+.note h4{font:700 18px Manrope;color:var(--fg);margin-bottom:10px}
+.note ul{padding-left:18px;display:flex;flex-direction:column;gap:6px}
+.note b{color:var(--lila);font-weight:600}
+svg.i{fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+</style></head><body>
+<h1>Barra de juego <span>· Quantum × MoonOS</span></h1>
+<div class="lead">Boceto. Se abre con <b style="color:var(--lila)">Super + G</b> encima de cualquier juego: el juego se oscurece y aparecen los widgets. Estilo Nimbus (paneles flotantes, todo suave) con acentos pastel lila y celeste. Cada widget se puede fijar para que quede visible con la barra cerrada.</div>
+
+<div class="lbl">pantalla <b>1 · barra abierta</b> (Super + G)</div>
+<div class="screen" id="s1"></div>
+<div class="lbl">pantalla <b>2 · barra cerrada</b> · contador fijado y aviso de clip guardado</div>
+<div class="screen" id="s2"></div>
+
+<div class="notes">
+ <div class="note"><h4>De dónde sale cada cosa</h4><ul>
+  <li><b>FPS:</b> MangoHud (ya viene en Quantum), leído por su registro, sin dibujar nada encima del juego.</li>
+  <li><b>CPU, GPU, RAM y temperatura:</b> /proc y los sensores del sistema (hwmon).</li>
+  <li><b>Últimos 30 s:</b> gpu-screen-recorder en modo «replay»: graba en la tarjeta gráfica, casi sin costo.</li></ul></div>
+ <div class="note"><h4>Audio y No molestar</h4><ul>
+  <li><b>Volumen por app:</b> PipeWire (cada app es una corriente de audio: juego, Discord, música).</li>
+  <li><b>No molestar:</b> silencia las notificaciones mientras juegas; en Quantum, las del escritorio.</li>
+  <li><b>Capturas:</b> se guardan en Imágenes/Capturas y Videos/Clips.</li></ul></div>
+ <div class="note"><h4>Para que funcione en los dos sistemas</h4><ul>
+  <li>App propia en <b>Qt 6 + QML</b> con <b>layer-shell</b>: se dibuja sobre los juegos en pantalla completa en Wayland (Wayfire, Hyprland, KDE…).</li>
+  <li>Sin depender del escritorio: el atajo se registra en cada sistema.</li>
+  <li>Quantum es <b>Arch Linux + Wayfire (Wayland)</b>.</li></ul></div>
+</div>
+
+<script>
+const I={gauge:'<path d="M12 14l4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>',cam:'<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
+ vol:'<path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>',moon:'<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+ pin:'<path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>',
+ rew:'<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/>',dot:'<circle cx="12" cy="12" r="6"/>',img:'<rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.09-3.09a2 2 0 0 0-2.82 0L6 21"/>',
+ check:'<path d="M20 6 9 17l-5-5"/>'};
+const ic=n=>`<svg class="i" viewBox="0 0 24 24">${I[n]}</svg>`;
+const game=`<div class="game"><div class="sun"></div><div class="mnt" style="left:80px"></div><div class="mnt b" style="left:420px;bottom:400px"></div><div class="mnt" style="left:1300px;bottom:410px"></div><div class="mnt b" style="left:1520px"></div><div class="road"></div><div class="car"></div><div class="hud">186<small>km/h</small></div></div>`;
+// gráfico de FPS
+let pts=[];for(let i=0;i<=60;i++){const v=138+Math.sin(i*.6)*5+Math.sin(i*1.7)*3+(i>38&&i<42?-18:0);pts.push([i*(390/60),62-(v-100)/60*62]);}
+const spark=`<svg class="spark" width="390" height="62" viewBox="0 0 390 62"><defs><linearGradient id="sg" x1="0" x2="1"><stop offset="0" stop-color="#a6dcff"/><stop offset="1" stop-color="#c3b1ff"/></linearGradient>
+ <linearGradient id="sf" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="rgba(195,177,255,.35)"/><stop offset="1" stop-color="rgba(195,177,255,0)"/></linearGradient></defs>
+ <path d="M${pts.map(p=>p.join(',')).join(' L')} L390,62 L0,62 Z" fill="url(#sf)"/><path d="M${pts.map(p=>p.join(',')).join(' L')}" fill="none" stroke="url(#sg)" stroke-width="2.5" stroke-linejoin="round"/></svg>`;
+const met=(k,v,u,p,t)=>`<div class="met"><div class="k">${k}${t?`<span class="t">${t}</span>`:''}</div><div class="v">${v}<small>${u}</small></div><div class="bar0"><i style="width:${p}%"></i></div></div>`;
+const chan=(n,s,c,l,p)=>`<div class="ch2"><span class="ai" style="background:${c}">${l}</span><div class="nm"><b>${n}</b><small>${s}</small></div><div class="sl"><b style="width:${p}%"></b><i style="left:${p}%"></i></div><span class="pc">${p} %</span></div>`;
+document.getElementById('s1').innerHTML=game+`<div class="dim"></div><canvas class="stars"></canvas>
+ <div class="bar"><div class="pill brand"><span class="lg">${ic('gauge').replace('class="i"','class="i" style="width:20px;height:20px;stroke:#17142a"')}</span><div><b>Barra de juego</b><small>Carreras Neón</small></div></div>
+  <div class="pill"><span class="tb on">${ic('gauge')}Rendimiento</span><span class="tb on">${ic('cam')}Capturas</span><span class="tb on">${ic('vol')}Audio</span><span class="tb">${ic('moon')}No molestar</span></div>
+  <div class="pill"><span class="stat"><b>21:14</b> · 86 %</span></div></div>
+ <div class="card" style="left:70px;top:130px;width:440px">
+  <div class="ch"><span class="ib">${ic('gauge')}</span><h3>Rendimiento</h3><span class="pin">${ic('pin')}</span></div>
+  <div class="fps"><b>142</b><span>FPS · 1 % bajo 118</span></div>${spark}
+  <div class="mets">${met('Procesador','38','%',38,'62 °C')}${met('Gráfica','71','%',71,'68 °C')}${met('Memoria','9,2','/ 16 GB',58)}${met('Video','5,1','/ 8 GB',64)}</div></div>
+ <div class="card" style="left:690px;top:130px;width:440px">
+  <div class="ch"><span class="ib c">${ic('cam')}</span><h3>Capturas</h3><span class="pin">${ic('pin')}</span></div>
+  <div class="acts">
+   <div class="act hi"><span class="ic">${ic('rew')}</span><div><b>Guardar los últimos 30 s</b><span class="rec"><i></i>Grabando en segundo plano</span></div><span class="key">Super Alt G</span></div>
+   <div class="act"><span class="ic">${ic('img')}</span><div><b>Captura de pantalla</b><small>Imágenes / Capturas</small></div><span class="key">Super Alt S</span></div>
+   <div class="act"><span class="ic">${ic('dot')}</span><div><b>Grabar</b><small>Hasta que la detengas</small></div><span class="key">Super Alt R</span></div></div>
+  <div class="thumbs"><div><span>0:30</span></div><div style="background:linear-gradient(135deg,#2b2a5e,#5a3d78)"><span>0:30</span></div><div style="background:linear-gradient(135deg,#c0728a,#ffb27a)"><span>png</span></div></div></div>
+ <div class="card" style="left:1310px;top:130px;width:444px">
+  <div class="ch"><span class="ib">${ic('vol')}</span><h3>Audio</h3><span class="pin">${ic('pin')}</span></div>
+  <div class="mix">${chan('Juego','Carreras Neón','linear-gradient(135deg,#ff8fb0,#c8577e)','J',80)}${chan('Discord','En llamada','#c3b1ff','D',55)}${chan('Música','Spotify','#a6dcff','M',30)}</div>
+  <div class="dnd"><span class="ic" style="width:42px;height:42px;border-radius:13px;display:grid;place-items:center;background:var(--panel-3)">${ic('moon').replace('class="i"','class="i" style="width:20px;height:20px;stroke:#c3b1ff"')}</span><div><b>No molestar</b><small>Silencia los avisos mientras juegas</small></div><span class="sw"></span></div></div>
+ <div class="hint">Super + G o Esc para volver al juego · <b>arrastra los widgets</b> para moverlos</div>`;
+document.getElementById('s2').innerHTML=game+`
+ <div class="mini"><b>142</b>FPS<span class="sep"></span>CPU 38 % · 62°<span class="sep"></span>GPU 71 % · 68°</div>
+ <div class="toast"><span class="tv"></span><div><b>Clip guardado</b><small>Últimos 30 s · Videos / Clips</small></div></div>`;
+document.querySelectorAll('canvas.stars').forEach(cv=>{cv.width=cv.parentElement.offsetWidth;cv.height=cv.parentElement.offsetHeight;const c=cv.getContext('2d');let s=5;const r=()=>(s=(s*16807)%2147483647)/2147483647;
+ for(let i=0;i<110;i++){const q=r();c.fillStyle=q<.6?`rgba(238,235,250,${.1+r()*.35})`:q<.8?'rgba(166,220,255,.5)':'rgba(195,177,255,.55)';c.beginPath();c.arc(r()*cv.width,r()*cv.height,.5+r()*1.3,0,6.3);c.fill();}});
+</script></body></html>

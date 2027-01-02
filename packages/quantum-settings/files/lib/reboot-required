@@ -6,7 +6,11 @@
 [ -d /run/archiso ] && exit 0          # en el USB en vivo no tiene sentido
 file=/run/quantum/reboot-required
 mkdir -p /run/quantum
-{ cat "$file" 2>/dev/null; cat; } | sed '/^$/d' | sort -u > "$file.new"
+# Solo lo que de verdad necesita reiniciar: kernel, drivers, sistema base, gestor de ventanas y escritorio.
+# Una app (Firefox, Steam, Calamares, la Tienda…) basta con volver a abrirla: no se avisa.
+need='^(linux|linux-zen|linux-lts|linux-hardened|linux-cachyos.*|linux-firmware.*|intel-ucode|amd-ucode|systemd|systemd-libs|glibc|dbus|dbus-broker|mesa|lib32-mesa|vulkan-.*|nvidia.*|lib32-nvidia-utils|wayfire|wf-config|quantum-wayfire-decor|quickshell|qt6-base|qt6-declarative|qt6-wayland|quantum-shell|quantum-desktop|quantum-settings|sddm|pipewire.*|wireplumber|networkmanager)$'
+{ cat "$file" 2>/dev/null; grep -E "$need"; } | sed '/^$/d' | sort -u > "$file.new"
+if [ ! -s "$file.new" ]; then rm -f "$file.new"; exit 0; fi
 mv -f "$file.new" "$file"
 chmod 644 "$file"
 exit 0

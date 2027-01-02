@@ -11,7 +11,7 @@ Window {
     minimumWidth: 900
     minimumHeight: 600
     visible: true
-    title: "Cronos"
+    title: tr.t("Cronos")
     color: theme.bg
 
     Theme { id: theme }
@@ -49,8 +49,8 @@ Window {
                     Image { source: assetsDir + "/quantum-cronos.svg"; sourceSize: Qt.size(84, 84); Layout.preferredWidth: 42; Layout.preferredHeight: 42 }
                     ColumnLayout {
                         spacing: 0
-                        T { text: "Cronos"; font.pixelSize: 26; font.weight: Font.Black }
-                        T { text: "Vuelve tu PC a cualquier momento"; color: theme.muted; font.pixelSize: 13 }
+                        T { text: tr.t("Cronos"); font.pixelSize: 26; font.weight: Font.Black }
+                        T { text: tr.t("Vuelve tu PC a cualquier momento"); color: theme.muted; font.pixelSize: 13 }
                     }
                 }
                 Portal {
@@ -97,14 +97,14 @@ Window {
                             anchors.centerIn: parent
                             spacing: 8
                             Sym { anchors.verticalCenter: parent.verticalCenter; text: "history"; size: 22; color: "white" }
-                            T { anchors.verticalCenter: parent.verticalCenter; text: "Viajar a este momento"; font.pixelSize: 16; font.weight: Font.Bold; color: "white" }
+                            T { anchors.verticalCenter: parent.verticalCenter; text: tr.t("Viajar a este momento"); font.pixelSize: 16; font.weight: Font.Bold; color: "white" }
                         }
                         MouseArea { id: goArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: win.asking = true }
                     }
                     T {
                         Layout.alignment: Qt.AlignHCenter
                         Layout.topMargin: 6
-                        text: "Tus documentos, fotos y juegos no cambian."
+                        text: tr.t("Tus documentos, fotos y juegos no cambian.")
                         color: theme.muted; font.pixelSize: 12
                     }
                 }
@@ -124,7 +124,7 @@ Window {
                 spacing: 14
                 RowLayout {
                     Layout.fillWidth: true
-                    T { Layout.fillWidth: true; text: "Línea del tiempo"; font.pixelSize: 22; font.weight: Font.Bold }
+                    T { Layout.fillWidth: true; text: tr.t("Línea del tiempo"); font.pixelSize: 22; font.weight: Font.Bold }
                     Rectangle {
                         implicitWidth: saveRow.implicitWidth + 28; implicitHeight: 40; radius: 20
                         color: saveArea.containsMouse ? theme.cardHi : theme.card
@@ -134,14 +134,14 @@ Window {
                             anchors.centerIn: parent
                             spacing: 6
                             Sym { anchors.verticalCenter: parent.verticalCenter; text: "bookmark_add"; size: 19; color: theme.accent }
-                            T { anchors.verticalCenter: parent.verticalCenter; text: "Guardar este momento"; font.weight: Font.DemiBold }
+                            T { anchors.verticalCenter: parent.verticalCenter; text: tr.t("Guardar este momento"); font.weight: Font.DemiBold }
                         }
                         MouseArea { id: saveArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: cronos.saveNow() }
                     }
                 }
                 T {
                     Layout.fillWidth: true
-                    text: "Quantum guarda un momento antes y después de cada actualización. Elige uno para volver a él."
+                    text: tr.t("Quantum guarda un momento antes y después de cada actualización. Elige uno para volver a él.")
                     color: theme.muted; wrapMode: Text.WordWrap; elide: Text.ElideNone
                 }
 
@@ -166,8 +166,8 @@ Window {
                         Rectangle { x: 17; y: 42; width: 2; height: 22; color: theme.alpha(theme.cyan, 0.5) }
                         Column {
                             x: 48; y: 14
-                            T { text: "Ahora"; font.weight: Font.Bold; font.pixelSize: 16 }
-                            T { text: "Así está tu PC en este momento"; color: theme.muted; font.pixelSize: 12 }
+                            T { text: tr.t("Ahora"); font.weight: Font.Bold; font.pixelSize: 16 }
+                            T { text: tr.t("Así está tu PC en este momento"); color: theme.muted; font.pixelSize: 12 }
                         }
                     }
                     delegate: Item {
@@ -219,7 +219,7 @@ Window {
                                             visible: row.modelData.important
                                             implicitWidth: impT.implicitWidth + 14; implicitHeight: 20; radius: 10
                                             color: theme.alpha(theme.cyan, 0.16)
-                                            T { id: impT; anchors.centerIn: parent; text: "Importante"; color: theme.cyan; font.pixelSize: 11; font.weight: Font.DemiBold }
+                                            T { id: impT; anchors.centerIn: parent; text: tr.t("Importante"); color: theme.cyan; font.pixelSize: 11; font.weight: Font.DemiBold }
                                         }
                                     }
                                     T {
@@ -247,9 +247,9 @@ Window {
                         Layout.fillWidth: true
                         horizontalAlignment: Text.AlignHCenter
                         wrapMode: Text.WordWrap; elide: Text.ElideNone
-                        text: cronos.status === "loading" ? "Buscando tus momentos…"
-                            : cronos.status === "unsupported" ? "Cronos necesita que Quantum esté instalado con Btrfs, como viene al instalarlo. En este PC el sistema usa otro formato."
-                            : "No pude leer los momentos guardados. Revisa que el servicio de Snapper esté activo."
+                        text: cronos.status === "loading" ? tr.t("Buscando tus momentos…")
+                            : cronos.status === "unsupported" ? tr.t("Cronos necesita que Quantum esté instalado con Btrfs, como viene al instalarlo. En este PC el sistema usa otro formato.")
+                            : tr.t("No pude leer los momentos guardados. Revisa que el servicio de Snapper esté activo.")
                         color: theme.muted
                     }
                     Item { Layout.fillHeight: true }
@@ -282,14 +282,14 @@ Window {
                 anchors.margins: 28
                 spacing: 12
                 Sym { text: "history"; size: 40; color: theme.accent }
-                T { Layout.fillWidth: true; text: "¿Viajar a " + (win.moment ? win.moment.when.toLowerCase() : "") + "?"; font.pixelSize: 22; font.weight: Font.Black; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+                T { Layout.fillWidth: true; text: tr.t("¿Viajar a ") + (win.moment ? win.moment.when.toLowerCase() : "") + "?"; font.pixelSize: 22; font.weight: Font.Black; wrapMode: Text.WordWrap; elide: Text.ElideNone }
                 T {
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap; elide: Text.ElideNone
                     color: theme.muted
-                    text: "Las apps y los ajustes del sistema vuelven a como estaban en ese momento (" + (win.moment ? win.moment.title.toLowerCase() : "") + "). " +
-                          "Tus documentos, fotos, descargas y juegos no cambian.\n\n" +
-                          "Antes de viajar guardo el presente, así puedes volver si te arrepientes. Al terminar hay que reiniciar el PC."
+                    text: tr.t("Las apps y los ajustes del sistema vuelven a como estaban en ese momento (") + (win.moment ? win.moment.title.toLowerCase() : "") + "). " +
+                          tr.t("Tus documentos, fotos, descargas y juegos no cambian.") + "\n\n" +
+                          tr.t("Antes de viajar guardo el presente, así puedes volver si te arrepientes. Al terminar hay que reiniciar el PC.")
                 }
                 RowLayout {
                     Layout.topMargin: 8
@@ -299,7 +299,7 @@ Window {
                         implicitWidth: 120; implicitHeight: 44; radius: 22
                         color: cancelArea.containsMouse ? theme.cardHi : "transparent"
                         border.width: 1; border.color: theme.line
-                        T { anchors.centerIn: parent; text: "Cancelar"; font.weight: Font.DemiBold }
+                        T { anchors.centerIn: parent; text: tr.t("Cancelar"); font.weight: Font.DemiBold }
                         MouseArea { id: cancelArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: win.asking = false }
                     }
                     Rectangle {
@@ -310,7 +310,7 @@ Window {
                             GradientStop { position: 0.5; color: theme.indigo }
                             GradientStop { position: 1; color: theme.violet }
                         }
-                        T { anchors.centerIn: parent; text: "Viajar"; font.weight: Font.Bold; color: "white" }
+                        T { anchors.centerIn: parent; text: tr.t("Viajar"); font.weight: Font.Bold; color: "white" }
                         MouseArea {
                             anchors.fill: parent; cursorShape: Qt.PointingHandCursor
                             onClicked: { win.asking = false; cronos.travelTo(win.moment.number); }
@@ -342,7 +342,7 @@ Window {
             }
             T {
                 Layout.alignment: Qt.AlignHCenter
-                text: cronos.travel === "done" ? "Llegaste" : cronos.travel === "error" ? "El viaje no pudo terminar" : "Viajando en el tiempo…"
+                text: cronos.travel === "done" ? tr.t("Llegaste") : cronos.travel === "error" ? tr.t("El viaje no pudo terminar") : tr.t("Viajando en el tiempo…")
                 font.pixelSize: 30; font.weight: Font.Black
             }
             // los pasos
@@ -351,7 +351,7 @@ Window {
                 spacing: 8
                 visible: cronos.travel !== "error"
                 Repeater {
-                    model: ["Guardando el presente", "Volviendo en el tiempo", "Preparando el arranque"]
+                    model: [tr.t("Guardando el presente"), tr.t("Volviendo en el tiempo"), tr.t("Preparando el arranque")]
                     Row {
                         id: stepRow
                         required property string modelData
@@ -373,8 +373,8 @@ Window {
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap; elide: Text.ElideNone
                 color: theme.muted
-                text: cronos.travel === "done" ? "Reinicia el PC para terminar el viaje. Si algo no te gusta, abre Cronos y vuelve a «Antes de un viaje con Cronos»."
-                                               : (cronos.stepText || "Algo salió mal.") + " Tu sistema no se reinició: puedes intentarlo de nuevo."
+                text: cronos.travel === "done" ? tr.t("Reinicia el PC para terminar el viaje. Si algo no te gusta, abre Cronos y vuelve a «Antes de un viaje con Cronos».")
+                                               : (cronos.stepText || tr.t("Algo salió mal.")) + tr.t(" Tu sistema no se reinició: puedes intentarlo de nuevo.")
             }
             RowLayout {
                 Layout.alignment: Qt.AlignHCenter
@@ -384,7 +384,7 @@ Window {
                     implicitWidth: 140; implicitHeight: 46; radius: 23
                     color: laterArea.containsMouse ? theme.cardHi : "transparent"
                     border.width: 1; border.color: theme.line
-                    T { anchors.centerIn: parent; text: cronos.travel === "done" ? "Más tarde" : "Cerrar"; font.weight: Font.DemiBold }
+                    T { anchors.centerIn: parent; text: cronos.travel === "done" ? tr.t("Más tarde") : tr.t("Cerrar"); font.weight: Font.DemiBold }
                     MouseArea { id: laterArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: cronos.resetTravel() }
                 }
                 Rectangle {
@@ -399,7 +399,7 @@ Window {
                     Row {
                         anchors.centerIn: parent; spacing: 8
                         Sym { anchors.verticalCenter: parent.verticalCenter; text: "restart_alt"; size: 20; color: "white" }
-                        T { anchors.verticalCenter: parent.verticalCenter; text: "Reiniciar ahora"; font.weight: Font.Bold; color: "white" }
+                        T { anchors.verticalCenter: parent.verticalCenter; text: tr.t("Reiniciar ahora"); font.weight: Font.Bold; color: "white" }
                     }
                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: cronos.reboot() }
                 }

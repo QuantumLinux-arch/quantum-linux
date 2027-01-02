@@ -5,10 +5,14 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 OUT="$(realpath -m "${1:?Uso: build-assets.sh <directorio-de-salida>}")"
-GEN="$HERE/generated"
+GEN="$OUT/fuentes/generated"
 INTER=/usr/share/fonts/inter/Inter.ttc
 
-python3 "$HERE/generate.py" >/dev/null
+# El generador resuelve sus rutas respecto al archivo Python.
+mkdir -p "$OUT/fuentes"
+cp "$HERE/generate.py" "$OUT/fuentes/"
+ln -sfn "$HERE/src" "$OUT/fuentes/src"
+python3 "$OUT/fuentes/generate.py" >/dev/null
 
 svg() { rsvg-convert "$@"; }
 
@@ -41,27 +45,8 @@ for name in orbita nucleo aurora; do
     magick "$W/$name.png" -resize 480x270 "$W/thumbs/$name.jpg"
 done
 
-# Plymouth: logo, puntos de carga y cuadro de contraseña
-P="$OUT/plymouth"
-mkdir -p "$P"
-svg -w 170 "$HERE/src/quantum-mark.svg" -o "$P/logo.png"
-magick -size 12x12 xc:none -fill '#8F86FF' -draw 'circle 6,6 6,1' "$P/dot.png"
-# Átomo animado: órbitas y cubo sin los electrones (los electrones se mueven en el script)
-grep -v '<circle' "$HERE/src/quantum-mark.svg" > "$P/.atom.svg"
-svg -w 360 "$P/.atom.svg" -o "$P/atom.png"; rm -f "$P/.atom.svg"
-magick -size 26x26 xc:none -fill white -draw 'circle 13,13 13,2' -fill '#6A5CFF' -draw 'circle 13,13 13,8' "$P/electron.png"
-for c in cyan:4FD8FF indigo:6A5CFF violet:B14DFF; do
-    magick -size 18x18 xc:none -fill "#${c#*:}" -draw 'circle 9,9 9,2' -blur 0x1.2 "$P/trail-${c%%:*}.png"
-done
-magick -size 420x420 xc:none -fill '#6A5CFF' -draw 'circle 210,210 210,90' -blur 0x45 "$P/glow.png"
-# Órbita grande con cometa (como el cierre de los videos): logo completo, las dos mitades de la
-# órbita (la de atrás pasa detrás del logo) y los puntos del cometa, del más brillante al más tenue
-svg -w 230 "$HERE/src/quantum-mark.svg" -o "$P/orbit-logo.png"
-python3 "$HERE/plymouth-orbit.py" "$P"
-magick -size 5x5 xc:none -fill white -draw 'circle 2,2 2,0' "$P/star.png"
-magick -size 10x10 xc:none -fill '#EEEAFB' -draw 'circle 5,5 5,1' "$P/bullet.png"
-magick -size 320x46 xc:none -fill '#15121F' -stroke '#3A3352' -strokewidth 2 \
-    -draw 'roundrectangle 1,1 318,44 12,12' "$P/entry.png"
+# Plymouth: animación de inicio y cuadro de contraseña
+python3 "$HERE/plymouth-inicio.py" "$OUT/plymouth"
 
 # GRUB: fondo, logo, selección y fuentes
 G="$OUT/grub"

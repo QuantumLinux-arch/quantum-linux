@@ -4,6 +4,7 @@ Operation = Install
 Operation = Upgrade
 Target = filesystem
 Target = lsb-release
+Target = quantum-settings
 
 [Action]
 Description = Aplicando la identidad de Quantum Linux...

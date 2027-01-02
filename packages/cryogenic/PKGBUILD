@@ -1,0 +1,35 @@
+# Maintainer: Quantum Linux <https://github.com/QuantumLinux-arch>
+
+pkgname=cryogenic
+pkgver=0.1.0
+pkgrel=8
+pkgdesc="Optimización de juegos y contador de FPS para Vulkan"
+arch=('x86_64')
+url="https://quantumlinux-arch.github.io"
+license=('MIT')
+depends=('python' 'vulkan-icd-loader')
+makedepends=('meson' 'ninja' 'vulkan-headers' 'gcc')
+backup=('etc/cryogenic.conf')
+install=cryogenic.install
+
+_src=/home/telmop/dev/cryogenic
+
+prepare() {
+  mkdir -p cryogenic
+  cp -r "$_src"/{daemon,config,systemd,pulse,LICENSE} cryogenic/
+}
+
+build() {
+  meson setup pulse-build cryogenic/pulse --prefix=/usr --libdir=lib --buildtype=release
+  ninja -C pulse-build
+}
+
+package() {
+  cd "$srcdir/cryogenic"
+  install -Dm755 -t "$pkgdir/usr/bin" daemon/cryogenicd daemon/cryogenic
+  install -Dm755 pulse/tools/pulse-bench.py "$pkgdir/usr/bin/pulse-bench"
+  install -Dm644 systemd/cryogenicd.service "$pkgdir/usr/lib/systemd/system/cryogenicd.service"
+  install -Dm644 config/cryogenic.conf "$pkgdir/etc/cryogenic.conf"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  DESTDIR="$pkgdir" meson install -C "$srcdir/pulse-build" --no-rebuild
+}

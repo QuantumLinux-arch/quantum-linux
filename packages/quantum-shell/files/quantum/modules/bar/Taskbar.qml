@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
+import Quickshell
 import Quickshell.Wayland
 import qs.services
 import qs.components
@@ -23,7 +24,7 @@ RowLayout {
 
     Repeater {
         id: rep
-        model: Wm.groups
+        model: ScriptModel { values: Wm.groups }
 
         DockButton {
             id: btn
@@ -40,13 +41,22 @@ RowLayout {
             // Le dice a Wayfire dónde está este ícono: al minimizar, la ventana se encoge hacia él
             // (y al restaurarla sale de él).
             function shareRect(): void {
+                // El temporizador puede vencer mientras Wayfire retira la superficie.
+                if (!root.dock?.hasOutput || !root.dock.backingWindowVisible) return;
                 const p = btn.mapToItem(null, 0, 0);
                 const r = Qt.rect(Math.round(p.x), Math.round(p.y), Math.round(btn.width), Math.round(btn.height));
                 for (const w of g.wins) {
+                    if (!Wm.windows.includes(w)) continue;
                     try { w.setRectangle(root.dock, r); } catch (e) {}
                 }
             }
             Timer { id: rectTimer; interval: 400; onTriggered: btn.shareRect() }
+            Connections {
+                target: root.dock
+                function onBackingWindowVisibleChanged() {
+                    if (root.dock.backingWindowVisible) rectTimer.restart();
+                }
+            }
             onGChanged: rectTimer.restart()
             onXChanged: rectTimer.restart()
             Component.onCompleted: rectTimer.restart()

@@ -4,14 +4,14 @@
 
 pkgname=quantum-shell
 pkgver=1.0.0
-pkgrel=54
+pkgrel=117
 pkgdesc="El shell de escritorio de Quantum Linux (Quickshell)"
 arch=('any')
 url="https://github.com/quantum-linux"
-license=('GPL-3.0-or-later' 'Apache-2.0')
-depends=('quickshell' 'pacman-contrib' 'libnotify' 'qt6-declarative' 'qt6-svg' 'qt6-multimedia' 'qt6-multimedia-ffmpeg' 'inter-font' 'ttf-jetbrains-mono'
+license=('GPL-3.0-or-later' 'Apache-2.0' 'MIT')
+depends=('quantum-settings' 'quickshell' 'wlopm' 'pacman-contrib' 'libnotify' 'qt6-declarative' 'qt6-svg' 'qt6-multimedia' 'qt6-multimedia-ffmpeg' 'inter-font' 'ttf-jetbrains-mono'
          'networkmanager' 'bluez' 'upower' 'power-profiles-daemon' 'pipewire' 'pipewire-audio'
-         'brightnessctl' 'cliphist' 'wl-clipboard' 'pam')
+         'brightnessctl' 'cliphist' 'wl-clipboard' 'wtype' 'pam' 'jq' 'curl')
 
 # Fuente de íconos Material Symbols Rounded (Apache 2.0), fijada a un commit.
 _icons_commit=49d4db35df873165d6bd6ba09b063c7dafbac2f4
@@ -24,16 +24,16 @@ package() {
   install -d "$pkgdir/etc/xdg/quickshell"
   cp -r "$startdir/files/quantum" "$pkgdir/etc/xdg/quickshell/quantum"
   find "$pkgdir/etc/xdg/quickshell/quantum" -type f -exec chmod 644 {} +
+  # Aurora, el quinto estilo: MacShell de 0-ss (MIT) adaptado a Quantum (qs -c aurora; lo lanza Quantum Shell)
+  cp -r "$startdir/files/aurora" "$pkgdir/etc/xdg/quickshell/aurora"
+  find "$pkgdir/etc/xdg/quickshell/aurora" -type f -exec chmod 644 {} +
+  find "$pkgdir/etc/xdg/quickshell/aurora" -name '*.sh' -exec chmod 755 {} +
+  install -Dm644 "$startdir/files/aurora/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/MacShell-LICENSE"
   # Personalizar aparece en el menú de apps (y su ventana toma este nombre e ícono)
   install -Dm644 "$startdir/files/quantum/assets/quantum-personalize.desktop" \
     "$pkgdir/usr/share/applications/quantum-personalize.desktop"
   install -Dm644 "$startdir/files/quantum/assets/quantum-personalize.svg" \
     "$pkgdir/usr/share/icons/hicolor/scalable/apps/quantum-personalize.svg"
-  # Asistente Quantum (IA local con Ollama)
-  install -Dm644 "$startdir/files/quantum/assets/quantum-assistant.desktop" \
-    "$pkgdir/usr/share/applications/quantum-assistant.desktop"
-  install -Dm644 "$startdir/files/quantum/assets/quantum-assistant.svg" \
-    "$pkgdir/usr/share/icons/hicolor/scalable/apps/quantum-assistant.svg"
 
   install -Dm644 "$srcdir/MaterialSymbolsRounded.ttf" "$pkgdir/usr/share/fonts/quantum/MaterialSymbolsRounded.ttf"
   install -Dm644 "$srcdir/MaterialSymbols-LICENSE" "$pkgdir/usr/share/licenses/$pkgname/MaterialSymbols-LICENSE"

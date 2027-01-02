@@ -5,16 +5,19 @@
 
 pkgname=quantum-desktop
 pkgver=1.0.0
-pkgrel=34
+pkgrel=64
 pkgdesc="Escritorio de Quantum Linux sobre Wayfire"
 arch=('any')
 url="https://github.com/quantum-linux"
 license=('GPL-3.0-or-later')
-depends=('wayfire' 'quantum-wayfire-decor' 'quantum-display' 'quantum-files' 'quantum-shell' 'quantum-ayuda' 'quantum-drivers' 'ffmpeg' 'quantum-branding' 'python' 'matugen'
+# Cryogenic se retiró en la 2.8: al actualizar, pacman lo reemplaza por este paquete y lo quita en la misma
+# transacción (con --noconfirm la respuesta por defecto es sí; su pre_remove detiene el servicio y deja la CPU como estaba)
+replaces=('cryogenic')
+depends=('quantum-settings' 'wayfire' 'quantum-wayfire-decor' 'quantum-display' 'quantum-files' 'quantum-shell' 'quantum-shade' 'quantum-actualizaciones' 'quantum-beer' 'quantum-ayuda' 'quantum-drivers' 'quantum-andromeda' 'quantum-cronos' 'ffmpeg' 'quantum-branding' 'python' 'python-pillow' 'matugen'
          'hypridle' 'polkit-gnome' 'xdg-desktop-portal' 'xdg-desktop-portal-wlr' 'xdg-desktop-portal-gtk'
-         'kitty' 'qt6ct' 'qt5ct' 'adw-gtk-theme' 'adwaita-cursors' 'default-cursors' 'papirus-icon-theme'
-         'wlr-randr' 'wdisplays' 'glib2' 'grim' 'slurp' 'swappy' 'wl-clipboard' 'cliphist' 'brightnessctl' 'playerctl'
-         'libnotify' 'xdg-user-dirs' 'wireplumber')
+         'kitty' 'qt6ct' 'qt5ct' 'adw-gtk-theme' 'adwaita-cursors' 'default-cursors' 'breeze-cursors' 'capitaine-cursors' 'vimix-cursors' 'xcursor-vanilla-dmz' 'papirus-icon-theme'
+         'wlr-randr' 'wlopm' 'wdisplays' 'libxcvt' 'glib2' 'grim' 'slurp' 'swappy' 'wl-clipboard' 'cliphist' 'brightnessctl' 'playerctl'
+         'libnotify' 'xdg-user-dirs' 'wireplumber' 'swaybg')
 backup=('etc/xdg/quantum/settings.json' 'etc/xdg/mimeapps.list')
 
 _files="$startdir/files"
@@ -29,8 +32,12 @@ package() {
   install -Dm755 bin/quantum-shell-start "$pkgdir/usr/bin/quantum-shell-start"
   install -Dm755 bin/betty "$pkgdir/usr/bin/betty"           # un secreto
   install -Dm755 bin/quantum-wf "$pkgdir/usr/bin/quantum-wf"
+  install -Dm755 bin/quantum-cursors "$pkgdir/usr/bin/quantum-cursors"   # Personalizar → Cursores
+  install -Dm755 bin/quantum-profile "$pkgdir/usr/bin/quantum-profile"   # apps de cada perfil
+  install -Dm755 bin/quantum-avatar "$pkgdir/usr/bin/quantum-avatar"
 
   install -Dm755 bin/quantum-shell-restart "$pkgdir/usr/bin/quantum-shell-restart"
+  install -Dm755 libexec/kitty "$pkgdir/usr/lib/quantum/bin/kitty"     # kitty con respaldo por software (#110)
   install -Dm644 share/palette.json "$pkgdir/usr/share/quantum/palette.json"
   install -Dm644 wayfire/wayfire.ini "$pkgdir/usr/share/quantum/wayfire/wayfire.ini"
   install -Dm644 session/hypridle.conf "$pkgdir/usr/share/quantum/hypridle.conf"

@@ -1,0 +1,7 @@
+post_install() {
+  # Ollama corre los modelos de Shade en el propio PC
+  systemctl enable --now ollama.service >/dev/null 2>&1 || systemctl enable ollama.service >/dev/null 2>&1 || true
+}
+post_upgrade() {
+  post_install
+}

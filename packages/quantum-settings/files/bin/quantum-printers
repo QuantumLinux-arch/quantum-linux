@@ -1,0 +1,45 @@
+#!/usr/bin/bash -p
+
+# Usa solo ejecutables del sistema al correr con privilegios.
+command_path=/usr/bin
+if (( EUID != 0 )); then
+    command_path=$PATH
+fi
+export LC_ALL=C
+
+name_pattern='^[A-Za-z0-9_.-]{1,127}$'
+uri_pattern="^(ipp|ipps|usb|dnssd|socket|lpd|hp)://[^[:space:][:cntrl:]\"'\\\\]+$"
+# Acepta identificadores de PPD instalados en CUPS, incluidos los de drv:///.
+ppd_pattern='^(drv:///)?([A-Za-z0-9_][A-Za-z0-9_.+-]*/)*[A-Za-z0-9_][A-Za-z0-9_.+-]*\.ppd(\.gz)?$'
+
+case ${1-} in
+    scan)
+        (( $# == 1 )) || exit 2
+        # Da un segundo a CUPS para devolver el resultado de la búsqueda de 15 s.
+        command=(/usr/bin/timeout --kill-after=1s 16s lpinfo --include-schemes dnssd,ipp,ipps,usb --timeout 15 -l -v)
+        ;;
+    add)
+        (( $# >= 3 )) || exit 2
+        [[ $2 =~ $name_pattern && ${3,,} =~ $uri_pattern ]] || exit 2
+        case $#:${4-} in
+            3:|4:everywhere) model=everywhere ;;
+            5:driver)
+                [[ $5 =~ $ppd_pattern ]] || exit 2
+                model=$5
+                ;;
+            *) exit 2 ;;
+        esac
+        command=(lpadmin -p "$2" -E -v "$3" -m "$model")
+        ;;
+    remove|default|enable)
+        (( $# == 2 )) && [[ $2 =~ $name_pattern ]] || exit 2
+        case $1 in
+            remove) command=(lpadmin -x "$2") ;;
+            default) command=(lpadmin -d "$2") ;;
+            enable) command=(lpadmin -p "$2" -E) ;;
+        esac
+        ;;
+    *) exit 2 ;;
+esac
+
+exec /usr/bin/env -i LC_ALL=C PATH="$command_path" "${command[@]}"

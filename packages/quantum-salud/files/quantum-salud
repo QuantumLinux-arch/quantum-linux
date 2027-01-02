@@ -1,0 +1,2 @@
+#!/bin/sh
+PYTHONPATH=/usr/lib/quantum-salud${PYTHONPATH:+:$PYTHONPATH} exec python3 -m quantum_salud "$@"

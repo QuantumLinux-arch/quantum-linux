@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><defs>
+  <radialGradient id="bg" cx="0.5" cy="0.38" r="0.75"><stop offset="0" stop-color="#FFD966"/><stop offset="0.55" stop-color="#FFA126"/><stop offset="1" stop-color="#F06414"/></radialGradient>
+  <linearGradient id="ch" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFD56B"/><stop offset="1" stop-color="#F59E0B"/></linearGradient>
+  <radialGradient id="glow"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.95"/><stop offset="0.35" stop-color="#FFF6D6" stop-opacity="0.55"/><stop offset="1" stop-color="#FFF6D6" stop-opacity="0"/></radialGradient>
+  <clipPath id="sq"><path d="M128 8C40 8 8 40 8 128s32 120 120 120 120-32 120-120S216 8 128 8z"/></clipPath>
+  <filter id="sh" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#7A3000" flood-opacity="0.32"/></filter>
+  <g id="tarro">
+    <path d="M30 -12h9a17 17 0 0 1 17 17v12a17 17 0 0 1-17 17h-9" fill="none" stroke="#FFFFFF" stroke-width="11" stroke-linejoin="round"/>
+    <path d="M-32 -24h64v70a14 14 0 0 1-14 14h-36a14 14 0 0 1-14-14z" fill="#FFFFFF"/>
+    <path d="M-23 -10h46v54a6 6 0 0 1-6 6h-34a6 6 0 0 1-6-6z" fill="url(#ch)"/>
+    <rect x="-18" y="-4" width="5" height="44" rx="2.5" fill="#FFFFFF" opacity=".35"/>
+    <circle cx="4" cy="22" r="3.6" fill="#FFF3D1"/><circle cx="12" cy="2" r="2.8" fill="#FFF3D1"/><circle cx="-4" cy="38" r="2.6" fill="#FFF3D1"/>
+    <path d="M-38 -16c-7-15 6-28 21-24 5-13 26-15 33-4 11-8 29-1 28 14 9 3 8 17-3 18H-30c-5 0-9-1-8-4z" fill="#FFFFFF"/>
+    <path d="M-30 -8c0 9-2 14 2 16s6-6 6-16z" fill="#FFFFFF"/>
+  </g>
+</defs>
+<path d="M128 8C40 8 8 40 8 128s32 120 120 120 120-32 120-120S216 8 128 8z" fill="url(#bg)"/>
+<g clip-path="url(#sq)" fill="#FFFFFF"><polygon points="128.0,104.0 117.5,-95.7 138.5,-95.7" opacity="0.16"/><polygon points="128.0,104.0 188.1,-86.7 220.3,-73.4" opacity="0.09"/><polygon points="128.0,104.0 261.8,-44.6 276.6,-29.8" opacity="0.16"/><polygon points="128.0,104.0 305.4,11.7 318.7,43.9" opacity="0.09"/><polygon points="128.0,104.0 327.7,93.5 327.7,114.5" opacity="0.16"/><polygon points="128.0,104.0 318.7,164.1 305.4,196.3" opacity="0.09"/><polygon points="128.0,104.0 276.6,237.8 261.8,252.6" opacity="0.16"/><polygon points="128.0,104.0 220.3,281.4 188.1,294.7" opacity="0.09"/><polygon points="128.0,104.0 138.5,303.7 117.5,303.7" opacity="0.16"/><polygon points="128.0,104.0 67.9,294.7 35.7,281.4" opacity="0.09"/><polygon points="128.0,104.0 -5.8,252.6 -20.6,237.8" opacity="0.16"/><polygon points="128.0,104.0 -49.4,196.3 -62.7,164.1" opacity="0.09"/><polygon points="128.0,104.0 -71.7,114.5 -71.7,93.5" opacity="0.16"/><polygon points="128.0,104.0 -62.7,43.9 -49.4,11.7" opacity="0.09"/><polygon points="128.0,104.0 -20.6,-29.8 -5.8,-44.6" opacity="0.16"/><polygon points="128.0,104.0 35.7,-73.4 67.9,-86.7" opacity="0.09"/></g>
+<circle cx="128" cy="104" r="62" fill="url(#glow)" opacity=".6"/>
+<g filter="url(#sh)">
+  <use href="#tarro" transform="translate(90 150) rotate(20) scale(-1 1)"/>
+  <use href="#tarro" transform="translate(166 150) rotate(-20)"/>
+  <g><path transform="translate(128.0 46.0) rotate(180)" d="M-5.5 0A5.5 5.5 0 0 1 5.5 0Q3.03 9.35 0 17.60Q-3.03 9.35 -5.5 0Z" fill="#FFFFFF"/><path transform="translate(151.6 53.7) rotate(207)" d="M-5 0A5 5 0 0 1 5 0Q2.75 8.50 0 16.00Q-2.75 8.50 -5 0Z" fill="#FFE7A3"/><path transform="translate(104.4 53.7) rotate(153)" d="M-5 0A5 5 0 0 1 5 0Q2.75 8.50 0 16.00Q-2.75 8.50 -5 0Z" fill="#FFE7A3"/><path transform="translate(164.8 69.1) rotate(230)" d="M-4.2 0A4.2 4.2 0 0 1 4.2 0Q2.31 7.14 0 13.44Q-2.31 7.14 -4.2 0Z" fill="#FFFFFF"/><path transform="translate(91.2 69.1) rotate(130)" d="M-4.2 0A4.2 4.2 0 0 1 4.2 0Q2.31 7.14 0 13.44Q-2.31 7.14 -4.2 0Z" fill="#FFFFFF"/><path transform="translate(144.4 28.9) rotate(193)" d="M-3.4 0A3.4 3.4 0 0 1 3.4 0Q1.87 5.78 0 10.88Q-1.87 5.78 -3.4 0Z" fill="#FFFFFF"/><path transform="translate(111.6 28.9) rotate(167)" d="M-3.4 0A3.4 3.4 0 0 1 3.4 0Q1.87 5.78 0 10.88Q-1.87 5.78 -3.4 0Z" fill="#FFFFFF"/><path transform="translate(185.5 76.8) rotate(248)" d="M-3 0A3 3 0 0 1 3 0Q1.65 5.10 0 9.60Q-1.65 5.10 -3 0Z" fill="#FFE7A3"/><path transform="translate(70.5 76.8) rotate(112)" d="M-3 0A3 3 0 0 1 3 0Q1.65 5.10 0 9.60Q-1.65 5.10 -3 0Z" fill="#FFE7A3"/><path transform="translate(128.0 20.0) rotate(180)" d="M-2.6 0A2.6 2.6 0 0 1 2.6 0Q1.43 4.42 0 8.32Q-1.43 4.42 -2.6 0Z" fill="#FFE7A3"/></g>
+</g>
+<circle cx="128" cy="96" r="30" fill="url(#glow)"/>
+<path transform="translate(128 96)" d="M0 -24C3 -7 7 -3 24 0C7 3 3 7 0 24C-3 7 -7 3 -24 0C-7 -3 -3 -7 0 -24Z" fill="#FFFFFF"/>
+<path transform="translate(196 52) scale(.35)" d="M0 -24C3 -7 7 -3 24 0C7 3 3 7 0 24C-3 7 -7 3 -24 0C-7 -3 -3 -7 0 -24Z" fill="#FFFFFF" opacity=".85"/>
+<path transform="translate(60 58) scale(.28)" d="M0 -24C3 -7 7 -3 24 0C7 3 3 7 0 24C-3 7 -7 3 -24 0C-7 -3 -3 -7 0 -24Z" fill="#FFFFFF" opacity=".8"/>
+</svg>

@@ -1,0 +1,4 @@
+#!/usr/bin/bash -p
+
+(( $# == 0 )) || exit 2
+exec /usr/lib/quantum/quantum-printers scan

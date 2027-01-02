@@ -1,116 +1,116 @@
-/* Navegación del instalador de Quantum Linux: progreso a la izquierda y
-   botones redondeados a la derecha (Siguiente con el degradado de Quantum).
-   SPDX-License-Identifier: GPL-3.0-or-later
-*/
+// SPDX-License-Identifier: GPL-3.0-or-later
 import io.calamares.ui 1.0
-import io.calamares.core 1.0
-
-import QtQuick 2.15
-import QtQuick.Layouts 1.15
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import QtQml.Models
+import "i18n.js" as T
 
 Rectangle {
     id: nav
-    color: "#13121C"
-    height: 76
+    height: 110
+    color: "#FFFFFF"
 
-    readonly property int current: ViewManager.currentStepIndex
-    // ViewManager.rowCount() no avisa cambios: se cuentan los pasos con un Repeater
-    readonly property int count: counter.count
-    Repeater { id: counter; model: ViewManager; Item {} }
-    // los textos de Calamares traen «&» para atajos de teclado
-    function clean(s) { return (s || "").replace("&", ""); }
+    readonly property color ink: "#16213A"
+    readonly property color muted: "#5D6B85"
+    readonly property int step: ViewManager.currentStepIndex
+    readonly property string stepName: step >= 0 && step < steps.count
+                                       ? steps.objectAt(step)?.display ?? "" : ""
+    // Al abrir un solo módulo, ViewManager puede marcarlo como terminado al
+    // volver a traducir los botones. En ese caso se identifica la página por nombre.
+    readonly property bool finished: (steps.count > 1 && ViewManager.quitIcon === "dialog-ok-apply")
+                                     || (step >= 0 && step === steps.count - 1
+                                         && stepName === qsTranslate("FinishedQmlViewStep", "Finish", "@label"))
+    readonly property bool installNext: ViewManager.nextIcon === "run-install"
+                                        || stepName === qsTranslate("Config", "Summary", "@label")
 
-    Rectangle { anchors.top: parent.top; width: parent.width; height: 1; color: "#22202D" }
+    Instantiator {
+        id: steps
+        model: ViewManager
+        delegate: QtObject { required property string display }
+    }
 
-    component NavButton: Rectangle {
-        id: b
-        property string text
-        property string kind: "tonal"   // "primary" | "tonal" | "ghost"
-        signal clicked
-        implicitWidth: label.implicitWidth + 48
-        implicitHeight: 44
-        radius: 22
-        opacity: enabled ? 1 : 0.4
-        color: kind === "tonal" ? (area.containsMouse ? "#35343E" : "#2A2933") : kind === "ghost" ? (area.containsMouse ? "#22202D" : "transparent") : "transparent"
-        gradient: kind === "primary" ? g : null
-        scale: area.pressed ? 0.96 : 1
-        Behavior on scale { NumberAnimation { duration: 120 } }
-        Gradient {
-            id: g
-            orientation: Gradient.Horizontal
-            GradientStop { position: 0.0; color: "#4FD8FF" }
-            GradientStop { position: 0.5; color: "#6A5CFF" }
-            GradientStop { position: 1.0; color: "#B14DFF" }
+    component NavButton: Button {
+        id: button
+        property string symbol
+        property bool primary: false
+        property bool quiet: false
+
+        Accessible.name: text
+        hoverEnabled: true
+        padding: 0
+        opacity: enabled ? 1 : 0.45
+        scale: down ? 0.95 : 1
+        Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+
+        background: Rectangle {
+            radius: 32
+            color: button.primary ? nav.ink : button.hovered ? "#EEF5FE"
+                 : button.quiet ? "transparent" : "#FFFFFF"
+            border.width: button.visualFocus || (!button.primary && !button.quiet) ? 2 : 0
+            border.color: button.visualFocus ? "#3A6DB5" : "#D7E7FB"
         }
-        Text {
-            id: label
-            anchors.centerIn: parent
-            text: b.text
-            font.family: "Inter"; font.pixelSize: 15; font.weight: Font.Bold
-            color: b.kind === "ghost" ? "#9C95B8" : "#FFFFFF"
-        }
-        MouseArea {
-            id: area
-            anchors.fill: parent
-            enabled: b.enabled
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            onClicked: b.clicked()
+
+        contentItem: Item {
+            implicitWidth: caption.implicitWidth + (button.quiet ? 20 : 48)
+                           + (symbolText.visible ? symbolText.implicitWidth + 12 : 0)
+            implicitHeight: 64
+
+            Row {
+                anchors.centerIn: parent
+                spacing: 12
+                Text {
+                    id: caption
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: button.text
+                    color: button.primary ? "#FFFFFF" : button.quiet ? nav.muted : nav.ink
+                    font.family: "Inter"
+                    font.pixelSize: button.quiet ? 18 : 22
+                    font.weight: button.quiet ? Font.Medium : Font.Bold
+                }
+                Text {
+                    id: symbolText
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: button.symbol !== ""
+                    text: button.symbol
+                    color: "#FFFFFF"
+                    font.family: "Material Symbols Rounded"
+                    font.pixelSize: 24
+                }
+            }
         }
     }
 
     RowLayout {
-        anchors.fill: parent
-        anchors.leftMargin: 28
-        anchors.rightMargin: 22
+        anchors.right: parent.right
+        anchors.rightMargin: Math.min(90, Math.max(12, parent.width - implicitWidth - 16))
+        anchors.verticalCenter: parent.verticalCenter
         spacing: 12
-
-        // progreso
-        ColumnLayout {
-            spacing: 6
-            Text {
-                text: "Paso " + (nav.current + 1) + " de " + nav.count
-                color: "#9C95B8"
-                font.family: "Inter"; font.pixelSize: 13; font.weight: Font.DemiBold
-            }
-            Rectangle {
-                implicitWidth: 220; implicitHeight: 6; radius: 3
-                color: "#2A2933"
-                Rectangle {
-                    height: parent.height; radius: 3
-                    width: parent.width * (nav.current + 1) / Math.max(1, nav.count)
-                    Behavior on width { NumberAnimation { duration: 450; easing.type: Easing.OutCubic } }
-                    gradient: Gradient {
-                        orientation: Gradient.Horizontal
-                        GradientStop { position: 0.0; color: "#4FD8FF" }
-                        GradientStop { position: 0.5; color: "#6A5CFF" }
-                        GradientStop { position: 1.0; color: "#B14DFF" }
-                    }
-                }
-            }
-        }
-
-        Item { Layout.fillWidth: true }
+        visible: nav.step >= 0 && !nav.finished
 
         NavButton {
-            text: nav.clean(ViewManager.quitLabel)
-            kind: "ghost"
+            text: T.t("Cancelar")
+            quiet: true
             enabled: ViewManager.quitEnabled
             visible: ViewManager.quitVisible
+            Layout.preferredHeight: Math.min(64, nav.height)
             onClicked: ViewManager.quit()
         }
         NavButton {
-            text: nav.clean(ViewManager.backLabel)
-            kind: "tonal"
+            text: T.t("Atrás")
             enabled: ViewManager.backEnabled
-            visible: ViewManager.backAndNextVisible
+            visible: ViewManager.backAndNextVisible && nav.step > 0
+            Layout.preferredWidth: 150
+            Layout.preferredHeight: Math.min(64, nav.height)
             onClicked: ViewManager.back()
         }
         NavButton {
-            text: nav.clean(ViewManager.nextLabel)
-            kind: "primary"
+            text: nav.installNext ? T.t("Instalar ahora") : T.t("Continuar")
+            primary: true
+            symbol: nav.installNext ? "download" : "arrow_forward"
             enabled: ViewManager.nextEnabled
             visible: ViewManager.backAndNextVisible
+            Layout.preferredHeight: Math.min(64, nav.height)
             onClicked: ViewManager.next()
         }
     }
