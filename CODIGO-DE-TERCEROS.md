@@ -266,36 +266,17 @@ Los dos dibujos son de Beatrice, personaje de *Re:Zero*, obra publicada por KADO
 >
 > **Licencia.** La GPL-3.0-or-later permite hacerlo si se conservan los avisos y se indican los cambios. RanitaxOS daba el crédito. En el código, los paquetes y la ISO de AnuraOS revisados el 2 de enero de 2027 no se menciona a Quantum.
 
-### 10.1 Cómo está ahora
+### 10.1 Qué queda
 
-| Parte | Código actual | ISO `2027.01.02` |
-|---|---|---|
-| Módulo que instala las apps | Adaptado | Versión anterior: [`main.py:47`](https://github.com/riiisitass/AnuraOS/blob/57191994a98b7f32f021590aa7ca4b2a0e65ee9a/pkgs/anura-installer/root/usr/lib/calamares/modules/anuraapps/main.py#L47) |
-| Pantalla para elegir apps | Reescrita; la prueba de internet, adaptada | Versión anterior: [`tus-apps.qml:25`](https://github.com/riiisitass/AnuraOS/blob/57191994a98b7f32f021590aa7ca4b2a0e65ee9a/system/calamares/branding/anura-glass/tus-apps.qml#L25) |
-| Estilos de sonido | Reescritos | Versión anterior: [`Setup.qml:697`](https://github.com/riiisitass/AnuraOS/blob/57191994a98b7f32f021590aa7ca4b2a0e65ee9a/shell/modules/setup/Setup.qml#L697) |
-| Perfiles de uso | Reescritos | Versión anterior: [`Setup.qml:531`](https://github.com/riiisitass/AnuraOS/blob/57191994a98b7f32f021590aa7ca4b2a0e65ee9a/shell/modules/setup/Setup.qml#L531) |
-| Procesador, memoria y red | Reescritos | Versión anterior: [`SystemStatus.qml:620`](https://github.com/riiisitass/AnuraOS/blob/57191994a98b7f32f021590aa7ca4b2a0e65ee9a/shell/services/SystemStatus.qml#L620) |
-| Íconos del escritorio | Reescritos | Versión anterior: [`DesktopIcons.qml:131`](https://github.com/riiisitass/AnuraOS/blob/57191994a98b7f32f021590aa7ca4b2a0e65ee9a/shell/modules/desktop/DesktopIcons.qml#L131) |
-| Diseños de ventanas | Reescritos | Versión anterior: [`SnapPicker.qml:30`](https://github.com/riiisitass/AnuraOS/blob/57191994a98b7f32f021590aa7ca4b2a0e65ee9a/shell/modules/popovers/SnapPicker.qml#L30) |
-| Rebote del ícono al abrir una app | Reescrito | Versión anterior: [`Dock.qml:483`](https://github.com/riiisitass/AnuraOS/blob/57191994a98b7f32f021590aa7ca4b2a0e65ee9a/shell/modules/dock/Dock.qml#L483) |
+Esta es la situación del 2 de enero de 2027, en el commit [`1789b72`](https://github.com/riiisitass/AnuraOS/commit/1789b7299a2d3fe2c361339333057921eeba304b) de AnuraOS:
 
-El código actual es el del commit [`683e855`](https://github.com/riiisitass/AnuraOS/commit/683e855e862aa099a54543233267c95a1528aeef). Los cambios están en [`9aebd2f`](https://github.com/riiisitass/AnuraOS/commit/9aebd2fe1e02b164a5d4acc54abed24762bf05a5) y [`86662ba`](https://github.com/riiisitass/AnuraOS/commit/86662ba7d5fa9c36d364a7c4367864901777c26d). La ISO y los paquetes `anura-glass-2.0-53` y `anura-installer-2026.12.03-30` son de antes de esos cambios.
+- **Código actual:** queda una adaptación clara, la función que instala cada app. Sigue los mismos pasos en el mismo orden, con otros nombres. Está en [`main.py:42-74`](packages/quantum-calamares-config/files/modules/quantumapps/main.py#L42-L74) de Quantum y en [`main.py:92-125`](https://github.com/riiisitass/AnuraOS/blob/1789b7299a2d3fe2c361339333057921eeba304b/pkgs/anura-installer/root/usr/lib/calamares/modules/anuraapps/main.py#L92-L125) de AnuraOS.
+- **Ya reescrito:** la pantalla para elegir apps, los sonidos, los perfiles, el procesador, la memoria, la red, los íconos del escritorio, los diseños de ventanas y el rebote del ícono. Los cambios están en [`9aebd2f`](https://github.com/riiisitass/AnuraOS/commit/9aebd2fe1e02b164a5d4acc54abed24762bf05a5), [`86662ba`](https://github.com/riiisitass/AnuraOS/commit/86662ba7d5fa9c36d364a7c4367864901777c26d) y [`e585596`](https://github.com/riiisitass/AnuraOS/commit/e585596589e7e17b6ed7d16665b9fa3f824a7b35).
+- **Archivos anteriores:** los paquetes de antes de esos cambios siguen publicados, como `anura-glass-2.0-53` y `anura-installer-2026.12.03-30`.
 
-De las 151 líneas que coincidían el 1 de enero, 90 ya no están, 35 se parecen y 26 siguen iguales. Casi todas esas 26 son genéricas, como `break` o `path: "/proc/stat"`.
+El 1 de enero coincidían 151 líneas. De ellas, 92 ya no están, 34 se parecen y 25 siguen iguales, casi todas genéricas, como `break`.
 
-### 10.2 Qué queda en el código actual
-
-| Parte | Nivel | En Quantum | En AnuraOS | Qué coincide |
-|---|---|---|---|---|
-| Instalación de una app | Media | [`main.py:42-74`](packages/quantum-calamares-config/files/modules/quantumapps/main.py#L42-L74) | [`main.py:92-125`](https://github.com/riiisitass/AnuraOS/blob/683e855e862aa099a54543233267c95a1528aeef/pkgs/anura-installer/root/usr/lib/calamares/modules/anuraapps/main.py#L92-L125) | Los mismos pasos en el mismo orden, con otros nombres |
-| Prueba de internet | Media | [`quantum-apps.qml:99-126`](packages/quantum-calamares-config/files/branding/quantum/quantum-apps.qml#L99-L126) | [`tus-apps.qml:95-121`](https://github.com/riiisitass/AnuraOS/blob/683e855e862aa099a54543233267c95a1528aeef/system/calamares/branding/anura-glass/tus-apps.qml#L95-L121) | La misma estructura y los mismos tiempos: 5 y 6 segundos |
-| Descripción del módulo | Menor | [`module.desc:1`](packages/quantum-calamares-config/files/modules/quantumapps/module.desc#L1) | [`module.desc:1`](https://github.com/riiisitass/AnuraOS/blob/683e855e862aa099a54543233267c95a1528aeef/pkgs/anura-installer/root/usr/lib/calamares/modules/anuraapps/module.desc#L1) | La misma frase, con otro nombre de distro |
-| Datos del sistema | Menor | [`SysInfo.qml:14-17`](packages/quantum-shell/files/quantum/services/SysInfo.qml#L14-L17) | [`SystemStatus.qml:602-605`](https://github.com/riiisitass/AnuraOS/blob/683e855e862aa099a54543233267c95a1528aeef/shell/services/SystemStatus.qml#L602-L605) | 4 propiedades con los mismos nombres, orden y comentarios |
-| Deslizador con ícono | Por confirmar | [`QSlider.qml`](packages/quantum-shell/files/quantum/components/QSlider.qml) | [`ThickSlider.qml`](https://github.com/riiisitass/AnuraOS/blob/683e855e862aa099a54543233267c95a1528aeef/shell/components/ThickSlider.qml) | Alto, señales y relleno parecidos. Es un diseño común: no prueba una copia |
-
-El nivel es una valoración, no una medida exacta.
-
-### 10.3 Fechas
+### 10.2 Fechas
 
 | Parte | En Quantum | En AnuraOS |
 |---|---|---|
@@ -310,12 +291,6 @@ El nivel es una valoración, no una medida exacta.
 De las 151 líneas, 150 se pudieron fechar, y **las 150 aparecen antes en Quantum**.
 
 Las fechas de Quantum son las que puso GitHub al recibir cada commit o paquete de [`quantum-repo`](https://github.com/QuantumLinux-arch/quantum-repo/releases). Las de AnuraOS son las de sus propios commits, que puede fijar quien los crea. Todas están en hora UTC. El repositorio de AnuraOS se volvió a crear el 2 de enero de 2027 con el historial rehecho.
-
-### 10.4 Qué se comparó
-
-- **Código:** todos los archivos de texto de los dos repositorios, también con los nombres cambiados. Lo demás que coincide es genérico o viene de archiso, Calamares, AUR y otras plantillas públicas.
-- **Imágenes y sonidos:** no se encontró ninguno copiado.
-- **Paquetes e ISO:** se revisaron los paquetes de AnuraOS y, de la ISO, la configuración y sus carpetas propias. Los archivos idénticos que se encontraron son el texto de la GPL y uno de archiso.
 
 ## 11. Por aclarar
 
