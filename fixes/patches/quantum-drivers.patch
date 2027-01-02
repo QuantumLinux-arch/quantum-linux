@@ -1,0 +1,84 @@
+diff -ruN --no-dereference a/usr/lib/quantum/drivers/install-nvidia b/usr/lib/quantum/drivers/install-nvidia
+--- a/usr/lib/quantum/drivers/install-nvidia	2026-12-25 08:14:01.000000000 -0800
++++ b/usr/lib/quantum/drivers/install-nvidia	2027-01-01 17:41:16.476225349 -0800
+@@ -25,10 +25,10 @@
+ 
+ if [[ "$mode" == open ]]; then
+     echo "PASO 1 Descargando el driver"
+-    pacman -Sy --needed --noconfirm archlinux-keyring >/dev/null 2>&1
++    pacman -Sy --needed --noconfirm archlinux-keyring quantum-keyring >/dev/null 2>&1
+     # los headers de cada kernel instalado (linux-zen, linux-cachyos…): DKMS compila el driver para todos
+     headers=$(cat /usr/lib/modules/*/pkgbase 2>/dev/null | sort -u | sed 's/$/-headers/' | tr '\n' ' ')
+-    pacman -S --needed --noconfirm ${headers:-linux-zen-headers} nvidia-open-dkms nvidia-utils lib32-nvidia-utils nvidia-settings \
++    pacman -Su --needed --noconfirm ${headers:-linux-zen-headers} nvidia-open-dkms nvidia-utils lib32-nvidia-utils nvidia-settings \
+         || { echo "ERROR no se pudo instalar el driver (¿hay internet?)"; exit 3; }
+ fi
+ 
+Binary files a/usr/lib/quantum-drivers/quantum_drivers/__pycache__/app.cpython-314.pyc and b/usr/lib/quantum-drivers/quantum_drivers/__pycache__/app.cpython-314.pyc differ
+diff -ruN --no-dereference a/usr/lib/quantum-drivers/quantum_drivers/app.py b/usr/lib/quantum-drivers/quantum_drivers/app.py
+--- a/usr/lib/quantum-drivers/quantum_drivers/app.py	2026-12-25 08:14:01.000000000 -0800
++++ b/usr/lib/quantum-drivers/quantum_drivers/app.py	2027-01-01 17:41:16.476439785 -0800
+@@ -8,6 +8,7 @@
+ import json
+ import os
+ import re
++import shlex
+ import subprocess
+ import sys
+ from pathlib import Path
+@@ -32,14 +33,22 @@
+ DISMISSED = STATE / "drivers-mas-tarde"
+ 
+ 
++_PKG_RE = re.compile(r"^[a-z0-9@._+-]+$")
++
++
+ def headers_kernels():
+     """Headers de cada kernel instalado (linux-zen, linux-cachyos…), para que DKMS compile el driver en todos."""
+     import glob
+     ks = set()
+     for f in glob.glob("/usr/lib/modules/*/pkgbase"):
+-        try: ks.add(open(f).read().strip())
+-        except OSError: pass
+-    return " ".join(sorted(k + "-headers" for k in ks if k)) or "linux-zen-headers"
++        try:
++            with open(f) as fh:
++                name = fh.read().strip()
++            if _PKG_RE.fullmatch(name) and not name.startswith("-"):
++                ks.add(name)
++        except OSError:
++            pass
++    return [k + "-headers" for k in sorted(ks)] or ["linux-zen-headers"]
+ 
+ 
+ class Drivers(QObject):
+@@ -130,12 +139,13 @@
+         p.finished.connect(done)
+         if g["aur"]:
+             # drivers antiguos: se compilan desde el AUR con yay (como Quantum Store) y después lo de root
+-            pk = " ".join(g["pkgs"])
++            pkgs = [x for x in headers_kernels() + list(g["pkgs"]) if _PKG_RE.fullmatch(str(x)) and not str(x).startswith("-")]
++            pk_q = " ".join(shlex.quote(x) for x in pkgs)
+             # primero se quita el driver abierto (choca con el antiguo y yay con --noconfirm no lo reemplaza)
+-            p.start("sh", ["-c", f"pkexec {HELPER} clean && echo 'PASO 1 Descargando el driver' && "
+-                                 f"yay -S --needed --noconfirm --answerdiff None "
+-                                 f"--answerclean None --removemake --sudo pkexec --sudoflags '' {headers_kernels()} {pk} "
+-                                 f"&& pkexec {HELPER} post"])
++            p.start("sh", ["-c", f"pkexec {shlex.quote(HELPER)} clean && echo 'PASO 1 Descargando el driver' && "
++                                 f"yay -Syu --needed --noconfirm --answerdiff None "
++                                 f"--answerclean None --removemake --sudo pkexec --sudoflags '' {pk_q} "
++                                 f"&& pkexec {shlex.quote(HELPER)} post"])
+         else:
+             p.start("pkexec", [HELPER, "open"])
+ 
+diff -ruN --no-dereference a/usr/lib/quantum-drivers/quantum_drivers/qml/T.qml b/usr/lib/quantum-drivers/quantum_drivers/qml/T.qml
+--- a/usr/lib/quantum-drivers/quantum_drivers/qml/T.qml	2026-12-25 08:14:01.000000000 -0800
++++ b/usr/lib/quantum-drivers/quantum_drivers/qml/T.qml	2027-01-01 17:41:16.476517285 -0800
+@@ -1,6 +1,7 @@
+ import QtQuick
+ 
+ Text {
++    textFormat: Text.PlainText
+     font.family: theme.font
+     font.pixelSize: 14
+     color: theme.fg

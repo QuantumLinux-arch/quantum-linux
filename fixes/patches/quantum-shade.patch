@@ -1,0 +1,395 @@
+Binary files a/usr/lib/quantum-shade/__pycache__/shade_app.cpython-314.pyc and b/usr/lib/quantum-shade/__pycache__/shade_app.cpython-314.pyc differ
+diff -ruN --no-dereference a/usr/lib/quantum-shade/qml/Main.qml b/usr/lib/quantum-shade/qml/Main.qml
+--- a/usr/lib/quantum-shade/qml/Main.qml	2026-12-30 18:23:57.000000000 -0800
++++ b/usr/lib/quantum-shade/qml/Main.qml	2027-01-01 17:41:06.723446912 -0800
+@@ -779,7 +779,7 @@
+                     wrapMode: Text.Wrap
+                     font.family: win.fuente; font.pixelSize: 16
+                     color: c.fg; selectionColor: c.line2
+-                    onLinkActivated: (l) => Qt.openUrlExternally(l)
++                    onLinkActivated: (l) => { if (/^https?:\/\//i.test(String(l))) Qt.openUrlExternally(l) }
+                 }
+             }
+             // ---------------------------------------------------------------- espera: fases, avance estimado y citas
+@@ -986,7 +986,7 @@
+                             x: 62; anchors.verticalCenter: parent.verticalCenter; spacing: 2
+                             width: parent.width - 62 - stats.width - 28
+                             Text { width: parent.width; elide: Text.ElideMiddle; textFormat: Text.StyledText
+-                                   text: viv.v ? "<font color=\"" + c.mut + "\">" + viv.v.accion + "</font>&nbsp; " + viv.v.archivo : ""
++                                   text: viv.v ? "<font color=\"" + c.mut + "\">" + String(viv.v.accion).replace(/&/g,"&amp;").replace(/</g,"&lt;") + "</font>&nbsp; " + String(viv.v.archivo).replace(/&/g,"&amp;").replace(/</g,"&lt;") : ""
+                                    font.family: win.fuente; font.pixelSize: 14; font.weight: Font.DemiBold; color: c.fg }
+                             Text { visible: !!viv.v && viv.v.carpeta !== ""; width: parent.width; elide: Text.ElideMiddle
+                                    text: viv.v ? viv.v.carpeta : ""; font.family: win.mono; font.pixelSize: 11; color: c.mut2 }
+Binary files a/usr/lib/quantum-shade/shade/__pycache__/acciones.cpython-314.pyc and b/usr/lib/quantum-shade/shade/__pycache__/acciones.cpython-314.pyc differ
+Binary files a/usr/lib/quantum-shade/shade/__pycache__/orion.cpython-314.pyc and b/usr/lib/quantum-shade/shade/__pycache__/orion.cpython-314.pyc differ
+diff -ruN --no-dereference a/usr/lib/quantum-shade/shade/acciones.py b/usr/lib/quantum-shade/shade/acciones.py
+--- a/usr/lib/quantum-shade/shade/acciones.py	2026-12-30 18:23:57.000000000 -0800
++++ b/usr/lib/quantum-shade/shade/acciones.py	2027-01-01 17:41:06.722399554 -0800
+@@ -7,7 +7,9 @@
+ import json
+ import os
+ import re
++import shlex
+ import subprocess
++import urllib.parse
+ from pathlib import Path
+ 
+ CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+@@ -161,7 +163,7 @@
+         arg = f"{max(1, min(100, int(float(a['nivel']))))}%"
+     else:
+         c = int(float(str(a.get("cambio", "+10")).replace("%", "")))
+-        arg = f"{'+' if c >= 0 else ''}{abs(c)}%" if c >= 0 else f"{abs(c)}%-"
++        arg = f"{abs(c)}%+" if c >= 0 else f"{abs(c)}%-"
+     ok, s = _corre(["brightnessctl", "set", arg])
+     if not ok:
+         return {"ok": False, "motivo": "Este PC no deja cambiar el brillo desde aquí (pasa en monitores externos)."}, None
+@@ -202,14 +204,38 @@
+ 
+ 
+ # ---------------------------------------------------------------- terminal y reporte
+-PELIGRO = re.compile(r"(^|[;&|`\s])(sudo|su|doas|pkexec|rm\s+-[a-z]*r|mkfs|dd\s|shred|wipefs|fdisk|parted|chmod\s+-R|chown\s+-R|:\(\)\s*\{)|>\s*/dev/sd")
++PELIGRO = re.compile(r"(^|[;&|`\s(])(sudo|su|doas|pkexec|rm\s+-[a-z]*r|rm\s+--recursive|mkfs|dd\s|shred|wipefs|fdisk|parted|chmod\s+-[a-zA-Z]*R|chown\s+-[a-zA-Z]*R|:\(\)\s*\{)|>\s*/dev/(sd|nvme|hd|vd)")
++_PROHIBIDOS_BIN = {"sudo", "su", "doas", "pkexec", "mkfs", "dd", "shred", "wipefs", "fdisk", "parted", "sfdisk", "gdisk"}
++
++
++def _comando_peligroso(c):
++    if PELIGRO.search(c):
++        return True
++    try:
++        toks = shlex.split(c)
++    except ValueError:
++        return True
++    for idx, tok in enumerate(toks):
++        base = os.path.basename(tok.lstrip("\\"))
++        if base in _PROHIBIDOS_BIN or base.startswith("mkfs."):
++            return True
++        if base == "rm" and any(t == "--recursive" or (t.startswith("-") and not t.startswith("--") and "r" in t.lower()) for t in toks[idx + 1:]):
++            return True
++        if base in ("chmod", "chown") and any(t == "--recursive" or (t.startswith("-") and not t.startswith("--") and "R" in t) for t in toks[idx + 1:]):
++            return True
++    return False
++
++
++def buscar_web(a):
++    q = a.get("consulta") or a.get("texto") or next(iter(a.values()), "")
++    return {"ok": _suelta(["xdg-open", "https://duckduckgo.com/?q=" + urllib.parse.quote(str(q))])}, None
+ 
+ 
+ def ejecutar(comando):
+     c = str(comando).strip()
+     if not c:
+         return {"ok": False, "motivo": "No había comando."}, None
+-    if PELIGRO.search(c):
++    if _comando_peligroso(c):
+         return {"ok": False, "motivo": "Ese comando puede borrar datos o necesita permisos de administrador; Shade no lo ejecuta."}, None
+     try:
+         r = subprocess.run(["bash", "-lc", c], capture_output=True, text=True, timeout=60, cwd=str(Path.home()))
+@@ -236,6 +262,7 @@
+         if nombre == "ejecutar": return ejecutar(a.get("comando", ""))
+         if nombre == "reportar": return reportar(a)
+         if nombre == "abrir": return abrir(a.get("que", ""))
++        if nombre == "buscar_web": return buscar_web(a)
+     except Exception as e:                       # una acción rota nunca debe tumbar la app
+         return {"ok": False, "motivo": f"Algo falló: {e}"}, None
+     return {"ok": False, "motivo": f"No conozco la acción «{nombre}»."}, None
+diff -ruN --no-dereference a/usr/lib/quantum-shade/shade/orion.py b/usr/lib/quantum-shade/shade/orion.py
+--- a/usr/lib/quantum-shade/shade/orion.py	2026-12-30 18:23:57.000000000 -0800
++++ b/usr/lib/quantum-shade/shade/orion.py	2027-01-01 17:41:06.722666822 -0800
+@@ -1,6 +1,6 @@
+ # Shade Orion: herramientas para programar y trabajar con archivos (definición + ejecución).
+ # Las que solo miran se ejecutan solas; las que cambian algo pasan por la tarjeta «Hacerlo» / «Ahora no» de la app.
+-import difflib, json, os, re, shutil, subprocess, time, urllib.parse
++import difflib, json, os, re, shlex, shutil, subprocess, time, urllib.parse
+ from datetime import datetime
+ from pathlib import Path
+ 
+@@ -61,8 +61,11 @@
+ # Programas que se abren con ventana o quedan corriendo: se lanzan sin esperar a que terminen
+ VENTANA = re.compile(r"^\s*(xdg-open|gio\s+open|kde-open|firefox|chromium|google-chrome\S*|brave|zen-browser|code|kitty|nautilus|dolphin|thunar|mpv|vlc|eog|loupe|gimp|libreoffice|godot\S*)\b")
+ # Programas a los que no se les da «Siempre» (borran, cambian permisos, mandan cosas afuera o ejecutan otros scripts sin mirar)
+-SIN_SIEMPRE = {"rm", "mv", "dd", "chmod", "chown", "git", "curl", "wget", "sh", "bash", "zsh", "sudo", "kill", "pkill", "killall", "ssh", "scp", "rsync",
+-               "find", "xargs", "eval", "exec", "systemctl", "pacman", "yay", "paru", "shred", "truncate", "mkfs", "ln", "cp", "tee"}
++SIN_SIEMPRE = {"rm", "mv", "dd", "chmod", "chown", "git", "curl", "wget", "sh", "bash", "zsh", "fish", "dash", "csh", "tcsh",
++               "sudo", "su", "pkexec", "doas", "kill", "pkill", "killall", "ssh", "scp", "rsync",
++               "find", "xargs", "eval", "exec", "env", "systemctl", "pacman", "yay", "paru", "shred", "truncate", "mkfs", "ln", "cp", "tee",
++               "python", "python3", "node", "nodejs", "perl", "ruby", "php", "lua", "awk", "gawk", "sed", "make", "cmake",
++               "npm", "npx", "yarn", "pnpm", "pip", "pip3", "cargo", "go", "gcc", "g++", "clang", "cc", "java", "dotnet", "pwsh", "xdg-open", "gio"}
+ 
+ 
+ def programa_de(comando):
+@@ -161,16 +164,38 @@
+         if out: return {"ok": True, "consulta": q, "fuente": nombre, "resultados": out}
+     return {"ok": False, "error": "No se pudo buscar (¿hay internet?) o no hubo resultados"}
+ 
++def _url_publica(u):
++    pu = urllib.parse.urlparse(u)
++    if pu.scheme not in ("http", "https") or not pu.hostname:
++        raise ValueError("esquema o host inválido")
++    infos = socket.getaddrinfo(pu.hostname, pu.port or (443 if pu.scheme == "https" else 80), type=socket.SOCK_STREAM)
++    if not infos:
++        raise ValueError("sin resolución DNS")
++    for _fam, _ty, _pr, _cn, sockaddr in infos:
++        ip = ipaddress.ip_address(sockaddr[0].split("%", 1)[0])
++        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_reserved or ip.is_unspecified:
++            raise PermissionError("Orion no lee direcciones locales")
++
++
++class _SafeRedirect(urllib.request.HTTPRedirectHandler):
++    max_redirections = 5
++    def redirect_request(self, req, fp, code, msg, headers, newurl):
++        _url_publica(newurl)
++        return super().redirect_request(req, fp, code, msg, headers, newurl)
++
++
+ def leer_pagina(url):
+     u = str(url or "").strip()
+-    if not re.match(r"https?://", u): return {"ok": False, "error": "La dirección tiene que empezar con https://"}
+-    try:                                                                  # nada de direcciones locales (el PC o la red de la casa)
+-        ip = ipaddress.ip_address(socket.gethostbyname(urllib.parse.urlparse(u).hostname or ""))
+-        if ip.is_private or ip.is_loopback or ip.is_link_local: return {"ok": False, "error": "Orion no lee direcciones locales"}
+-        r = urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": NAVEGADOR}), timeout=20)
++    if not re.match(r"^https?://", u, re.I): return {"ok": False, "error": "La dirección tiene que empezar con https://"}
++    try:                                                                  # nada de direcciones locales (IPv4/IPv6 ni redirecciones)
++        _url_publica(u)
++        opener = urllib.request.build_opener(_SafeRedirect())
++        r = opener.open(urllib.request.Request(u, headers={"User-Agent": NAVEGADOR}), timeout=20)
+         if "html" not in r.headers.get("Content-Type", "html") and "text" not in r.headers.get("Content-Type", ""):
+             return {"ok": False, "error": "No es una página de texto"}
+         h = r.read(3_000_000).decode(r.headers.get_content_charset() or "utf-8", "replace")
++    except PermissionError:
++        return {"ok": False, "error": "Orion no lee direcciones locales"}
+     except Exception as e:
+         return {"ok": False, "error": f"No se pudo leer la página: {type(e).__name__}"}
+     titulo = re.search(r"(?is)<title[^>]*>(.*?)</title>", h)
+@@ -238,6 +263,17 @@
+     return "~" + p[len(str(INICIO)):] if p.startswith(str(INICIO)) else p
+ 
+ 
++def _es_privado(p):
++    try:
++        rp = Path(os.path.realpath(p))
++        if rp != INICIO and INICIO not in rp.parents:
++            return True
++        rel = rp.relative_to(INICIO).as_posix() if rp != INICIO else ""
++    except OSError:
++        return True
++    return any(rel == x or rel.startswith(x + "/") for x in PRIVADO)
++
++
+ def resolver(ruta, carpeta):
+     """Convierte la ruta que pide Orion en una absoluta y revisa que esté permitida."""
+     r = str(ruta or ".").strip()
+@@ -246,10 +282,8 @@
+     p = Path(os.path.realpath(p))
+     if p != INICIO and INICIO not in p.parents:
+         raise Prohibido(f"{corta(p)} está fuera de tu carpeta personal; Orion solo trabaja dentro de {corta(INICIO)}")
+-    rel = p.relative_to(INICIO).as_posix() if p != INICIO else ""
+-    for x in PRIVADO:
+-        if rel == x or rel.startswith(x + "/"):
+-            raise Prohibido(f"{corta(p)} es una carpeta privada (claves o contraseñas); Orion no la toca")
++    if _es_privado(p):
++        raise Prohibido(f"{corta(p)} es una carpeta privada (claves o contraseñas); Orion no la toca")
+     return p
+ 
+ 
+@@ -273,7 +307,7 @@
+         try: hijos = sorted(d.iterdir(), key=lambda x: (not x.is_dir(), x.name.lower()))
+         except OSError: return
+         for h in hijos:
+-            if h.name in IGNORAR: continue
++            if h.name in IGNORAR or _es_privado(h): continue
+             if n >= 300: return
+             n += 1
+             if h.is_dir():
+@@ -302,11 +336,21 @@
+ def buscar_texto(a, carpeta):
+     p = resolver(a.get("ruta"), carpeta)
+     patron = str(a.get("texto", ""))
+-    cmd = ["grep", "-rnIE", "--color=never", "-m", "20"] + [f"--exclude-dir={d}" for d in IGNORAR] + ["--", patron, str(p)]
++    priv_ex = []
++    for x in PRIVADO:
++        bn = os.path.basename(x)
++        priv_ex.append(f"--exclude-dir={bn}")
++        priv_ex.append(f"--exclude={bn}")
++    cmd = ["grep", "-rnIE", "--color=never", "-m", "20"] + [f"--exclude-dir={d}" for d in IGNORAR] + priv_ex + ["--", patron, str(p)]
+     try: r = subprocess.run(cmd, capture_output=True, text=True, timeout=20)
+     except subprocess.TimeoutExpired: return {"ok": False, "error": "La búsqueda tardó demasiado; busca en una carpeta más chica"}
+-    res = [corta(l) [:300] for l in r.stdout.splitlines()[:80]]
+-    return {"texto": patron, "resultados": res or ["(sin resultados)"], "cortado": len(r.stdout.splitlines()) > 80}
++    filtradas = []
++    for l in r.stdout.splitlines():
++        ruta_match = l.split(":", 1)[0] if ":" in l else str(p)
++        if _es_privado(ruta_match):
++            continue
++        filtradas.append(corta(l)[:300])
++    return {"texto": patron, "resultados": filtradas[:80] or ["(sin resultados)"], "cortado": len(filtradas) > 80}
+ 
+ 
+ def ejecutar_mirar(nombre, a, carpeta):
+@@ -365,7 +409,11 @@
+             return f"Mover {o.name}", f"{corta(o)} → {corta(d)}", f"{o.name} quedó en {corta(d.parent)}", "", None
+         if nombre == "ejecutar_comando":
+             c = str(a.get("comando", "")).strip()
+-            if re.search(r"(^|[;&|\s])(sudo|su|pkexec|doas)\s", c + " "):
++            try:
++                _toks = shlex.split(c)
++            except ValueError:
++                _toks = c.split()
++            if re.search(r"(^|[;&|\s(])(sudo|su|pkexec|doas)\b", c) or any(os.path.basename(t.lstrip("\\")) in ("sudo", "su", "pkexec", "doas") for t in _toks):
+                 return None, None, None, None, "Orion no usa sudo. Dale a la persona el comando para que lo ejecute ella en la terminal."
+             resolver(a.get("carpeta"), carpeta)
+             return "Ejecutar un comando", c, a.get("motivo") or "Comando ejecutado", "", None
+diff -ruN --no-dereference a/usr/lib/quantum-shade/shade_app.py b/usr/lib/quantum-shade/shade_app.py
+--- a/usr/lib/quantum-shade/shade_app.py	2026-12-30 18:23:57.000000000 -0800
++++ b/usr/lib/quantum-shade/shade_app.py	2027-01-01 17:41:06.721766298 -0800
+@@ -1,7 +1,7 @@
+ #!/usr/bin/env python3
+ # Shade: la IA de Quantum. PyQt6 + QML, modelos locales con Ollama (Oxygen y Titanium) y Orion.
+ # Las acciones que cambian algo en el PC se aplican de verdad (shade/acciones.py), siempre después de «Hacerlo».
+-import json, os, re, sys, threading, time, uuid, urllib.request, subprocess, shutil, platform
++import json, os, pwd, re, sys, threading, time, uuid, urllib.request, subprocess, shutil, platform
+ from pathlib import Path
+ 
+ from PyQt6.QtCore import QObject, QThread, pyqtSignal, pyqtSlot, QUrl
+@@ -84,7 +84,43 @@
+     cfg = MODELOS[modelo]
+     return cfg["ollama"] not in _instalados["nombres"] and cfg.get("respaldo") not in _instalados["nombres"]
+ 
++
++_ollama_arrancando = threading.Lock()
++
++
++def _asegurar_ollama(esperar=False):
++    """Arranca ollama.service bajo demanda si no está escuchando (ahorra ~55 MiB en reposo)."""
++    try:
++        with urllib.request.urlopen(OLLAMA + "/api/tags", timeout=1):
++            return True
++    except Exception:
++        pass
++    with _ollama_arrancando:
++        try:
++            with urllib.request.urlopen(OLLAMA + "/api/tags", timeout=1):
++                return True
++        except Exception:
++            pass
++        try:
++            subprocess.run(
++                ["systemctl", "start", "--no-block", "ollama.service"],
++                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5,
++            )
++        except Exception:
++            return False
++        if not esperar:
++            return False
++        fin = time.monotonic() + 8.0
++        while time.monotonic() < fin:
++            try:
++                with urllib.request.urlopen(OLLAMA + "/api/tags", timeout=1):
++                    return True
++            except Exception:
++                time.sleep(0.25)
++    return False
++
+ def _ollama(ruta, cuerpo, timeout=30):
++    _asegurar_ollama(esperar=True)
+     return urllib.request.urlopen(urllib.request.Request(OLLAMA + ruta, data=json.dumps(cuerpo).encode(),
+                                                          headers={"Content-Type": "application/json"}), timeout=timeout)
+ 
+@@ -103,7 +139,8 @@
+ 
+ def herramientas_de(modelo): return orion.TOOLS if modelo == "orion" else TOOLS
+ # Herramientas que solo miran (se ejecutan sin preguntar) y las que cambian algo (tarjeta «Hacerlo» / «Ahora no»)
+-SOLO_MIRAN = {"leer_ajuste", "info_pc", "diagnosticar", "abrir", "buscar_web"}
++# abrir y buscar_web requieren confirmación explícita (evita acciones no deseadas por inyección de prompt)
++SOLO_MIRAN = {"leer_ajuste", "info_pc", "diagnosticar"}
+ 
+ from shade.formato import armar_prompt as _armar, separar, valor, PLANTILLA, borrador  # noqa: E402
+ def armar_prompt(mensajes, pensar, tools=TOOLS): return _armar(mensajes, pensar, tools)
+@@ -133,8 +170,10 @@
+     except Exception: return ""
+ 
+ def info_pc():
+-    mem = {l.split(":")[0]: int(l.split()[1]) for l in open("/proc/meminfo") if l.split(":")[0] in ("MemTotal", "MemAvailable")}
+-    cpu = next((l.split(":", 1)[1].strip() for l in open("/proc/cpuinfo") if l.startswith("model name")), platform.processor())
++    with open("/proc/meminfo") as _fm:
++        mem = {l.split(":")[0]: int(l.split()[1]) for l in _fm if l.split(":")[0] in ("MemTotal", "MemAvailable")}
++    with open("/proc/cpuinfo") as _fc:
++        cpu = next((l.split(":", 1)[1].strip() for l in _fc if l.startswith("model name")), platform.processor())
+     graf = [re.sub(r"^.*?: ", "", l) for l in _sh("lspci | grep -iE 'vga|3d|display'").splitlines()]
+     libre = shutil.disk_usage(Path.home()).free / 1e9
+     return {"procesador": cpu, "grafica": graf or ["desconocida"], "ram_gb": round(mem["MemTotal"] / 1048576),
+@@ -192,8 +231,10 @@
+         return t, "", t + ": listo"
+     if nombre == "ejecutar": return "Ejecutar en la terminal", a.get("comando", ""), a.get("motivo", "") or "Comando ejecutado"
+     if nombre == "reportar": return "Preparar un reporte", "Se abre Ayuda y sugerencias con el resumen", "Reporte listo para enviar"
+-    if nombre == "abrir": return f"Abrió {a.get('que', '')}", "", ""
+-    if nombre == "buscar_web": return f"Buscó «{a.get('consulta', a.get('texto', ''))}» en la web", "", ""
++    if nombre == "abrir": return f"Abrir {a.get('que', '')}", str(a.get('que', '')), f"Abrió {a.get('que', '')}"
++    if nombre == "buscar_web":
++        q = a.get('consulta', a.get('texto', ''))
++        return f"Buscar «{q}» en la web", "En tu navegador (DuckDuckGo)", f"Buscó «{q}»"
+     if nombre == "info_pc": return "Revisó los datos de tu PC", "", ""
+     if nombre == "diagnosticar": return f"Revisó {({'wifi': 'el Wi-Fi', 'sonido': 'el sonido'}).get(a.get('area'), a.get('area', ''))}", "", ""
+     if nombre == "leer_ajuste": return f"Miró {CATALOGO.get(str(a.get('clave', '')), (str(a.get('clave', '')),))[0]}", "", ""
+@@ -266,9 +307,10 @@
+ def _nucleos_fisicos():
+     try:
+         pares, fis = set(), "0"
+-        for l in open("/proc/cpuinfo"):
+-            if l.startswith("physical id"): fis = l.split(":")[1].strip()
+-            elif l.startswith("core id"): pares.add((fis, l.split(":")[1].strip()))
++        with open("/proc/cpuinfo") as _fcpu:
++            for l in _fcpu:
++                if l.startswith("physical id"): fis = l.split(":")[1].strip()
++                elif l.startswith("core id"): pares.add((fis, l.split(":")[1].strip()))
+         if pares: return len(pares)
+     except OSError:
+         pass
+@@ -581,7 +623,11 @@
+         self.neuron = NeuronShade(self.emitir)
+ 
+     def guardar(self):
+-        tmp = self.archivo.with_suffix(".tmp"); tmp.write_text(json.dumps(self.chats, ensure_ascii=False)); tmp.replace(self.archivo)
++        tmp = self.archivo.with_suffix(".tmp")
++        tmp.write_text(json.dumps(self.chats, ensure_ascii=False))
++        try: os.chmod(tmp, 0o600)
++        except OSError: pass
++        tmp.replace(self.archivo)
+ 
+     def emitir(self, **d): self.evento.emit(json.dumps(d, ensure_ascii=False))
+ 
+@@ -591,7 +637,11 @@
+ 
+     @pyqtSlot(result=str)
+     def nombreUsuario(self):
+-        n = _sh("getent passwd $USER | cut -d: -f5 | cut -d, -f1") or os.environ.get("USER", "")
++        try:
++            n = pwd.getpwuid(os.getuid()).pw_gecos.split(",")[0].strip()
++        except KeyError:
++            n = ""
++        n = n or os.environ.get("USER", "")
+         return n.split()[0] if n else ""
+ 
+     @pyqtSlot(str)
+@@ -886,6 +936,7 @@
+     otra = QLocalSocket(); otra.connectToServer("quantum-shade")
+     if otra.waitForConnected(300):
+         otra.write(b"mostrar"); otra.flush(); otra.waitForBytesWritten(300); sys.exit(0)
++    threading.Thread(target=_asegurar_ollama, kwargs={'esperar': False}, daemon=True).start()
+     app = QGuiApplication(sys.argv)
+     app.setApplicationName("Shade"); app.setDesktopFileName("quantum-shade")
+     app.setWindowIcon(QIcon(str(AQUI / "shade-oscuro.svg")))
+diff -ruN --no-dereference a/usr/share/polkit-1/rules.d/50-quantum-ollama.rules b/usr/share/polkit-1/rules.d/50-quantum-ollama.rules
+--- a/usr/share/polkit-1/rules.d/50-quantum-ollama.rules	1969-12-31 16:00:00.000000000 -0800
++++ b/usr/share/polkit-1/rules.d/50-quantum-ollama.rules	2027-01-01 17:41:06.721367255 -0800
+@@ -0,0 +1,9 @@
++// Permite a la sesión local activa arrancar ollama.service bajo demanda al abrir Shade.
++polkit.addRule(function(action, subject) {
++    if (action.id === "org.freedesktop.systemd1.manage-units" &&
++        action.lookup("unit") === "ollama.service" &&
++        action.lookup("verb") === "start" &&
++        subject.local && subject.active) {
++        return polkit.Result.YES;
++    }
++});

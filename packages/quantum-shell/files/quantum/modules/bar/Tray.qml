@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
+import Quickshell
 import Quickshell.Services.SystemTray
 import Quickshell.Widgets
 import qs.services
@@ -18,7 +19,7 @@ RowLayout {
     visible: items.length > 0
 
     Repeater {
-        model: root.items
+        model: ScriptModel { values: root.items }
 
         MouseArea {
             id: item
@@ -48,7 +49,7 @@ RowLayout {
             IconImage {
                 anchors.centerIn: parent
                 implicitSize: 18
-                source: item.modelData.icon
+                source: Icons.src(item.modelData.icon, "")
             }
         }
     }

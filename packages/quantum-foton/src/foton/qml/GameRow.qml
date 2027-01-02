@@ -17,7 +17,7 @@ Rectangle {
         hoverEnabled: true
         acceptedButtons: Qt.LeftButton | Qt.RightButton
         cursorShape: Qt.PointingHandCursor
-        onClicked: m => m.button === Qt.RightButton ? editGame.show(row.g) : foton.play(row.g.key)
+        onClicked: m => m.button === Qt.RightButton ? editGame.show(row.g) : window.launch(row.g)
     }
     // portada chica e información a la izquierda; favorito, editar y Jugar fijos a la derecha
     Rectangle {
@@ -72,6 +72,6 @@ Rectangle {
             MouseArea { id: favArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: foton.toggleFav(row.g.key) }
         }
         Btn { anchors.verticalCenter: parent.verticalCenter; small: true; style: "outline"; icon: "edit"; text: tr.t("Editar"); onClicked: editGame.show(row.g) }
-        PlayButton { anchors.verticalCenter: parent.verticalCenter; onClicked: foton.play(row.g.key) }
+        PlayButton { anchors.verticalCenter: parent.verticalCenter; onClicked: window.launch(row.g) }
     }
 }

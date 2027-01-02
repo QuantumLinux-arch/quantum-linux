@@ -1,6 +1,6 @@
 diff -ruN a/usr/bin/quantum-cursors b/usr/bin/quantum-cursors
---- a/usr/bin/quantum-cursors	2026-12-24 16:41:59.000000000 -0800
-+++ b/usr/bin/quantum-cursors	2026-12-26 12:08:22.373101000 -0800
+--- a/usr/bin/quantum-cursors	2026-12-31 17:21:28.000000000 -0800
++++ b/usr/bin/quantum-cursors	2027-01-01 16:41:11.075197274 -0800
 @@ -16,6 +16,11 @@
  # los cuatro de la vista previa: flecha, mano, texto y espera (con nombres alternativos)
  SHAPES = [("left_ptr", "default", "arrow"), ("hand2", "pointer", "hand1"), ("xterm", "text", "ibeam"), ("watch", "wait", "progress", "left_ptr_watch")]
@@ -156,9 +156,36 @@ diff -ruN a/usr/bin/quantum-cursors b/usr/bin/quantum-cursors
          for cur in root.rglob("cursors"):
              theme = cur.parent
              if not cur.is_dir() or theme == root:
+diff -ruN a/usr/bin/quantum-session b/usr/bin/quantum-session
+--- a/usr/bin/quantum-session	2026-12-31 17:21:28.000000000 -0800
++++ b/usr/bin/quantum-session	2027-01-01 16:39:02.221889300 -0800
+@@ -49,6 +49,10 @@
+     [[ -n $accel ]] || export QUANTUM_SOFTWARE_GL=1
+     unset accel c
+ fi
++# Sin GPU NVIDIA activa: evita que libglvnd cargue libnvidia-gpucomp/eglcore (~36 MiB RSS por proceso EGL).
++if [ ! -e /dev/nvidiactl ] && [ -r /usr/share/glvnd/egl_vendor.d/50_mesa.json ]; then
++    export __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json
++fi
+ 
+ # Envoltorios de Quantum (por ahora solo kitty, para gráficas sin OpenGL 3.3) antes que los del sistema
+ export PATH="/usr/lib/quantum/bin:$PATH"
+diff -ruN a/usr/bin/quantum-shell-start b/usr/bin/quantum-shell-start
+--- a/usr/bin/quantum-shell-start	2026-12-31 17:21:28.000000000 -0800
++++ b/usr/bin/quantum-shell-start	2027-01-01 16:41:11.075338939 -0800
+@@ -9,6 +9,9 @@
+ if [ -z "${QSG_RENDER_LOOP:-}" ] && [ "${mem:-0}" -gt 0 ] && [ "$mem" -lt 4194304 ]; then
+     export QSG_RENDER_LOOP=basic
+ fi
++# Limita arenas por hilo de glibc y devuelve memoria libre al SO tras descargar paneles perezosos.
++export MALLOC_ARENA_MAX="${MALLOC_ARENA_MAX:-2}"
++export MALLOC_TRIM_THRESHOLD_="${MALLOC_TRIM_THRESHOLD_:-131072}"
+ 
+ cache="${XDG_CACHE_HOME:-$HOME/.cache}/quickshell"
+ state="${XDG_STATE_HOME:-$HOME/.local/state}/quantum"
 diff -ruN a/usr/bin/quantum-theme b/usr/bin/quantum-theme
---- a/usr/bin/quantum-theme	2026-12-24 16:41:59.000000000 -0800
-+++ b/usr/bin/quantum-theme	2026-12-26 15:56:37.937895700 -0800
+--- a/usr/bin/quantum-theme	2026-12-31 17:21:28.000000000 -0800
++++ b/usr/bin/quantum-theme	2027-01-01 16:41:11.075482907 -0800
 @@ -152,6 +152,14 @@
      return colorsys.rgb_to_hls(*(int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)))[0] * 360
  
@@ -230,9 +257,19 @@ diff -ruN a/usr/bin/quantum-theme b/usr/bin/quantum-theme
          "@INACTIVE_COLOR@": wf_color(c["surface_container"], "f0"),
          "@TITLE_COLOR@": wf_color(c["on_surface"]),
 diff -ruN a/usr/share/quantum/wayfire/wayfire.ini b/usr/share/quantum/wayfire/wayfire.ini
---- a/usr/share/quantum/wayfire/wayfire.ini	2026-12-24 16:41:59.000000000 -0800
-+++ b/usr/share/quantum/wayfire/wayfire.ini	2026-12-26 15:56:37.939513200 -0800
-@@ -29,6 +29,9 @@
+--- a/usr/share/quantum/wayfire/wayfire.ini	2026-12-31 17:21:28.000000000 -0800
++++ b/usr/share/quantum/wayfire/wayfire.ini	2027-01-01 16:41:19.754173435 -0800
+@@ -13,7 +13,8 @@
+ vwidth = 4
+ vheight = 1
+ background_color = \#000000FF
+-xwayland = true
++# lazy: XWayland solo arranca cuando se abre la primera app X11 (Steam, Wine, etc.)
++xwayland = lazy
+ focus_buttons_passthrough = true
+ 
+ [input]
+@@ -29,6 +30,9 @@
  disable_touchpad_while_typing = true
  
  [quantum-decor]
@@ -242,3 +279,14 @@ diff -ruN a/usr/share/quantum/wayfire/wayfire.ini b/usr/share/quantum/wayfire/wa
  font = Inter Semi-Bold
  font_color = @TITLE_COLOR@
  font_scale = 0.48
+@@ -155,8 +159,8 @@
+ 6_dirs = sh -c 'sleep 10; exec xdg-user-dirs-update'
+ # luz nocturna y ajustes de imagen (Personalizar → Pantalla)
+ 7_display = quantum-display
+-# agente de Bluetooth: sin él BlueZ rechaza emparejar y conectar audífonos («Authentication attempt without agent»)
+-6_bluetooth = sh -c 'sleep 6; command -v blueman-applet >/dev/null && exec blueman-applet'
++# agente de Bluetooth: solo si hay adaptador Bluetooth (sin él BlueZ rechaza emparejar audífonos)
++6_bluetooth = sh -c 'sleep 6; ls /sys/class/bluetooth/hci* >/dev/null 2>&1 && command -v blueman-applet >/dev/null && exec blueman-applet'
+ # Quantum Link: KDE Connect (notificaciones y archivos del celular) solo si se activó en la app
+ 6_link = sh -c 'sleep 10; [ -f "${XDG_CONFIG_HOME:-$HOME/.config}/quantum/link-on" ] && command -v kdeconnectd >/dev/null && exec kdeconnectd'
+ # monta los pendrives al conectarlos y abre «Pasar desde Windows» si traen tus cosas

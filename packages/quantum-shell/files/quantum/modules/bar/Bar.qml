@@ -47,6 +47,25 @@ Variants {
             height: 3
             HoverHandler { enabled: !bar.fsHidden; onHoveredChanged: if (hovered) { bar.hovering = true; hideTimer.interval = 1500; hideTimer.restart(); } }
         }
+        // franja invisible de 4 px al centro arriba: sustituye el PanelWindow de DashboardZone cuando la barra está visible
+        Item {
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.top: parent.top
+            width: Math.min(700, bar.width - 40)
+            height: 4
+            HoverHandler {
+                enabled: !bar.fsHidden && !bar.autohide
+                onHoveredChanged: {
+                    Shell.dashboardZoneHovered = hovered;
+                    if (hovered) dashHoverDelay.restart(); else dashHoverDelay.stop();
+                }
+            }
+            Timer {
+                id: dashHoverDelay
+                interval: 250
+                onTriggered: if (!bar.fsHidden) Shell.hoverDashboard()
+            }
+        }
         Timer { id: hideTimer; interval: 700; onTriggered: bar.hovering = false }
 
         Item {

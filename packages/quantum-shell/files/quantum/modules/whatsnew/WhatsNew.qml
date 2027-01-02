@@ -18,12 +18,20 @@ PanelWindow {
 
     property bool open: false
     property real progress: 0
-    readonly property string version: "2.8"
-    readonly property string codename: "Pulsar"
+    readonly property string version: "3.0"
+    readonly property string codename: "Quásar"
 
     // las novedades de cada actualización, la más nueva primero (en cada una, la primera es la más importante).
     // `a`: qué abre el botón «Probar» (opcional)
     readonly property var releases: [
+        { id: "3.0", title: I18n.t("Shade, Beer, Actualizaciones y un fondo que absorbe la luz"), items: [
+            { i: "auto_awesome", t: I18n.t("Shade, la IA de Quantum"), d: I18n.t("Reemplaza a Quarki. Corre en tu PC, sin internet. Ábrela con Super + H."), a: "shade" },
+            { i: "sports_bar", t: I18n.t("Beer, nuestro Wine"), d: I18n.t("Abre programas de Windows (.exe) con doble clic, sin configurar nada.") },
+            { i: "system_update_alt", t: I18n.t("Actualizaciones"), d: I18n.t("Una ventana nueva para actualizar: ves qué llega y en qué etapa va."), a: "actualizaciones" },
+            { i: "sports_esports", t: I18n.t("Fotón renovado"), d: I18n.t("Tu biblioteca de juegos, con un diseño nuevo y más rápida."), a: "foton" },
+            { i: "storefront", t: I18n.t("Quantum Store renovada"), d: I18n.t("Encuentra apps por lo que quieres hacer, no solo por su nombre."), a: "store" },
+            { i: "wallpaper", t: I18n.t("Fondo Quásar"), d: I18n.t("Un agujero negro rojo que curva la luz a su alrededor."), a: "wallpaper" }
+        ] },
         { id: "2.8", title: I18n.t("Un regalo de Navidad: nieve, Wi-Fi sin enredos y un escritorio más estable"), items: [
             { i: "ac_unit", t: I18n.t("Modo Navidad"), d: I18n.t("Nieve suave sobre tu fondo hasta el 6 de enero, detrás de tus ventanas y nunca encima de tus juegos."), a: "snow" },
             { i: "wifi_password", t: I18n.t("Wi-Fi sin enredos"), d: I18n.t("Si cambiaste la contraseña de tu red, Quantum te la vuelve a pedir. Con clic derecho en una red guardada la cambias.") },
@@ -70,6 +78,11 @@ PanelWindow {
         else if (a === "printers") Shell.personalizePage("printers");
         else if (a === "emoji") Shell.toggleEmojis();
         else if (a === "snow") Shell.personalizePage("desktop");
+        else if (a === "shade") Quickshell.execDetached(["quantum-shade"]);
+        else if (a === "foton") Quickshell.execDetached(["foton"]);
+        else if (a === "store") Quickshell.execDetached(["quantum-store"]);
+        else if (a === "actualizaciones") Quickshell.execDetached(["quantum-actualizaciones"]);
+        else if (a === "wallpaper") Shell.personalizePage("colors");
     }
 
     visible: open || progress > 0.001
@@ -176,10 +189,12 @@ PanelWindow {
         if (gift) dropAnim.restart();
     }
     function done(): void { Settings.setUi("lastVersion", releases[0].id); open = false; }
+    onVisibleChanged: if (!visible && !open && Shell.whatsNewRequested) Shell.whatsNewRequested = false
 
     // ¿hay novedades sin ver? (lastVersion = la última que se vio; «fresh» = recién instalado, sin novedades)
     Component.onCompleted: {
         Shell.whatsNew = win;
+        if (Shell.whatsNewRequested) { show(); return; }
         const last = Settings.ui.lastVersion ?? "";
         if (last === releases[0].id) return;
         if (last === "fresh") { Settings.setUi("lastVersion", releases[0].id); return; }

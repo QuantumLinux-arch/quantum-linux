@@ -3,6 +3,14 @@
 # pide la contraseña una vez y luego actualiza el sistema y Flatpak.
 # Antes de tocar nada, snap-pac guarda una instantánea (se puede volver atrás desde GRUB).
 
+# 3.0: con la app Actualizaciones instalada y un escritorio abierto, se abre esa ventana.
+# La terminal de siempre queda para la consola o con «quantum-update --terminal».
+if [ "$1" != "--terminal" ] && [ -z "$QUANTUM_UPDATE_INNER" ] && [ -n "$WAYLAND_DISPLAY$DISPLAY" ] \
+        && command -v quantum-actualizaciones >/dev/null; then
+    exec quantum-actualizaciones "$@"
+fi
+[ "$1" = "--terminal" ] && shift
+
 if [ -z "$QUANTUM_UPDATE_INNER" ]; then
     exec env QUANTUM_UPDATE_INNER=1 kitty --class quantum-update --title "Actualizar Quantum Linux" "$0" "$@"
 fi

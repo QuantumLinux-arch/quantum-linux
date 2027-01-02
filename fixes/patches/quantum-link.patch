@@ -1,0 +1,125 @@
+Binary files a/usr/lib/quantum-link/quantum_link/__pycache__/app.cpython-314.pyc and b/usr/lib/quantum-link/quantum_link/__pycache__/app.cpython-314.pyc differ
+diff -ruN --no-dereference a/usr/lib/quantum-link/quantum_link/app.py b/usr/lib/quantum-link/quantum_link/app.py
+--- a/usr/lib/quantum-link/quantum_link/app.py	2026-11-19 13:58:49.000000000 -0800
++++ b/usr/lib/quantum-link/quantum_link/app.py	2027-01-01 17:41:09.322163674 -0800
+@@ -11,9 +11,11 @@
+ """
+ import json
+ import os
++import re
+ import shutil
+ import subprocess
+ import sys
++import threading
+ from pathlib import Path
+ 
+ from PyQt6.QtCore import QObject, QTimer, QUrl, pyqtProperty, pyqtSignal, pyqtSlot
+@@ -65,10 +67,14 @@
+         return default if v is None else v
+ 
+ 
++_DBUS_SEG = re.compile(r"^[A-Za-z0-9_]+$")
++
++
+ class Link(QObject):
+     changed = pyqtSignal()
+     colorsChanged = pyqtSignal()
+     toast = pyqtSignal(str)
++    _browseDone = pyqtSignal(bool, str)
+ 
+     def __init__(self):
+         super().__init__()
+@@ -82,6 +88,7 @@
+             self._enabled = True
+         self._installed = bool(shutil.which("kdeconnectd") or Path("/usr/bin/kdeconnectd").exists() or DEMO)
+         self._qr = {}
++        self._browseDone.connect(self._on_browse_done)
+         self._load_colors()
+         self._make_qr()
+         QTimer(self, interval=3000, timeout=self._load_colors).start()
+@@ -173,7 +180,12 @@
+         return d or str(Path.home() / "Descargas")
+ 
+     def _dev_path(self, did, sub=""):
+-        return f"{ROOT}/devices/{did}" + (f"/{sub}" if sub else "")
++        s_did = str(did or "")
++        if not _DBUS_SEG.fullmatch(s_did):
++            return f"{ROOT}/devices/_invalid"
++        if sub and not _DBUS_SEG.fullmatch(str(sub)):
++            return f"{ROOT}/devices/{s_did}"
++        return f"{ROOT}/devices/{s_did}" + (f"/{sub}" if sub else "")
+ 
+     @pyqtSlot()
+     def refresh(self):
+@@ -221,7 +233,10 @@
+         ids = self.b.call(np, NI, "activeNotifications") or []
+         out = []
+         for nid in list(ids)[-20:]:
+-            p, I = f"{np}/{nid}", "org.kde.kdeconnect.device.notifications.notification"
++            snid = str(nid)
++            if not _DBUS_SEG.fullmatch(snid):
++                continue
++            p, I = f"{np}/{snid}", "org.kde.kdeconnect.device.notifications.notification"
+             title = self.b.prop(p, I, "title", "") or ""
+             text = self.b.prop(p, I, "text", "") or self.b.prop(p, I, "ticker", "") or ""
+             if not (title or text):
+@@ -330,20 +345,28 @@
+             if not self._cur("share", "share", "shareUrl", u, ok=msg if i == n - 1 else None):
+                 return
+ 
++    def _on_browse_done(self, ok, where):
++        if ok and where:
++            subprocess.Popen(["quantum-files", where], start_new_session=True)
++        else:
++            self.toast.emit(_("No se pudo abrir: en el celular, dale permiso de archivos a KDE Connect"))
++
+     @pyqtSlot()
+     def browse(self):
+-        """Los archivos del celular en Archivos (se montan con sshfs)."""
++        """Los archivos del celular en Archivos (se montan con sshfs en segundo plano para no congelar la ventana)."""
+         if DEMO:
+             return self.toast.emit(_("Abriendo los archivos del celular…"))
++        if not self._current:
++            return
+         self.toast.emit(_("Abriendo los archivos del celular…"))
+         p, I = self._dev_path(self._current, "sftp"), "org.kde.kdeconnect.device.sftp"
+-        ok = self.b.call(p, I, "mountAndWait", timeout=20000)
+-        dirs = self.b.call(p, I, "getDirectories") or {}
+-        where = next(iter(dirs.keys()), None) if isinstance(dirs, dict) and dirs else self.b.call(p, I, "mountPoint")
+-        if ok and where:
+-            subprocess.Popen(["quantum-files", str(where)], start_new_session=True)
+-        else:
+-            self.toast.emit(_("No se pudo abrir: en el celular, dale permiso de archivos a KDE Connect"))
++        def _work():
++            bus = Bus()
++            ok = bool(bus.call(p, I, "mountAndWait", timeout=20000))
++            dirs = bus.call(p, I, "getDirectories") or {}
++            where = next(iter(dirs.keys()), None) if isinstance(dirs, dict) and dirs else bus.call(p, I, "mountPoint")
++            self._browseDone.emit(bool(ok and where), str(where or ""))
++        threading.Thread(target=_work, daemon=True).start()
+ 
+     @pyqtSlot(str)
+     def media_(self, action):
+@@ -352,8 +375,9 @@
+ 
+     @pyqtSlot(str)
+     def dismiss(self, nid):
+-        if not DEMO:
+-            self.b.call(f"{self._dev_path(self._current, 'notifications')}/{nid}", "org.kde.kdeconnect.device.notifications.notification", "dismiss")
++        snid = str(nid or "")
++        if not DEMO and _DBUS_SEG.fullmatch(snid):
++            self.b.call(f"{self._dev_path(self._current, 'notifications')}/{snid}", "org.kde.kdeconnect.device.notifications.notification", "dismiss")
+         self._notifs = [n for n in self._notifs if n["id"] != nid]
+         self.changed.emit()
+ 
+diff -ruN --no-dereference a/usr/lib/quantum-link/quantum_link/qml/T.qml b/usr/lib/quantum-link/quantum_link/qml/T.qml
+--- a/usr/lib/quantum-link/quantum_link/qml/T.qml	2026-11-19 13:58:49.000000000 -0800
++++ b/usr/lib/quantum-link/quantum_link/qml/T.qml	2027-01-01 17:41:09.322269239 -0800
+@@ -1,6 +1,7 @@
+ import QtQuick
+ 
+ Text {
++    textFormat: Text.PlainText
+     font.family: theme.font
+     font.pixelSize: 14
+     color: theme.fg

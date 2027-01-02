@@ -9,7 +9,7 @@ import qs.services
 // ventana a pantalla completa.
 Scope {
     id: root
-    readonly property bool on: Settings.appearance.cursorTrail && !Shell.gameMode && !(Wm.active?.fullscreen ?? false)
+    readonly property bool on: Settings.appearance.cursorTrail && !Shell.gameMode && !Wm.fullscreenOn(Wm.screen)
     readonly property int count: 28
     property var pts: []                   // [{x, y, t}] lo último que recorrió el mouse
     property real now: 0

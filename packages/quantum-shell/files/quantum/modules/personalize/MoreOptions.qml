@@ -20,7 +20,7 @@ Rectangle {
         Icon { text: "tune"; size: 20; color: Theme.fgMuted }
         Txt {
             Layout.fillWidth: true
-            text: (Settings.ui.advanced ? "Menos opciones" : "Más opciones") + (root.hint && !Settings.ui.advanced ? " · " + root.hint : "")
+            text: (Settings.ui.advanced ? I18n.t("Menos opciones") : I18n.t("Más opciones")) + (root.hint && !Settings.ui.advanced ? " · " + root.hint : "")
             color: Theme.fgMuted; font.weight: Font.DemiBold; elide: Text.ElideRight
         }
         Icon { text: Settings.ui.advanced ? "expand_less" : "expand_more"; size: 22; color: Theme.fgMuted }

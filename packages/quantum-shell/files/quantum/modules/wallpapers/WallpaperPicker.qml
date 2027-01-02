@@ -78,8 +78,24 @@ PanelWindow {
         transform: Translate { y: (1 - win.progress) * 40 }
         focus: win.open
         Keys.onEscapePressed: Shell.wallpapersOpen = false
+        // flechas: de a un fondo
+        Keys.onLeftPressed: strip.scrollBy(-254)
+        Keys.onRightPressed: strip.scrollBy(254)
 
         MouseArea { anchors.fill: parent }
+        // avisos de que hay más fondos a los lados (degradados en los bordes de la tira)
+        Rectangle {
+            z: 2; x: 18; width: 46; y: card.height - 18 - 140 - 6; height: 152
+            visible: strip.contentX > 4
+            gradient: Gradient { orientation: Gradient.Horizontal
+                GradientStop { position: 0; color: Theme.alpha(Theme.surface, 0.95) } GradientStop { position: 1; color: "transparent" } }
+        }
+        Rectangle {
+            z: 2; x: card.width - 18 - 46; width: 46; y: card.height - 18 - 140 - 6; height: 152
+            visible: strip.contentX < strip.maxX - 4
+            gradient: Gradient { orientation: Gradient.Horizontal
+                GradientStop { position: 0; color: "transparent" } GradientStop { position: 1; color: Theme.alpha(Theme.surface, 0.95) } }
+        }
 
         ColumnLayout {
             anchors.fill: parent
@@ -90,7 +106,7 @@ PanelWindow {
                 Layout.fillWidth: true
                 spacing: 10
                 Icon { text: "wallpaper"; size: 22; fill: 1; color: Theme.primary }
-                Txt { text: "Fondo de pantalla"; font.weight: Font.Bold; font.pixelSize: Theme.textLarge }
+                Txt { text: I18n.t("Fondo de pantalla"); font.weight: Font.Bold; font.pixelSize: Theme.textLarge }
                 Item { Layout.fillWidth: true }
                 // claro / oscuro
                 Rectangle {
@@ -101,7 +117,7 @@ PanelWindow {
                         anchors.centerIn: parent
                         spacing: 4
                         Repeater {
-                            model: [{ m: "dark", i: "dark_mode", t: "Oscuro" }, { m: "light", i: "light_mode", t: "Claro" }]
+                            model: [{ m: "dark", i: "dark_mode", t: I18n.t("Oscuro") }, { m: "light", i: "light_mode", t: I18n.t("Claro") }]
                             Rectangle {
                                 required property var modelData
                                 readonly property bool on: Settings.appearance.mode === modelData.m
@@ -132,19 +148,59 @@ PanelWindow {
                         anchors.centerIn: parent
                         spacing: 6
                         Icon { text: "palette"; size: 16; fill: parent.parent.on ? 1 : 0; color: parent.parent.on ? Theme.primary : Theme.fg }
-                        Txt { text: "Colores del fondo"; font.pixelSize: Theme.textSmall; font.weight: Font.DemiBold }
+                        Txt { text: I18n.t("Colores del fondo"); font.pixelSize: Theme.textSmall; font.weight: Font.DemiBold }
                     }
                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Settings.set("appearance", "dynamicColors", !parent.on) }
                 }
             }
 
-            // miniaturas
+            // miniaturas: se arrastran, o se deslizan con la ruedita del mouse / dos dedos en el touchpad
             Flickable {
+                id: strip
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 contentWidth: row.implicitWidth
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
+                readonly property real maxX: Math.max(0, contentWidth - width)
+                // destino del desplazamiento suave (la rueda acumula: varios giros seguidos avanzan más)
+                property real goal: 0
+                function scrollBy(dx: real): void { touched = true; scrollTo((slide.running ? goal : contentX) + dx); }
+                function scrollTo(x: real): void {
+                    goal = Math.max(0, Math.min(maxX, x));
+                    slide.stop(); slide.to = goal; slide.start();
+                }
+                NumberAnimation { id: slide; target: strip; property: "contentX"; duration: 320; easing.type: Easing.OutCubic }
+                onMovementStarted: { slide.stop(); touched = true; }
+                // mientras no la muevas, se mantiene centrada en el fondo actual (la lista y las miniaturas cargan después)
+                property bool touched: false
+                onContentWidthChanged: if (win.open && !touched) showCurrent()
+                WheelHandler {
+                    target: null
+                    acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                    onWheel: ev => {
+                        // touchpad: píxeles exactos (horizontal o vertical); mouse: cada muesca avanza ~un fondo
+                        const px = ev.pixelDelta.x || ev.pixelDelta.y;
+                        if (px) { strip.touched = true; slide.stop(); strip.contentX = Math.max(0, Math.min(strip.maxX, strip.contentX - px * 1.4)); strip.goal = strip.contentX; }
+                        else strip.scrollBy(-(ev.angleDelta.y || ev.angleDelta.x) / 120 * 254);
+                    }
+                }
+                // al abrir: centrar el fondo que tienes puesto
+                Connections {
+                    target: win
+                    function onWallsChanged(): void { Qt.callLater(strip.showCurrent); }
+                    function onOpenChanged(): void { if (win.open) { strip.touched = false; Qt.callLater(strip.showCurrent); } }
+                }
+                // qs -c quantum ipc call wallpapers scroll 254   (lo mismo que un giro de la rueda; sirve para grabar videos)
+                IpcHandler {
+                    target: "wallpapers"
+                    function scroll(dx: real): void { strip.scrollBy(dx); }
+                }
+                function showCurrent(): void {
+                    const i = win.current === "quantum:live" ? -1 : win.walls.indexOf(win.current);
+                    const x = (i + 1) * 254 + 120 - width / 2;
+                    slide.stop(); contentX = Math.max(0, Math.min(maxX, x)); goal = contentX;
+                }
                 Row {
                     id: row
                     spacing: 14
@@ -165,7 +221,7 @@ PanelWindow {
                             anchors.left: parent.left; anchors.bottom: parent.bottom; anchors.margins: 8
                             width: liveT.implicitWidth + 16; height: 24; radius: 12
                             color: Qt.rgba(0, 0, 0, 0.55)
-                            Txt { id: liveT; anchors.centerIn: parent; text: "Fondo vivo"; font.pixelSize: Theme.textSmall; font.weight: Font.Bold; color: "white" }
+                            Txt { id: liveT; anchors.centerIn: parent; text: I18n.t("Fondo vivo"); font.pixelSize: Theme.textSmall; font.weight: Font.Bold; color: "white" }
                         }
                         MouseArea {
                             id: liveArea
@@ -187,8 +243,8 @@ PanelWindow {
                             border.width: on ? 3 : 0
                             border.color: Theme.primary
                             clip: true
-                            // entrada escalonada
-                            opacity: Math.min(1, Math.max(0, win.progress * 3 - index * 0.25))
+                            // entrada escalonada (solo los primeros: con muchos fondos, los del final quedaban invisibles)
+                            opacity: Math.min(1, Math.max(0, win.progress * 3 - Math.min(index, 8) * 0.25))
                             scale: (tileArea.containsMouse ? 1.05 : 1) * (0.9 + 0.1 * Math.min(1, win.progress))
                             Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
                             Image {

@@ -12,13 +12,12 @@ import threading
 from pathlib import Path
 
 from PyQt6.QtCore import QObject, QProcess, QTimer, QUrl, pyqtProperty, pyqtSignal, pyqtSlot
-from PyQt6.QtGui import QDesktopServices, QFont, QFontDatabase, QGuiApplication, QIcon
+from PyQt6.QtGui import QFont, QFontDatabase, QGuiApplication, QIcon
 from PyQt6.QtQml import QQmlApplicationEngine
 
 from quantum_store.app import IconProvider, WebImageProvider
 
 from . import library as L
-from . import offers as O
 from . import pads as P
 try:
     from quantum_i18n import _
@@ -35,7 +34,6 @@ class Foton(QObject):
     toolsChanged = pyqtSignal()
     colorsChanged = pyqtSignal()
     storeChanged = pyqtSignal()
-    offersChanged = pyqtSignal()
     toast = pyqtSignal(str)
     exePicker = pyqtSignal(str, str, "QVariant")     # nombre, prefijo, candidatos
     _bg = pyqtSignal(str, object)
@@ -55,8 +53,6 @@ class Foton(QObject):
         self._jobs = {}                 # id del catálogo -> avance (0..1) mientras se instala
         self._pending = L.pending_games()
         self._play_roblox = False       # «Jugar» en Roblox sin Sober: se instala y se abre al terminar
-        self._offers = {"steam": [], "epic": [], "upcoming": [], "fetched": 0,
-                        "loading": False, "cached": False, "errors": []}
         self._bg.connect(self._done)
         self._pads, self._pad_state, self._tester = [], {"buttons": [], "axes": {}}, None
         self._prefs = L.prefs()
@@ -67,33 +63,6 @@ class Foton(QObject):
         QTimer(self, interval=1500, timeout=self._load_colors).start()
         # Steam/Heroic pueden instalar juegos mientras Fotón está abierto
         QTimer(self, interval=15000, timeout=self.refresh).start()
-        # ofertas: se cargan al abrir y se refrescan solas cada 30 minutos
-        QTimer(self, interval=30 * 60 * 1000, timeout=self._offers_timer).start()
-        self._start_offers(False)
-
-    @pyqtProperty("QVariant", notify=offersChanged)
-    def offers(self): return self._offers
-
-    def _start_offers(self, force: bool):
-        if self._offers.get("loading"):
-            return
-        self._offers = {**self._offers, "loading": True, "errors": []}
-        self.offersChanged.emit()
-        self._run("offers", O.fetch_offers, force)
-
-    @pyqtSlot()
-    def reloadOffers(self):
-        """Actualiza las ofertas a petición (botón Actualizar)."""
-        self._start_offers(True)
-
-    @pyqtSlot()
-    def _offers_timer(self):
-        self._start_offers(False)
-
-    @pyqtSlot(str)
-    def openOffer(self, url):
-        if url.startswith(("http://", "https://")):
-            QDesktopServices.openUrl(QUrl(url))
 
     @pyqtProperty("QVariant", notify=gamesChanged)
     def games(self): return self._games
@@ -227,12 +196,6 @@ class Foton(QObject):
                 self._ge["installed"] = res
                 self.toast.emit(_("{0} listo. Elígelo en Steam: Propiedades → Compatibilidad.").format(res))
             self.toolsChanged.emit()
-        elif tag == "offers":
-            if isinstance(res, Exception):
-                self._offers = {**self._offers, "loading": False, "errors": ["Steam", "Epic"]}
-            else:
-                self._offers = {**res, "loading": False}
-            self.offersChanged.emit()
 
     @pyqtSlot()
     def refresh(self):
@@ -448,9 +411,7 @@ def main():
     engine.addImageProvider("web", WebImageProvider())
     engine.rootContext().setContextProperty("foton", f)
     engine.rootContext().setContextProperty("store", f)   # Theme.qml lee store.colors
-    tab = ("offers" if "--ofertas" in sys.argv or os.environ.get("FOTON_TAB") == "offers"
-           else "store" if "--tienda" in sys.argv or os.environ.get("FOTON_TAB") == "store"
-           else "")
+    tab = "store" if "--tienda" in sys.argv or os.environ.get("FOTON_TAB") == "store" else ""
     engine.rootContext().setContextProperty("startTab", tab)
     # para capturas de desarrollo: FOTON_OPEN=detail:<id> | add, FOTON_SCROLL=<px>, FOTON_SIZE=<an>x<al>
     engine.rootContext().setContextProperty("startOpen", os.environ.get("FOTON_OPEN", ""))

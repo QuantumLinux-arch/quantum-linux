@@ -54,6 +54,7 @@ ColumnLayout {
                             user: user,
                             name: j.name || file,
                             description: j.description || "",
+                            shell: j.shell || "",
                             settings: j.settings || {}
                         });
                     } catch (e) {
@@ -69,7 +70,7 @@ ColumnLayout {
     Process {
         id: writer
         property string okText: ""
-        onExited: code => { page.say(code === 0 ? okText : "No se pudo guardar el archivo"); page.reload(); }
+        onExited: code => { page.say(code === 0 ? okText : I18n.t("No se pudo guardar el archivo")); page.reload(); }
     }
     function writeFile(path: string, content: string, okText: string): void {
         writer.okText = okText;
@@ -77,12 +78,13 @@ ColumnLayout {
         writer.running = true;
     }
 
-    // Lo que se guarda/comparte: el aspecto actual, sin el fondo (es de tu PC).
-    function currentStyle(name: string): string {
-        const v = Settings.visualState();
-        delete v.appearance.wallpaper;
-        delete v.ui;
-        return JSON.stringify({ name: name, description: "Creado por ti", settings: v }, null, 2);
+    // Lo que se guarda/comparte: el aspecto actual, sin nada tuyo (fondo, ciudad…), con la forma del shell.
+    function currentStyle(name: string, description: string): string {
+        return JSON.stringify({ name: name, description: description || I18n.t("Creado por ti"), shell: Settings.ui.shell, settings: Settings.shareableState() }, null, 2);
+    }
+    // Aplica un estilo; si trae forma del shell (Nimbus, Caelestial…), también la cambia
+    function applyFull(id: string, st: var): void {
+        Settings.applyStyle(id, st.settings ?? {}, st.shell ?? "");
     }
 
     function slug(name: string): string {
@@ -96,24 +98,9 @@ ColumnLayout {
         return v;
     }
 
-    // ------------------------------------------------------------ forma del shell
-    Group {
-        title: "Quantum Shell"
-        help: Settings.ui.shell === "serpantium"
-            ? "Serpantium: barra de píldoras, paneles oscuros y tonos rosados. Inspirado en Serpantinum de ilyamiro."
-            : "Caelestial: barra arriba, dock y paneles de vidrio. Inspirado en Caelestia Shell, pero más liviano."
-        icon: "dashboard"
-        Segmented {
-            options: [{ v: "caelestial", t: "Caelestial", i: "blur_on" }, { v: "atomic", t: "Atomic", i: "lens_blur" }, { v: "serpantium", t: "Serpantium", i: "terminal" }]
-            value: Settings.ui.shell
-            onPicked: v => Serp.choose(v, false, false)
-        }
-    }
-
     // ------------------------------------------------------------ estilos
     Group {
-        title: "Elige un estilo"
-        help: "Cambia todo el escritorio de una vez. Después puedes ajustar cada detalle en las otras secciones."
+        title: I18n.t("Estilo del escritorio")
         icon: "auto_awesome"
 
         GridLayout {
@@ -139,17 +126,83 @@ ColumnLayout {
         Txt {
             visible: Settings.ui.style === "custom"
             Layout.fillWidth: true
-            text: "Ahora tienes un estilo personalizado. Guárdalo en «Tus estilos» para no perderlo."
+            text: I18n.t("Ahora tienes un estilo personalizado. Guárdalo en «Tus estilos» para no perderlo.")
             color: Theme.primary
             font.weight: Font.DemiBold
             wrapMode: Text.WordWrap
         }
     }
 
+    // ------------------------------------------------------------ galería de la comunidad
+    Gallery { page: page }
+
+    // ------------------------------------------------------------ forma del shell
+    Group {
+        title: I18n.t("Forma del shell")
+        help: Settings.ui.shell === "serpantium"
+            ? I18n.t("Serpantium: barra de píldoras, paneles oscuros y tonos rosados. Inspirado en Serpantinum de ilyamiro.")
+            : Settings.ui.shell === "nimbus"
+            ? I18n.t("Nimbus: píldoras flotantes y un panel que se estira como una gota, con tu día, tu PC y tu música.")
+            : Settings.ui.shell === "aurora"
+            ? I18n.t("Aurora: barra de menú arriba, dock de cristal, Launchpad, Spotlight y widgets. Basado en MacShell de 0-ss, adaptado por Interactive proyects.")
+            : I18n.t("Caelestial: barra arriba, dock y paneles de vidrio. Inspirado en Caelestia Shell, pero más liviano.")
+        icon: "dashboard"
+        Segmented {
+            options: [{ v: "caelestial", t: I18n.t("Caelestial"), i: "blur_on" }, { v: "serpantium", t: I18n.t("Serpantium"), i: "terminal" }, { v: "nimbus", t: I18n.t("Nimbus"), i: "cloud" }, { v: "aurora", t: I18n.t("Aurora"), i: "wb_twilight" }]
+            value: Settings.ui.shell
+            onPicked: v => Serp.choose(v, false, false)
+        }
+    }
+
+    // ------------------------------------------------------- mezclar partes de estilos
+    Group {
+        title: I18n.t("Mezclar")
+        help: I18n.t("Toma cada parte del estilo que más te guste: por ejemplo, la barra de Aurora con el dock de Caelestial. «Según el estilo» usa la del estilo elegido arriba.")
+        icon: "dashboard_customize"
+        ColumnLayout {
+            Layout.fillWidth: true
+            spacing: 14
+            Repeater {
+                model: [
+                    { key: "mixTop", t: I18n.t("Barra de arriba"), opts: [{ v: "", t: I18n.t("Según el estilo") }, { v: "caelestial", t: I18n.t("Caelestial") }, { v: "serpantium", t: I18n.t("Serpantium") },
+                                                                     { v: "nimbus", t: I18n.t("Nimbus") }, { v: "aurora", t: I18n.t("Aurora") }, { v: "none", t: I18n.t("Ninguna") }] },
+                    { key: "mixDock", t: I18n.t("Abajo"), opts: [{ v: "", t: I18n.t("Según el estilo") }, { v: "quantum", t: I18n.t("Dock de Quantum") }, { v: "aurora", t: I18n.t("Dock de Aurora") },
+                                                            { v: "none", t: I18n.t("Nada") }] },
+                    { key: "mixDesk", t: I18n.t("Íconos del escritorio"), opts: [{ v: "", t: I18n.t("Según el estilo") }, { v: "quantum", t: I18n.t("De Quantum") }, { v: "aurora", t: I18n.t("De Aurora") }] }
+                ]
+                ColumnLayout {
+                    id: mixRow
+                    required property var modelData
+                    Layout.fillWidth: true
+                    spacing: 6
+                    Txt { text: mixRow.modelData.t; font.weight: Font.DemiBold }
+                    Segmented {
+                        options: mixRow.modelData.opts
+                        value: Settings.ui[mixRow.modelData.key] ?? ""
+                        onPicked: v => Settings.setUi(mixRow.modelData.key, v)
+                    }
+                }
+            }
+            RowLayout {
+                visible: Parts.mixed
+                spacing: 10
+                Icon { text: "info"; size: 18; color: Theme.primary }
+                Txt { Layout.fillWidth: true; wrapMode: Text.WordWrap; color: Theme.fgMuted
+                      text: I18n.t("Estás usando una mezcla. Para volver a lo del estilo, toca «Según el estilo» o el botón.") }
+                Rectangle {
+                    implicitWidth: rstT.implicitWidth + 28; implicitHeight: 36; radius: 18
+                    color: rstA.containsMouse ? Theme.surfaceHighest : Theme.surfaceHigh
+                    Txt { id: rstT; anchors.centerIn: parent; text: I18n.t("Volver al estilo"); font.weight: Font.DemiBold }
+                    MouseArea { id: rstA; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Parts.reset() }
+                }
+            }
+        }
+    }
+
     // ------------------------------------------------------- tus estilos
     Group {
-        title: "Tus estilos"
-        help: "Guarda cómo tienes tu escritorio, o importa uno que te compartieron (por ejemplo, en el Discord de Quantum)."
+        title: I18n.t("Compartir")
+        help: I18n.t("Guarda cómo tienes tu escritorio, o importa uno que te compartieron (por ejemplo, en el Discord de Quantum).")
         icon: "bookmark"
 
         GridLayout {
@@ -167,7 +220,7 @@ ColumnLayout {
                     help: modelData.description
                     selected: Settings.ui.style === modelData.id
                     previewHeight: 104
-                    onClicked: Settings.applyStyle(modelData.id, modelData.settings)
+                    onClicked: page.applyFull(modelData.id, modelData)
                     MiniDesktop { anchors.fill: parent; v: page.preview(uc.modelData) }
                     IconButton {
                         anchors.right: parent.right
@@ -213,24 +266,24 @@ ColumnLayout {
                     Txt {
                         anchors.verticalCenter: parent.verticalCenter
                         visible: !nameInput.text
-                        text: "Nombre de tu estilo, por ejemplo «Mi setup»"
+                        text: I18n.t("Nombre de tu estilo, por ejemplo «Mi setup»")
                         color: Theme.fgMuted
                     }
                 }
             }
             PillButton {
                 id: saveBtn
-                text: "Guardar"
+                text: I18n.t("Guardar")
                 icon: "check"
                 primary: true
                 onClicked: {
-                    const name = nameInput.text.trim() || "Mi estilo";
-                    page.writeFile(page.userDir + "/" + page.slug(name) + ".json", page.currentStyle(name), "Estilo «" + name + "» guardado");
+                    const name = nameInput.text.trim() || I18n.t("Mi estilo");
+                    page.writeFile(page.userDir + "/" + page.slug(name) + ".json", page.currentStyle(name), I18n.t("Estilo «") + name + I18n.t("» guardado"));
                     page.naming = false;
                     nameInput.text = "";
                 }
             }
-            PillButton { text: "Cancelar"; onClicked: page.naming = false }
+            PillButton { text: I18n.t("Cancelar"); onClicked: page.naming = false }
         }
 
         Flow {
@@ -238,13 +291,13 @@ ColumnLayout {
             spacing: 10
             PillButton {
                 visible: !page.naming
-                text: "Guardar mi estilo"
+                text: I18n.t("Guardar mi estilo")
                 icon: "bookmark_add"
                 primary: true
                 onClicked: { page.naming = true; nameInput.forceActiveFocus(); }
             }
-            PillButton { text: "Importar"; icon: "file_open"; onClicked: openDialog.open() }
-            PillButton { text: "Exportar"; icon: "ios_share"; onClicked: saveDialog.open() }
+            PillButton { text: I18n.t("Importar"); icon: "file_open"; onClicked: openDialog.open() }
+            PillButton { text: I18n.t("Exportar"); icon: "ios_share"; onClicked: saveDialog.open() }
         }
 
         Txt {
@@ -258,7 +311,7 @@ ColumnLayout {
     // Importar: se valida el JSON y se copia a tus estilos
     FileDialog {
         id: openDialog
-        title: "Importar un estilo de Quantum"
+        title: I18n.t("Importar un estilo de Quantum")
         nameFilters: ["Estilos de Quantum (*.json)"]
         onAccepted: {
             reader.command = ["cat", decodeURIComponent(selectedFile.toString().replace(/^file:\/\//, ""))];
@@ -272,13 +325,13 @@ ColumnLayout {
                 try {
                     const j = JSON.parse(text);
                     if (!j.settings || typeof j.settings !== "object")
-                        throw "sin ajustes";
-                    const name = String(j.name || "Estilo importado").substring(0, 40);
+                        throw I18n.t("sin ajustes");
+                    const name = String(j.name || I18n.t("Estilo importado")).substring(0, 40);
                     page.writeFile(page.userDir + "/" + page.slug(name) + ".json",
-                                   JSON.stringify({ name: name, description: j.description || "Importado", settings: j.settings }, null, 2),
-                                   "Estilo «" + name + "» importado");
+                                   JSON.stringify({ name: name, description: j.description || I18n.t("Importado"), shell: j.shell || "", settings: j.settings }, null, 2),
+                                   I18n.t("Estilo «") + name + I18n.t("» importado"));
                 } catch (e) {
-                    page.say("Ese archivo no es un estilo de Quantum");
+                    page.say(I18n.t("Ese archivo no es un estilo de Quantum"));
                 }
             }
         }
@@ -287,14 +340,14 @@ ColumnLayout {
     // Exportar: el aspecto actual a un archivo para compartir
     FileDialog {
         id: saveDialog
-        title: "Exportar mi estilo"
+        title: I18n.t("Exportar mi estilo")
         fileMode: FileDialog.SaveFile
         currentFile: "file://" + Quickshell.env("HOME") + "/mi-estilo-quantum.json"
         nameFilters: ["Estilos de Quantum (*.json)"]
         onAccepted: {
             let path = decodeURIComponent(selectedFile.toString().replace(/^file:\/\//, ""));
             if (!path.endsWith(".json")) path += ".json";
-            page.writeFile(path, page.currentStyle("Mi estilo"), "Exportado: " + path);
+            page.writeFile(path, page.currentStyle(I18n.t("Mi estilo")), I18n.t("Exportado: ") + path);
         }
     }
 }

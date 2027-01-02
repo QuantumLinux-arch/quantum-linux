@@ -24,7 +24,7 @@ NimbusPage {
             spacing: 2
             Txt { text: I18n.t("Tu sistema"); color: Nimbus.accent; font.weight: Font.Bold; font.pixelSize: Theme.textSmall }
             Txt { text: I18n.t("Quantum Linux"); color: Nimbus.fg; font.pixelSize: 34; font.weight: Font.Black }
-            Txt { text: "2.8 «Pulsar» · Nimbus · " + (Quickshell.env("USER") ?? ""); color: Nimbus.muted }
+            Txt { text: "3.0 «Quásar» · Nimbus · " + (Quickshell.env("USER") ?? ""); color: Nimbus.muted }
         }
     }
     NimbusCard {

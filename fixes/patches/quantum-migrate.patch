@@ -1,0 +1,274 @@
+Binary files a/usr/lib/quantum-migrate/quantum_migrate/__pycache__/importer.cpython-314.pyc and b/usr/lib/quantum-migrate/quantum_migrate/__pycache__/importer.cpython-314.pyc differ
+diff -ruN --no-dereference a/usr/lib/quantum-migrate/quantum_migrate/importer.py b/usr/lib/quantum-migrate/quantum_migrate/importer.py
+--- a/usr/lib/quantum-migrate/quantum_migrate/importer.py	2026-11-15 09:23:12.000000000 -0800
++++ b/usr/lib/quantum-migrate/quantum_migrate/importer.py	2027-01-01 17:41:05.232187616 -0800
+@@ -145,6 +145,29 @@
+     tmp.replace(SETTINGS)
+ 
+ 
++def _safe_subpath(base, rel):
++    """Resuelve una ruta relativa de manifest.json garantizando contención dentro de base (sin traversal ni symlinks externos)."""
++    if not isinstance(rel, str) or not rel or "\x00" in rel:
++        return None
++    p = Path(rel)
++    if p.is_absolute() or ".." in p.parts:
++        return None
++    try:
++        root = Path(base).resolve()
++        cand = (root / p).resolve()
++        if cand != root and root not in cand.parents:
++            return None
++        return cand
++    except OSError:
++        return None
++
++
++def _safe_name(text, fallback="archivo"):
++    clean = re.sub(r"[\x00-\x1f\x7f/\\]+", "-", str(text or "")).strip(" .-")
++    clean = clean.replace("..", "_")
++    return clean[:120] or fallback
++
++
+ def running(name):
+     return run(["pgrep", "-x", name])[0] == 0
+ 
+@@ -214,16 +237,20 @@
+     size = sum(f.get("bytes", 0) for f in m.get("folders", []))
+     wifi = []
+     if m.get("wifi"):
+-        try:
+-            wifi = json.loads((base / m["wifi"]).read_text())
+-        except (OSError, ValueError):
+-            pass
++        wf = _safe_subpath(base, m["wifi"])
++        if wf and wf.is_file() and not wf.is_symlink():
++            try:
++                wifi = json.loads(wf.read_text())
++            except (OSError, ValueError):
++                pass
++    pic_p = _safe_subpath(base, m.get("account", {}).get("picture")) if m.get("account", {}).get("picture") else None
++    wall_p = _safe_subpath(base, m.get("account", {}).get("wallpaper")) if m.get("account", {}).get("wallpaper") else None
+     return {
+         "computer": m.get("computer", ""), "name": m.get("user", {}).get("name", ""),
+         "created": m.get("created", ""), "complete": bool(m.get("complete")),
+         "files": files, "bytes": size, "folders": [f["title"] for f in m.get("folders", [])],
+-        "picture": str(base / m["account"]["picture"]) if m.get("account", {}).get("picture") else "",
+-        "wallpaper": str(base / m["account"]["wallpaper"]) if m.get("account", {}).get("wallpaper") else "",
++        "picture": str(pic_p) if pic_p and pic_p.is_file() else "",
++        "wallpaper": str(wall_p) if wall_p and wall_p.is_file() else "",
+         "settings": bool(m.get("settings")),
+         "browsers": [b["title"] for b in m.get("browsers", [])],
+         "wifi": [w.get("ssid", "") for w in wifi],
+@@ -258,8 +285,11 @@
+             cand = dst.with_name(f"{stem} (Windows{'' if i == 1 else ' ' + str(i)}){suf}")
+             if not cand.exists():
+                 return cand, False
+-            if cand.stat().st_size == size:
+-                return cand, True
++            try:
++                if cand.stat().st_size == size:
++                    return cand, True
++            except OSError:
++                continue
+         return dst.with_name("{0} (Windows {1}){2}".format(stem, int(time.time()), suf)), False
+ 
+     def _stream(self, sources, dst, label):
+@@ -284,23 +314,31 @@
+ 
+     def tree(self, rel_src, dst_root, label, errors):
+         """Copia base/rel_src/* a dst_root. Devuelve cuántos archivos pasó."""
+-        src_root = self.base / rel_src
++        src_root = _safe_subpath(self.base, rel_src)
+         n = 0
+-        if not src_root.is_dir():
++        if not src_root or not src_root.is_dir():
+             return 0
++        dst_base = Path(dst_root).resolve()
+         for dirpath, _dirs, files in os.walk(src_root):
+             for name in sorted(files):
+                 if name.endswith(".copiando"):
+                     continue
+                 src = Path(dirpath) / name
++                if src.is_symlink():
++                    continue
+                 rel = src.relative_to(src_root)
+                 m = re.match(r"(.*)\.qpart(\d{3})$", name)
+                 try:
+                     if m:
+                         if m.group(2) != "001":
+                             continue
+-                        whole = rel.with_name(m.group(1))
+-                        parts = sorted(src.parent.glob(re.escape(m.group(1)) + ".qpart[0-9][0-9][0-9]"))
++                        stem_q = m.group(1)
++                        if not stem_q or stem_q in (".", "..") or "/" in stem_q or "\\" in stem_q:
++                            continue
++                        whole = rel.with_name(stem_q)
++                        if dst_base not in (dst_base / whole).resolve().parents:
++                            continue
++                        parts = [p for p in sorted(src.parent.glob(re.escape(stem_q) + ".qpart[0-9][0-9][0-9]")) if not p.is_symlink()]
+                         size = sum(p.stat().st_size for p in parts)
+                         dst, same = self._target(dst_root / whole, size)
+                         if same:
+@@ -455,14 +493,19 @@
+     return root
+ 
+ 
++def _vdf_esc(s):
++    return str(s).replace("\\", "\\\\").replace('"', '\\"').replace("\n", " ").replace("\r", " ")
++
++
+ def vdf_dump(d, depth=0):
+     out = ""
+     for k, v in d.items():
+         pad = "\t" * depth
++        ek = _vdf_esc(k)
+         if isinstance(v, dict):
+-            out += f'{pad}"{k}"\n{pad}{{\n{vdf_dump(v, depth + 1)}{pad}}}\n'
++            out += f'{pad}"{ek}"\n{pad}{{\n{vdf_dump(v, depth + 1)}{pad}}}\n'
+         else:
+-            out += f'{pad}"{k}"\t\t"{v}"\n'
++            out += f'{pad}"{ek}"\t\t"{_vdf_esc(v)}"\n'
+     return out
+ 
+ 
+@@ -481,7 +524,9 @@
+     steam = d.setdefault("InstallConfigStore", {}).setdefault("Software", {}).setdefault("Valve", {}).setdefault("Steam", {})
+     m = steam.setdefault("CompatToolMapping", {})
+     for a in appids:
+-        m.setdefault(a, {"name": "proton_experimental", "config": "", "priority": "250"})
++        sa = str(a)
++        if sa.isdigit():
++            m.setdefault(sa, {"name": "proton_experimental", "config": "", "priority": "250"})
+     if cfg.exists():
+         shutil.copy2(cfg, cfg.with_name("config.vdf.antes-de-windows"))
+     cfg.write_text(vdf_dump(d))
+@@ -569,14 +614,14 @@
+     def do_account(self):
+         done, s = [], load_settings()
+         acc, st = self.m.get("account", {}), self.m.get("settings") or {}
+-        pic = acc.get("picture")
+-        if pic and (self.base / pic).is_file():
++        pic_p = _safe_subpath(self.base, acc.get("picture")) if acc.get("picture") else None
++        if pic_p and pic_p.is_file() and not pic_p.is_symlink():
+             face = HOME / ".face"
+             if face.exists():
+                 shutil.copy2(face, HOME / ".face.antes-de-windows")
+             # .face se guarda como PNG (lo leen la pantalla de bloqueo y el inicio de sesión)
+-            if run(["magick", str(self.base / pic), "-resize", "512x512^", "-gravity", "center", "-extent", "512x512", f"png:{face}"])[0] != 0:
+-                shutil.copy2(self.base / pic, face)
++            if run(["magick", str(pic_p), "-resize", "512x512^", "-gravity", "center", "-extent", "512x512", f"png:{face}"])[0] != 0:
++                shutil.copy2(pic_p, face)
+             uid = os.getuid()
+             run(["busctl", "call", "--system", "org.freedesktop.Accounts", f"/org/freedesktop/Accounts/User{uid}",
+                  "org.freedesktop.Accounts.User", "SetIconFile", "s", str(face)], timeout=30)
+@@ -587,13 +632,13 @@
+             uid = os.getuid()
+             run(["busctl", "call", "--system", "org.freedesktop.Accounts", f"/org/freedesktop/Accounts/User{uid}",
+                  "org.freedesktop.Accounts.User", "SetRealName", "s", name], timeout=30)
+-        wall = acc.get("wallpaper")
+-        if wall and (self.base / wall).is_file():
++        wall_p = _safe_subpath(self.base, acc.get("wallpaper")) if acc.get("wallpaper") else None
++        if wall_p and wall_p.is_file() and not wall_p.is_symlink():
+             d = user_dir("PICTURES", "Imágenes") / "Fondos"
+             d.mkdir(parents=True, exist_ok=True)
+-            ext = Path(wall).suffix or ".jpg"
++            ext = wall_p.suffix.lower() if wall_p.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp", ".bmp") else ".jpg"
+             target = d / "Fondo de Windows{0}".format(ext)
+-            shutil.copy2(self.base / wall, target)
++            shutil.copy2(wall_p, target)
+             s.setdefault("appearance", {})["wallpaper"] = str(target)
+             done.append(_("tu fondo"))
+         if st:
+@@ -617,13 +662,16 @@
+ 
+     # ---- Wi-Fi
+     def do_wifi(self):
+-        nets = json.loads((self.base / self.m["wifi"]).read_text())
++        wf = _safe_subpath(self.base, self.m.get("wifi"))
++        if not wf or not wf.is_file() or wf.is_symlink():
++            return False, _("Archivo de redes Wi-Fi inválido")
++        nets = json.loads(wf.read_text())
+         code, out = run(["nmcli", "-t", "-f", "NAME", "connection", "show"])
+         have = set(out.splitlines()) if code == 0 else set()
+         added, failed = 0, 0
+         for w in nets:
+-            ssid, auth, key = w.get("ssid", ""), w.get("auth", "").lower(), w.get("key", "")
+-            if not ssid or ssid in have:
++            ssid, auth, key = str(w.get("ssid", "")), str(w.get("auth", "")).lower(), str(w.get("key", ""))
++            if not ssid or ssid in have or ssid.startswith("-") or any(ord(ch) < 32 for ch in ssid + key):
+                 continue
+             cmd = ["nmcli", "connection", "add", "type", "wifi", "con-name", ssid, "ssid", ssid]
+             if "sae" in auth or "wpa3" in auth:
+@@ -647,15 +695,21 @@
+         fx_from_windows = any(b["kind"] == "firefox" for b in browsers)
+         html_for_firefox = None
+         for b in browsers:
+-            src = self.base / b["dir"]
++            src = _safe_subpath(self.base, b.get("dir"))
++            if not src or not src.is_dir():
++                continue
+             if b["kind"] == "chromium":
++                safe_btitle = _safe_name(b.get("title", "Navegador"), "Navegador")
+                 for prof in b.get("profiles", []):
+-                    bm = src / prof / "Bookmarks"
+-                    if not bm.is_file():
++                    prof_p = _safe_subpath(src, prof)
++                    if not prof_p:
+                         continue
+-                    title = _("Favoritos de {0} (Windows)").format(b['title'])
++                    bm = prof_p / "Bookmarks"
++                    if not bm.is_file() or bm.is_symlink():
++                        continue
++                    title = _("Favoritos de {0} (Windows)").format(safe_btitle)
+                     page = chromium_to_html(bm, title)
+-                    out = docs / f"{title}.html"
++                    out = docs / f"{_safe_name(title, 'Favoritos')}.html"
+                     out.write_text(page)
+                     html_for_firefox = html_for_firefox or out
+                     # si el mismo navegador está (o se instaló) en Quantum, van directo a él
+@@ -678,7 +732,7 @@
+                 stamp = time.strftime("%Y%m%d-%H%M%S")
+                 keep = prof / f"antes-de-windows-{stamp}"
+                 for f in ("places.sqlite", "favicons.sqlite", "logins.json", "key4.db"):
+-                    if (src / f).is_file():
++                    if (src / f).is_file() and not (src / f).is_symlink():
+                         if (prof / f).exists():
+                             keep.mkdir(exist_ok=True)
+                             shutil.move(str(prof / f), str(keep / f))
+@@ -706,15 +760,19 @@
+         (apps / "common").mkdir(parents=True, exist_ok=True)
+         errors, ids = [], []
+         for g in self.m.get("steam", []):
+-            target = apps / "common" / Path(g["dir"]).name
+-            self.copier.tree(g["dir"], target, g["name"], errors)
+-            man = self.base / g["manifest"]
+-            if man.is_file():
++            gdir = _safe_subpath(self.base, g.get("dir"))
++            man = _safe_subpath(self.base, g.get("manifest"))
++            if not gdir:
++                continue
++            target = apps / "common" / _safe_name(gdir.name, "juego")
++            self.copier.tree(g["dir"], target, g.get("name", target.name), errors)
++            if man and man.is_file() and not man.is_symlink():
+                 text = man.read_text(errors="ignore")
+                 # que Steam no espere la carpeta de Windows (D:\SteamLibrary…)
+                 text = re.sub(r'\t"LauncherPath"\t+"[^"]*"\n', "", text)
+-                (apps / man.name).write_text(text)
+-                ids.append(g["appid"])
++                (apps / _safe_name(man.name, "appmanifest.acf")).write_text(text)
++                if str(g.get("appid", "")).isdigit():
++                    ids.append(str(g["appid"]))
+         if ids:
+             steam_use_proton(root, ids)
+         n = len(ids)
+diff -ruN --no-dereference a/usr/lib/quantum-migrate/quantum_migrate/qml/T.qml b/usr/lib/quantum-migrate/quantum_migrate/qml/T.qml
+--- a/usr/lib/quantum-migrate/quantum_migrate/qml/T.qml	2026-11-15 09:23:12.000000000 -0800
++++ b/usr/lib/quantum-migrate/quantum_migrate/qml/T.qml	2027-01-01 17:41:05.233127532 -0800
+@@ -1,6 +1,7 @@
+ import QtQuick
+ 
+ Text {
++    textFormat: Text.PlainText
+     font.family: theme.font
+     font.pixelSize: 14
+     color: theme.fg

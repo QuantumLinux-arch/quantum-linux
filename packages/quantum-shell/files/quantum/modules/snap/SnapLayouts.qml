@@ -165,7 +165,7 @@ Scope {
 
                     Txt {
                         x: 16; y: 12
-                        text: "Diseños de ventanas"
+                        text: I18n.t("Diseños de ventanas")
                         font.weight: Font.Bold
                         font.pixelSize: Theme.textSmall + 1
                         color: Theme.fgMuted
@@ -233,13 +233,13 @@ Scope {
                             spacing: 10
                             Txt {
                                 Layout.alignment: Qt.AlignHCenter
-                                text: "¿Qué va aquí?"
+                                text: I18n.t("¿Qué va aquí?")
                                 font.pixelSize: Theme.textTitle
                                 font.weight: Font.Bold
                             }
                             Txt {
                                 Layout.alignment: Qt.AlignHCenter
-                                text: "Elige una ventana para completar el diseño · Esc para terminar"
+                                text: I18n.t("Elige una ventana para completar el diseño · Esc para terminar")
                                 color: Theme.fgMuted
                                 font.pixelSize: Theme.textSmall
                             }

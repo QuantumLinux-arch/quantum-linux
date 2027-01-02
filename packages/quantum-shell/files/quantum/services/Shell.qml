@@ -9,6 +9,10 @@ import Quickshell.Io
 Singleton {
     id: root
 
+    // el inicio de sesión terminó (se fue la cortina): antes no se muestran avisos como el de volumen
+
+    property bool sessionReady: false
+
     property bool launcherOpen: false
     property bool clipboardMode: false
     property bool emojiOpen: false
@@ -39,6 +43,7 @@ Singleton {
     // La bienvenida solo se carga si falta completarla o si alguien la pide (ahorra memoria)
     property bool welcomeRequested: false
     property var welcome: null              // la bienvenida cargada (para el IPC de shell.qml)
+    property bool whatsNewRequested: false
     property var whatsNew: null             // la ventana de Novedades (después de actualizar y reiniciar)
     // colores de la carátula de lo que suena (los pone la isla); vacío = los de Quantum
     property var musicColors: []
@@ -157,10 +162,10 @@ Singleton {
         lockRequested();
     }
 
+    // Shade, la IA de Quantum: es una app (quantum-shade). Si ya está abierta, se trae al frente.
     function toggleAi(): void {
-        const opening = !aiOpen;
         closeAll();
-        aiOpen = opening;
+        Quickshell.execDetached(["quantum-shade"]);
     }
 
     // Personalizar es una ventana normal: abrirla no cierra ni la cierran los paneles.
@@ -204,11 +209,12 @@ Singleton {
     }
     Process { id: gameModeProc }
 
-    Timer { id: launcherOff; interval: 300; onTriggered: if (!root.launcherOpen) root.launcherLoaded = false }
-    Timer { id: ccOff; interval: 300; onTriggered: if (!root.controlCenterOpen) root.controlCenterLoaded = false }
-    Timer { id: dashboardOff; interval: 320; onTriggered: if (!root.dashboardOpen) root.dashboardLoaded = false }
-    Timer { id: wallpapersOff; interval: 300; onTriggered: if (!root.wallpapersOpen) root.wallpapersLoaded = false }
-    Timer { id: sessionOff; interval: 300; onTriggered: if (!root.sessionOpen) root.sessionLoaded = false }
+    Timer { id: gcTimer; interval: 800; onTriggered: gc() }
+    Timer { id: launcherOff; interval: 300; onTriggered: if (!root.launcherOpen) { root.launcherLoaded = false; gcTimer.restart(); } }
+    Timer { id: ccOff; interval: 300; onTriggered: if (!root.controlCenterOpen) { root.controlCenterLoaded = false; gcTimer.restart(); } }
+    Timer { id: dashboardOff; interval: 320; onTriggered: if (!root.dashboardOpen) { root.dashboardLoaded = false; gcTimer.restart(); } }
+    Timer { id: wallpapersOff; interval: 300; onTriggered: if (!root.wallpapersOpen) { root.wallpapersLoaded = false; gcTimer.restart(); } }
+    Timer { id: sessionOff; interval: 300; onTriggered: if (!root.sessionOpen) { root.sessionLoaded = false; gcTimer.restart(); } }
     Connections {
         target: root
         function onLauncherOpenChanged() {
@@ -231,6 +237,9 @@ Singleton {
             if (root.sessionOpen) { root.sessionLoaded = true; sessionOff.stop(); }
             else if (root.sessionLoaded) sessionOff.restart();
         }
+        function onAiOpenChanged() { if (!root.aiOpen) gcTimer.restart(); }
+        function onPersonalizeOpenChanged() { if (!root.personalizeOpen) gcTimer.restart(); }
+        function onEmojiOpenChanged() { if (!root.emojiOpen) gcTimer.restart(); }
     }
 
     IpcHandler {
@@ -254,6 +263,8 @@ Singleton {
         function sound(name: string): void { Sounds.play(name); }
         function lock(): void { root.lock(); }
         function gameMode(): void { root.setGameMode(!root.gameMode); }
+        function getGameMode(): string { return root.gameMode ? "true" : "false"; }
+        function logout(): void { Wm.logout(); }
         function appSlot(n: int): void { Wm.activateSlot(n); }
         function brightnessUp(): void { Brightness.step(0.05); }
         function brightnessDown(): void { Brightness.step(-0.05); }

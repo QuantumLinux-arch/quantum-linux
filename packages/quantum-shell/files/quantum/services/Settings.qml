@@ -27,7 +27,7 @@ Singleton {
     property alias touchpad: adapter.touchpad
 
     // el fondo de fábrica (1.8): «Onda» animado, una línea de luz celeste a azul
-    readonly property string defaultWallpaper: (Quickshell.env("QUANTUM_WALLPAPERS") || "/usr/share/backgrounds/quantum") + "/pulsar.jpg"
+    readonly property string defaultWallpaper: (Quickshell.env("QUANTUM_WALLPAPERS") || "/usr/share/backgrounds/quantum") + "/quasar.jpg"
 
     // ---------------------------------------------------- fondos animados (video o GIF)
     // Para lo que no reproduce video (bloqueo, bienvenida, vistas previas, colores del
@@ -189,6 +189,22 @@ Singleton {
         applyTheme();
     }
 
+    // Para Shade (la IA de Quantum): lee y cambia ajustes por su ruta, con el valor en JSON.
+    //   qs -c quantum ipc call settings set display.nightLight true
+    IpcHandler {
+        target: "settings"
+        function set(path: string, value: string): void {
+            let v;
+            try { v = JSON.parse(value); } catch (e) { v = value; }
+            root.setPath(path, v);
+        }
+        function get(path: string): string {
+            let node = adapter;
+            for (const p of path.split(".")) { if (node === undefined || node === null) return "null"; node = node[p]; }
+            return JSON.stringify(node === undefined ? null : node);
+        }
+    }
+
     // Mezcla varios ajustes de una vez (una sola escritura y un solo quantum-theme).
     function setMany(obj: var): void {
         if (!obj || typeof obj !== "object")
@@ -281,12 +297,19 @@ Singleton {
         onFileChanged: root.applyTheme()
     }
 
+    // Releer el archivo cuando lo cambia otro programa, una vez que las escrituras se calmaron
+    Timer { id: reloadTimer; interval: 150; onTriggered: file.reload() }
+
     FileView {
         id: file
         path: root.path
         watchChanges: true
         printErrors: false
-        onFileChanged: reload()
+        // Cada escritura termina antes de seguir. En segundo plano, con varias seguidas (al cerrar la bienvenida),
+        // el aviso de cambio de la primera hacía releer una versión vieja del archivo a medio camino y se perdía
+        // lo último: «welcomed» volvía a false y la bienvenida salía otra vez al reiniciar (29-dic-2026, VM).
+        blockWrites: true
+        onFileChanged: reloadTimer.restart()
         // En un sistema nuevo el archivo aún no existe y no se puede vigilar: se crea
         // con los valores de fábrica para que los cambios de otros programas
         // (quantum-theme, Centro Quantum) lleguen al shell.
@@ -399,7 +422,7 @@ Singleton {
                 property bool showStart: true
                 property bool showTray: true
                 property bool showUpdates: true
-                property bool showQuarki: true           // Quarki (el asistente) en la barra de tareas
+                property bool showQuarki: true           // Shade (la IA de Quantum) en la barra de tareas (antes Quarki)
                 property string position: "bottom"       // bottom | top (arriba: siempre en modo «una sola barra»)
                 property string shape: "auto"            // auto (según el estilo) | floating | attached | dock
                 property real opacity: -1                // fondo de la barra 0..1 (0 = totalmente transparente); -1 = según «vidrio»

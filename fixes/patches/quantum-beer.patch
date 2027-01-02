@@ -1,0 +1,246 @@
+Binary files a/usr/lib/quantum-beer/beer/__pycache__/nucleo.cpython-314.pyc and b/usr/lib/quantum-beer/beer/__pycache__/nucleo.cpython-314.pyc differ
+Binary files a/usr/lib/quantum-beer/beer/__pycache__/pe.cpython-314.pyc and b/usr/lib/quantum-beer/beer/__pycache__/pe.cpython-314.pyc differ
+diff -ruN --no-dereference a/usr/lib/quantum-beer/beer/nucleo.py b/usr/lib/quantum-beer/beer/nucleo.py
+--- a/usr/lib/quantum-beer/beer/nucleo.py	2026-12-29 10:59:16.000000000 -0800
++++ b/usr/lib/quantum-beer/beer/nucleo.py	2027-01-01 17:41:04.059939760 -0800
+@@ -13,6 +13,7 @@
+ import json
+ import os
+ import re
++import shlex
+ import shutil
+ import struct
+ import subprocess
+@@ -243,7 +244,7 @@
+     return max(0, necesita - libre_mb())
+ 
+ 
+-def precargar_proton(progreso=None):
++def precargar_proton(progreso=None, _intentos=0):
+     """Descarga Proton-GE y el entorno de umu (solo la primera vez). Devuelve True si quedó listo."""
+     if proton_local() and (DATOS / "umu").exists():
+         return True
+@@ -257,11 +258,15 @@
+         os.close(fd)
+     except FileExistsError:
+         try:   # otro Beer ya lo está bajando: esperar a que termine
+-            pid = int(lock.read_text() or 0)
++            pid = int(lock.read_text().strip() or 0)
++            if pid <= 0:
++                raise ValueError("pid inválido")
+             os.kill(pid, 0)
+         except (ValueError, OSError):
+             lock.unlink(missing_ok=True)
+-            return precargar_proton(progreso)
++            if _intentos >= 3:
++                return False
++            return precargar_proton(progreso, _intentos + 1)
+         while lock.exists():
+             if progreso:
+                 progreso("Preparando el motor para juegos (solo la primera vez)…", estado_descarga(), None)
+@@ -311,10 +316,24 @@
+ 
+ 
+ # ======================= botellas =======================
++_BOTELLA_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
++
++
++def _validar_botella(nombre):
++    n = str(nombre or "")
++    if not _BOTELLA_RE.fullmatch(n) or ".." in n:
++        raise ValueError(f"Nombre de botella inválido: {n!r}")
++    cand = (BOTELLAS / n).resolve()
++    if cand.parent != BOTELLAS.resolve():
++        raise ValueError(f"Ruta de botella fuera de lugar: {n!r}")
++    return n, cand
++
++
+ class Botella:
+     def __init__(self, nombre):
+-        self.nombre = nombre
+-        self.dir = BOTELLAS / nombre
++        n, carpeta = _validar_botella(nombre)
++        self.nombre = n
++        self.dir = carpeta
+         self.pfx = self.dir / "pfx"
+         self.cfg = _carga(self.dir / "beer.json", {})
+ 
+@@ -400,19 +419,29 @@
+                 d.unlink()
+                 d.mkdir(exist_ok=True)
+ 
++    def _dentro_c(self, ruta):
++        try:
++            raiz = (self.pfx / "drive_c").resolve()
++            res = Path(ruta).resolve()
++            return res == raiz or raiz in res.parents
++        except OSError:
++            return False
++
+     def unix(self, ruta_win):
+-        """C:\\Program Files\\App\\app.exe → ruta real dentro de la botella (sin importar mayúsculas)."""
++        """C:\\Program Files\\App\\app.exe → ruta real dentro de drive_c de la botella (sin escape a Z:/..)."""
+         ruta_win = ruta_win.strip().strip('"')
+         m = re.match(r"^([A-Za-z]):[\\/]*(.*)$", ruta_win)
+-        if not m:
++        if not m or m.group(1).lower() != "c":
+             return None
+-        base = self.pfx / "dosdevices" / (m.group(1).lower() + ":")
++        base = self.pfx / "drive_c"
+         try:
+             base = base.resolve()
+         except OSError:
+             return None
+         actual = base
+         for parte in [p for p in re.split(r"[\\/]+", m.group(2)) if p]:
++            if parte in (".", ".."):
++                return None
+             hijo = actual / parte
+             if not hijo.exists():
+                 try:
+@@ -420,7 +449,7 @@
+                 except OSError:
+                     pass
+             actual = hijo
+-        return actual
++        return actual if self._dentro_c(actual) else None
+ 
+     def eliminar(self):
+         for a in self.cfg.get("atajos", []):
+@@ -577,7 +606,7 @@
+             bu = struct.unpack_from("<I", d, o + 28)[0]
+             if bu:
+                 fin = o + bu
+-                while d[fin:fin + 2] != b"\0\0":
++                while fin + 2 <= len(d) and d[fin:fin + 2] != b"\0\0":
+                     fin += 2
+                 destino = d[o + bu:fin].decode("utf-16-le", errors="ignore")
+         if not destino and lflags & 1 and base_off:
+@@ -639,8 +668,10 @@
+             continue
+         destino = botella.unix(l["destino"]) if l["destino"] else None
+         if (not destino or not destino.exists()) and l["relativa"]:
+-            destino = (Path(p).parent / l["relativa"].replace("\\", "/")).resolve()
+-        if not destino or not destino.exists() or destino.suffix.lower() not in (".exe", ".bat", ".msc", ".lnk"):
++            cand = (Path(p).parent / l["relativa"].replace("\\", "/")).resolve()
++            if botella._dentro_c(cand):
++                destino = cand
++        if not destino or not botella._dentro_c(destino) or not destino.exists() or destino.suffix.lower() not in (".exe", ".bat", ".msc", ".lnk"):
+             continue
+         if NO_ES_PROGRAMA.search(destino.stem):
+             continue
+@@ -692,9 +723,26 @@
+         return False
+ 
+ 
++def _campo_desktop(s):
++    """Sanea una línea de valor en un .desktop (sin saltos de línea ni caracteres de control)."""
++    return re.sub(r"[\x00-\x1f\x7f]+", " ", str(s or "")).strip()
++
++
+ def _q(s):
+-    """Comillas para Exec= de un .desktop."""
+-    return '"' + str(s).replace("\\", "\\\\").replace('"', '\\"').replace("`", "\\`").replace("$", "\\$") + '"'
++    """Comillas seguras para Exec= de un .desktop (escapa también % según la spec de Freedesktop)."""
++    limpio = _campo_desktop(s)
++    return '"' + limpio.replace("\\", "\\\\").replace('"', '\\"').replace("`", "\\`").replace("$", "\\$").replace("%", "%%") + '"'
++
++
++def _args_exec(args_str):
++    limpio = _campo_desktop(args_str)
++    if not limpio:
++        return ""
++    try:
++        partes = shlex.split(limpio)
++    except ValueError:
++        partes = limpio.split()
++    return " -- " + " ".join(_q(x) for x in partes) if partes else ""
+ 
+ 
+ def escritorio_xdg():
+@@ -714,14 +762,17 @@
+ def crear_desktop(botella, a, i=0):
+     ICONOS.mkdir(parents=True, exist_ok=True)
+     APPS.mkdir(parents=True, exist_ok=True)
+-    base = f"beer-{botella.nombre}-{slug(a['nombre'])}"
++    nombre_limpio = _campo_desktop(a.get("nombre", "")) or "Programa"
++    base = f"beer-{botella.nombre}-{slug(nombre_limpio)}"
+     ico = ICONOS / f"{base}.png"
+-    icono = str(ico) if icono_de(a["exe"], ico) else "beer"
++    icono = _campo_desktop(str(ico)) if icono_de(a["exe"], ico) else "beer"
+     juego = botella.cfg.get("tipo") == "juego"
+-    exec_ = f"beer --botella {botella.nombre} --abrir {_q(a['exe'])}" + (f" -- {a['args']}" if a.get("args") else "")
+-    txt = "\n".join(["[Desktop Entry]", "Type=Application", f"Name={a['nombre']}", f"Comment=Programa de Windows (con Beer)",
+-                     f"Exec={exec_}", f"Path={a['carpeta']}", f"Icon={icono}", "Terminal=false",
+-                     f"Categories={'Game;' if juego else 'Utility;'}", f"StartupWMClass={Path(a['exe']).name.lower()}",
++    carpeta_limpia = _campo_desktop(a.get("carpeta", ""))
++    wmclass = _campo_desktop(Path(a["exe"]).name.lower())
++    exec_ = f"beer --botella {_q(botella.nombre)} --abrir {_q(a['exe'])}" + _args_exec(a.get("args", ""))
++    txt = "\n".join(["[Desktop Entry]", "Type=Application", f"Name={nombre_limpio}", "Comment=Programa de Windows (con Beer)",
++                     f"Exec={exec_}", f"Path={carpeta_limpia}", f"Icon={icono}", "Terminal=false",
++                     f"Categories={'Game;' if juego else 'Utility;'}", f"StartupWMClass={wmclass}",
+                      f"X-Beer-Botella={botella.nombre}", ""])
+     d = APPS / f"{base}.desktop"
+     d.write_text(txt)
+@@ -729,10 +780,12 @@
+     if a.get("escritorio_pedido"):
+         esc = escritorio_xdg()
+         if esc:
+-            e = esc / f"{a['nombre']}.desktop"
+-            e.write_text(txt)
+-            e.chmod(0o755)
+-            a["escritorio"] = str(e)
++            nombre_arch = re.sub(r"[/\\]+", "-", nombre_limpio).strip(". ") or slug(nombre_limpio)
++            e = (esc / f"{nombre_arch}.desktop").resolve()
++            if e.parent == esc.resolve():
++                e.write_text(txt)
++                e.chmod(0o755)
++                a["escritorio"] = str(e)
+     return d
+ 
+ 
+diff -ruN --no-dereference a/usr/lib/quantum-beer/beer/pe.py b/usr/lib/quantum-beer/beer/pe.py
+--- a/usr/lib/quantum-beer/beer/pe.py	2026-12-29 10:59:16.000000000 -0800
++++ b/usr/lib/quantum-beer/beer/pe.py	2027-01-01 17:41:04.060619731 -0800
+@@ -26,7 +26,7 @@
+         self.base = struct.unpack_from("<Q", d, opt + 24)[0] if self.pe32plus else struct.unpack_from("<I", d, opt + 28)[0]
+         s = opt + optsize
+         self.secciones = []
+-        for i in range(nsec):
++        for i in range(min(nsec, 256)):
+             o = s + 40 * i
+             vsize, va, raw_size, raw_ptr = struct.unpack_from("<IIII", d, o + 8)
+             self.secciones.append((va, max(vsize, raw_size), raw_ptr))
+@@ -55,7 +55,9 @@
+         out = []
+         rva, tam = self.directorio(1)                   # importaciones
+         o = self.off(rva) if rva else None
+-        while o is not None and o + 20 <= len(self.d):
++        for _ in range(4096):
++            if o is None or o + 20 > len(self.d):
++                break
+             nombre_rva = struct.unpack_from("<I", self.d, o + 12)[0]
+             if not nombre_rva:
+                 break
+@@ -63,7 +65,9 @@
+             o += 20
+         rva, tam = self.directorio(13)                  # importaciones diferidas
+         o = self.off(rva) if rva else None
+-        while o is not None and o + 32 <= len(self.d):
++        for _ in range(4096):
++            if o is None or o + 32 > len(self.d):
++                break
+             attrs, nombre = struct.unpack_from("<II", self.d, o)
+             if not nombre:
+                 break
+diff -ruN --no-dereference a/usr/lib/quantum-beer/beer/qml/T.qml b/usr/lib/quantum-beer/beer/qml/T.qml
+--- a/usr/lib/quantum-beer/beer/qml/T.qml	2026-12-29 10:59:16.000000000 -0800
++++ b/usr/lib/quantum-beer/beer/qml/T.qml	2027-01-01 17:41:04.060689537 -0800
+@@ -1,6 +1,7 @@
+ import QtQuick
+ 
+ Text {
++    textFormat: Text.PlainText
+     font.family: theme.font
+     font.pixelSize: 14
+     color: theme.fg

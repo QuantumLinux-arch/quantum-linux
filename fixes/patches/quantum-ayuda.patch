@@ -1,0 +1,116 @@
+Binary files a/usr/lib/quantum-ayuda/quantum_ayuda/__pycache__/app.cpython-314.pyc and b/usr/lib/quantum-ayuda/quantum_ayuda/__pycache__/app.cpython-314.pyc differ
+diff -ruN --no-dereference a/usr/lib/quantum-ayuda/quantum_ayuda/app.py b/usr/lib/quantum-ayuda/quantum_ayuda/app.py
+--- a/usr/lib/quantum-ayuda/quantum_ayuda/app.py	2026-11-28 09:13:20.000000000 -0800
++++ b/usr/lib/quantum-ayuda/quantum_ayuda/app.py	2027-01-01 17:41:15.582894911 -0800
+@@ -114,16 +114,23 @@
+         if len(n) > 2:
+             reps.append((n, "<red>"))
+     for a, b in sorted(reps, key=lambda r: -len(r[0])):
+-        text = text.replace(a, b)
++        text = re.sub(re.escape(a), b, text, flags=re.I)
+     text = re.sub(r"\b(?:\d{1,3}\.){3}\d{1,3}\b", "<ip>", text)
+     text = re.sub(r"\b(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}\b", "<mac>", text)
++    text = re.sub(r"\b(?:[0-9a-fA-F]{1,4}:){2,7}[0-9a-fA-F]{0,4}\b", "<ipv6>", text)
+     text = re.sub(r"\b[\w.+-]+@[\w-]+\.[\w.]+\b", "<correo>", text)
++    text = re.sub(r"(?i)(Authorization:\s*Bearer\s+|(?:api[_-]?key|token|password|passwd|secret)[=:]\s*)[^\s'\"&;]+", r"\1<oculto>", text)
+     return text
+ 
+ 
+ def recent_logs():
+     parts = []
+-    crashes = sorted((HOME / ".cache" / "quickshell" / "crashes").glob("*"), key=lambda p: p.stat().st_mtime, reverse=True) \
++    def _safe_mtime(p):
++        try:
++            return p.stat().st_mtime
++        except OSError:
++            return 0.0
++    crashes = sorted((HOME / ".cache" / "quickshell" / "crashes").glob("*"), key=_safe_mtime, reverse=True) \
+         if (HOME / ".cache" / "quickshell" / "crashes").is_dir() else []
+     if crashes:
+         when = dt.datetime.fromtimestamp(crashes[0].stat().st_mtime).strftime("%d-%m %H:%M")
+@@ -193,6 +200,8 @@
+     colorsChanged = pyqtSignal()
+     infoChanged = pyqtSignal()
+     stateChanged = pyqtSignal()
++    _collected = pyqtSignal(object, str)
++    _stateReq = pyqtSignal(str, str)
+ 
+     def __init__(self, kind, crash):
+         super().__init__()
+@@ -200,6 +209,8 @@
+         self._colors, self._serp = {}, False
+         self._info, self._logs = [], _("Leyendo los registros…")
+         self._state, self._message = "", ""          # sending | sent | queued | error | limit
++        self._collected.connect(self._apply_collected)
++        self._stateReq.connect(self._set)
+         self._load_colors()
+         QTimer(self, interval=1500, timeout=self._load_colors).start()
+         threading.Thread(target=self._collect, daemon=True).start()
+@@ -232,11 +243,14 @@
+     def crash(self): return self._crash
+ 
+     # ------------------------------------------------------- datos y registros
+-    def _collect(self):
+-        self._info = pc_info()
+-        self._logs = recent_logs()
++    def _apply_collected(self, info, logs):
++        self._info = info
++        self._logs = logs
+         self.infoChanged.emit()
+ 
++    def _collect(self):
++        self._collected.emit(pc_info(), recent_logs())
++
+     @pyqtProperty("QVariant", notify=infoChanged)
+     def info(self): return self._info
+ 
+@@ -277,10 +291,10 @@
+         def work():
+             if DEMO:
+                 time.sleep(1.4)
+-                self._set("sent")
++                self._stateReq.emit("sent", "")
+                 return
+             if not endpoint():
+-                self._set("error", _("Este Quantum todavía no tiene configurado a dónde enviar. Avísanos en el Discord."))
++                self._stateReq.emit("error", _("Este Quantum todavía no tiene configurado a dónde enviar. Avísanos en el Discord."))
+                 return
+             try:
+                 ok = post(data)
+@@ -288,12 +302,12 @@
+                 ok = None
+             if ok:
+                 remember_sent()
+-                self._set("sent")
++                self._stateReq.emit("sent", "")
+             else:
+                 # sin internet (o el servicio no respondió): queda guardado para después
+                 QUEUE.mkdir(parents=True, exist_ok=True)
+                 (QUEUE / f"{int(time.time() * 1000)}.json").write_text(json.dumps(data, ensure_ascii=False))
+-                self._set("queued")
++                self._stateReq.emit("queued", "")
+         threading.Thread(target=work, daemon=True).start()
+ 
+     def _flush_queue(self):
+@@ -313,7 +327,9 @@
+ 
+     @pyqtSlot(str)
+     def openUrl(self, url):
+-        subprocess.Popen(["xdg-open", url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
++        u = str(url or "").strip()
++        if re.match(r"^https?://", u, re.I):
++            subprocess.Popen(["xdg-open", u], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+ 
+ 
+ def main():
+diff -ruN --no-dereference a/usr/lib/quantum-ayuda/quantum_ayuda/qml/T.qml b/usr/lib/quantum-ayuda/quantum_ayuda/qml/T.qml
+--- a/usr/lib/quantum-ayuda/quantum_ayuda/qml/T.qml	2026-11-28 09:13:20.000000000 -0800
++++ b/usr/lib/quantum-ayuda/quantum_ayuda/qml/T.qml	2027-01-01 17:41:15.583470747 -0800
+@@ -1,6 +1,7 @@
+ import QtQuick
+ 
+ Text {
++    textFormat: Text.PlainText
+     font.family: theme.font
+     font.pixelSize: 14
+     color: theme.fg

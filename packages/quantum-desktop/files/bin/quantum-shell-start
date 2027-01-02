@@ -9,6 +9,9 @@ mem=$(awk '/^MemTotal:/ {print $2}' /proc/meminfo 2>/dev/null)
 if [ -z "${QSG_RENDER_LOOP:-}" ] && [ "${mem:-0}" -gt 0 ] && [ "$mem" -lt 4194304 ]; then
     export QSG_RENDER_LOOP=basic
 fi
+# Limita arenas por hilo de glibc y devuelve memoria libre al SO tras descargar paneles perezosos.
+export MALLOC_ARENA_MAX="${MALLOC_ARENA_MAX:-2}"
+export MALLOC_TRIM_THRESHOLD_="${MALLOC_TRIM_THRESHOLD_:-131072}"
 
 cache="${XDG_CACHE_HOME:-$HOME/.cache}/quickshell"
 state="${XDG_STATE_HOME:-$HOME/.local/state}/quantum"

@@ -12,32 +12,33 @@ import qs.components
 // Personalizar elige: flotante o pegada, apps centradas o a la izquierda, tamaño,
 // ocultar automáticamente y el modo «una sola barra» (con bandeja, hora y apagado).
 Variants {
-    model: Quickshell.screens
+    model: Wm.screens
 
     PanelWindow {
         id: dock
 
         required property ShellScreen modelData
         // se esconde con juegos o videos a pantalla completa
-        readonly property bool shown: !(Wm.active?.fullscreen ?? false)
+        readonly property bool shown: !Wm.fullscreenOn(screen)
 
         // Aspecto (Personalizar)
         // Arriba: siempre como «una sola barra» (la barra superior de información se quita)
-        readonly property bool top: !Serp.on && Settings.dock.position === "top"
-        readonly property bool single: !Serp.on && (Settings.layout.style === "single" || top)
+        readonly property bool top: !Serp.on && !Nimbus.on && Settings.dock.position === "top"
+        readonly property bool single: !Serp.on && !Nimbus.on && (Settings.layout.style === "single" || top)
         // Forma (Personalizar → Barra de tareas): flotante, pegada o dock; «auto» = la del estilo
-        readonly property string shape: Serp.on ? "auto" : (Settings.dock.shape ?? "auto")
-        readonly property bool floating: shape === "auto" ? (Serp.on || Atomic.on || Settings.dock.floating)
-                                                          : (shape !== "attached" || Atomic.on)
+        // en Nimbus «auto» es el dock flotante centrado; en todos se respeta la forma elegida
+        readonly property string shape: (Settings.dock.shape && Settings.dock.shape !== "auto") ? Settings.dock.shape : (Nimbus.on ? "dock" : "auto")
+        readonly property bool floating: shape === "auto" ? (Serp.on || Settings.dock.floating)
+                                                          : shape !== "attached"
         readonly property bool full: shape === "auto" ? (single || !floating) : shape !== "dock"   // ocupa todo el ancho
         // Fondo: transparencia elegida (0 = solo los íconos) o la del vidrio
         readonly property real bgOpacity: (Settings.dock.opacity ?? -1) >= 0 ? Settings.dock.opacity
                                                                             : Math.min(0.97, Theme.glassOpacity("dock") + 0.04)
-        readonly property bool clear: bgOpacity < 0.05 && !Atomic.on
+        readonly property bool clear: bgOpacity < 0.05
 
         // Elementos y su orden: los de antes de «apps» van a la izquierda (o al centro con las apps), los de
         // después a la derecha. Los que falten en la lista guardada se agregan al final.
-        readonly property var allIds: ["start", "search", "quarki", "apps", "weather", "sysmon", "tray", "clock", "desktop"]
+        readonly property var allIds: ["start", "search", "quarki", "apps", "weather", "sysmon", "perf", "tray", "clock", "desktop"]
         readonly property var order: {
             const o = (Settings.dock.order ?? []).filter(id => allIds.includes(id));
             for (const id of allIds) if (!o.includes(id)) o.push(id);
@@ -47,13 +48,14 @@ Variants {
             switch (id) {
             case "start": return Settings.dock.showStart && !Serp.on;
             case "search": return Settings.dock.showSearch && !Serp.on;
-            case "quarki": return Settings.dock.showQuarki && !Serp.on;
+            case "quarki": return Settings.dock.showQuarki;
             case "apps": return true;
             case "tray": return single;
             case "clock": return single && (Settings.dock.showClock ?? true);
-            case "weather": return (Settings.dock.showWeather ?? false) && !Serp.on;
-            case "sysmon": return (Settings.dock.showSysmon ?? false) && !Serp.on;
-            case "desktop": return (Settings.dock.showDesktop ?? false) && !Serp.on;
+            case "weather": return (Settings.dock.showWeather ?? false);
+            case "sysmon": return (Settings.dock.showSysmon ?? false);
+            case "perf": return (Settings.dock.showPerf ?? false);
+            case "desktop": return (Settings.dock.showDesktop ?? false);
             }
             return false;
         }
@@ -66,9 +68,11 @@ Variants {
         property var taskbar: null
         readonly property int barH: Math.round(56 * Theme.dockScale)
         readonly property int gap: floating ? 10 : 0
-        readonly property bool alignLeft: !Serp.on && Settings.dock.align === "left"
+        readonly property bool alignLeft: Settings.dock.align === "left"
         // Ocultar automáticamente: se asoma al llevar el mouse al borde de abajo
-        readonly property bool autohide: Settings.dock.autohide
+        // Nimbus: se esconde mientras trabajas en una ventana y vuelve en el escritorio vacío o al acercar el mouse
+        readonly property bool autohide: Settings.dock.autohide || (Nimbus.on && (Settings.dock.smartHide ?? true)
+                                                  && !!Wm.active && !Wm.active.minimized && Wm.active.screens.includes(screen))
         property bool hovering: false
         readonly property bool revealed: !autohide || hovering || popup || Shell.launcherOpen
 
@@ -81,8 +85,18 @@ Variants {
         function scheduleHide(): void { hideTimer.restart(); }
         function cancelHide(): void { hideTimer.stop(); }
 
-        screen: modelData
-        visible: shown || card.opacity > 0.01
+        // Variants difiere la destrucción hasta el final del evento.
+        readonly property bool hasOutput: Wm.screens.includes(modelData)
+        screen: hasOutput ? modelData : null
+        // Mantiene la superficie mientras se actualiza la máscara.
+        visible: hasOutput
+        contentItem.opacity: shown ? 1 : 0
+        onShownChanged: if (!shown) {
+            hovering = false;
+            closeMenu();
+            hoverGroup = null;
+            hoverItem = null;
+        }
         WlrLayershell.namespace: "quantum-dock"
         WlrLayershell.layer: WlrLayer.Top
         anchors { bottom: !dock.top; top: dock.top; left: true; right: true }
@@ -92,11 +106,13 @@ Variants {
         // y el menú.
         readonly property bool popup: (hoverGroup !== null && hoverItem !== null) || menuGroup !== null
         implicitHeight: 360
-        exclusiveZone: shown && !autohide ? barH + gap + (floating ? 4 : 0) : 0
+        // La reserva NO cambia con la pantalla completa: si se soltaba, el área de trabajo cambiaba y Wayfire le
+        // quitaba la pantalla completa a la ventana maximizada (F11 o videos que no volvían a pantalla completa).
+        exclusiveZone: !autohide ? barH + gap + (floating ? 4 : 0) : 0
         color: "transparent"
         mask: Region {
-            item: dock.menuGroup !== null ? catcher : dock.revealed ? cardArea : peek
-            Region { item: dock.popup && dock.menuGroup === null ? bubble : null }
+            item: !dock.shown ? null : dock.menuGroup !== null ? catcher : dock.revealed ? cardArea : peek
+            Region { item: dock.shown && dock.popup && dock.menuGroup === null ? bubble : null }
         }
 
         // Zona de clics de la barra: la misma caja que la tarjeta pero SIN su animación.
@@ -119,7 +135,7 @@ Variants {
             y: dock.top ? 0 : parent.height - height
             height: 3
             // al asomarse, se vuelve a esconder sola salvo que el mouse suba a la barra
-            HoverHandler { onHoveredChanged: if (hovered) { dock.hovering = true; revealTimer.interval = 1500; revealTimer.restart(); } }
+            HoverHandler { enabled: dock.shown; onHoveredChanged: if (hovered) { dock.hovering = true; revealTimer.interval = 1500; revealTimer.restart(); } }
         }
         Timer {
             id: revealTimer
@@ -130,7 +146,7 @@ Variants {
         // Para probar sin mouse: qs ipc call dock hover|menu <n>
         IpcHandler {
             target: "dock"
-            enabled: dock.modelData === Quickshell.screens[0]
+            enabled: dock.modelData === Wm.firstScreen
             function hover(i: int): void { const b = dock.taskbar?.buttonAt(i); dock.hoverItem = b; dock.hoverGroup = b?.g ?? null; }
             function menu(i: int): void { const b = dock.taskbar?.buttonAt(i); dock.menuItem = b; dock.menuGroup = b?.g ?? null; }
             function click(i: int): void { dock.taskbar?.buttonAt(i)?.clicked(); }
@@ -154,15 +170,13 @@ Variants {
             x: dock.full ? dock.gap : (parent.width - width) / 2
             width: dock.full ? parent.width - 2 * dock.gap : row.implicitWidth + (rightRow.visible ? rightRow.implicitWidth + 10 : 0) + 16
             height: dock.barH
-            radius: dock.floating ? Math.round(20 * Theme.dockScale) * Theme.radius / 16 : 0
-            color: Theme.alpha(Theme.panelBase, dock.bgOpacity)
+            radius: !dock.floating ? 0 : Nimbus.on ? 22 : Math.round(20 * Theme.dockScale) * Theme.radius / 16
+            color: Nimbus.on ? Theme.alpha(Nimbus.bg, (Settings.dock.opacity ?? -1) >= 0 ? Settings.dock.opacity : 0.88) : Theme.alpha(Theme.panelBase, dock.bgOpacity)
             border.width: dock.floating && !dock.clear ? 1 : 0
-            opacity: dock.shown ? 1 : 0
             transform: Translate {
                 y: dock.shown && dock.revealed ? 0 : (dock.top ? -1 : 1) * (dock.barH + dock.gap + 6)
                 Behavior on y { NumberAnimation { duration: Theme.anim; easing.type: Easing.OutCubic } }
             }
-            Behavior on opacity { NumberAnimation { duration: Theme.anim } }
             Behavior on width { enabled: !dock.full; NumberAnimation { duration: Theme.anim; easing.type: Easing.OutCubic } }
 
             HoverHandler {
@@ -204,14 +218,14 @@ Variants {
                 required property string modelData
                 Layout.alignment: Qt.AlignVCenter
                 sourceComponent: ({ start: cStart, search: cSearch, quarki: cQuarki, sep: cSep, apps: cApps, tray: cTray,
-                                    clock: cClock, weather: cWeather, sysmon: cSysmon, desktop: cDesktop })[modelData] ?? null
+                                    clock: cClock, weather: cWeather, sysmon: cSysmon, perf: cPerf, desktop: cDesktop })[modelData] ?? null
                 // la lista de apps necesita la ventana (globos, menú); aquí «dock» es la ventana
                 onLoaded: if (modelData === "apps") { item.dock = dock; dock.taskbar = item; }
             }
             Component {
                 id: cStart
                 DockButton {
-                    tip: "Inicio"
+                    tip: I18n.t("Inicio")
                     active: Shell.launcherOpen && !Shell.clipboardMode
                     onClicked: Shell.toggleLauncher(false)
                     Image {
@@ -227,23 +241,25 @@ Variants {
             Component {
                 id: cSearch
                 DockButton {
-                    tip: "Buscar"
+                    tip: I18n.t("Buscar")
                     onClicked: Shell.toggleLauncher(false)
                     Icon { anchors.centerIn: parent; text: "search"; size: Math.round(24 * Theme.dockScale); color: Theme.fg }
                 }
             }
-            // Quarki, el asistente: duerme aquí hasta que lo llamas
+            // Shade, la IA de Quantum
             Component {
                 id: cQuarki
                 DockButton {
                     id: quarkiBtn
-                    tip: "Quarki"
-                    active: Shell.aiOpen
+                    tip: I18n.t("Shade")
                     onClicked: Shell.toggleAi()
-                    Mascot {
+                    Image {
                         anchors.centerIn: parent
-                        width: Math.round(42 * Theme.dockScale); height: width
-                        mood: Quarki.mood === "sleep" && quarkiBtn.hovered ? "peek" : Quarki.mood
+                        width: Math.round(30 * Theme.dockScale); height: width
+                        sourceSize: Qt.size(width * 2, height * 2)
+                        source: Quickshell.shellDir + "/assets/" + (Theme.dark ? "shade-oscuro.svg" : "shade-claro.svg")
+                        rotation: quarkiBtn.hovered ? 45 : 0
+                        Behavior on rotation { NumberAnimation { duration: 420; easing.type: Easing.OutBack } }
                     }
                 }
             }
@@ -260,6 +276,7 @@ Variants {
             Component { id: cClock; Clock { compact: dock.width < 1300 } }
             Component { id: cWeather; WeatherItem {} }
             Component { id: cSysmon; SysmonItem {} }
+            Component { id: cPerf; PerfItem {} }
             Component { id: cDesktop; DesktopButton {} }
 
             RowLayout {
@@ -383,10 +400,10 @@ Variants {
                 }
                 Repeater {
                     model: menu.g ? [
-                        { icon: "add", text: "Nueva ventana", show: !!menu.g.entry, run: () => Apps.launch(menu.g.entry) },
-                        { icon: menu.g.pinned ? "keep_off" : "keep", text: menu.g.pinned ? "Quitar de la barra" : "Fijar en la barra",
+                        { icon: "add", text: I18n.t("Nueva ventana"), show: !!menu.g.entry, run: () => Apps.launch(menu.g.entry) },
+                        { icon: menu.g.pinned ? "keep_off" : "keep", text: menu.g.pinned ? I18n.t("Quitar de la barra") : I18n.t("Fijar en la barra"),
                           show: !!menu.g.entry, run: () => Wm.togglePin(menu.g.id) },
-                        { icon: "close", text: menu.g.wins.length > 1 ? "Cerrar todas las ventanas" : "Cerrar ventana",
+                        { icon: "close", text: menu.g.wins.length > 1 ? I18n.t("Cerrar todas las ventanas") : I18n.t("Cerrar ventana"),
                           show: menu.g.wins.length > 0, run: () => menu.g.wins.forEach(w => w.close()) },
                     ].filter(o => o.show) : []
                     Rectangle {

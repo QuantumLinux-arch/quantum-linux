@@ -49,6 +49,10 @@ if [[ -z $QUANTUM_SOFTWARE_GL ]]; then
     [[ -n $accel ]] || export QUANTUM_SOFTWARE_GL=1
     unset accel c
 fi
+# Sin GPU NVIDIA activa: evita que libglvnd cargue libnvidia-gpucomp/eglcore (~36 MiB RSS por proceso EGL).
+if [ ! -e /dev/nvidiactl ] && [ -r /usr/share/glvnd/egl_vendor.d/50_mesa.json ]; then
+    export __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json
+fi
 
 # Envoltorios de Quantum (por ahora solo kitty, para gráficas sin OpenGL 3.3) antes que los del sistema
 export PATH="/usr/lib/quantum/bin:$PATH"

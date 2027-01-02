@@ -22,12 +22,18 @@ import time
 import urllib.request
 from pathlib import Path
 
-from PyQt6.QtCore import (Qt, QObject, QProcess, QSize, QTimer, QUrl, pyqtProperty, pyqtSignal, pyqtSlot)
+from PyQt6.QtCore import (Qt, QObject, QMetaObject, Q_ARG, QProcess, QProcessEnvironment, QSize, QTimer, QUrl, pyqtProperty, pyqtSignal, pyqtSlot)
 from PyQt6.QtGui import QFont, QFontDatabase, QGuiApplication, QIcon, QImage
 from PyQt6.QtQml import QQmlApplicationEngine
 from PyQt6.QtQuick import QQuickImageProvider
 
 from .backends import CACHE, SOURCES, UA, item
+try:
+    from quantum_i18n import _
+except ImportError:          # sin el módulo de idiomas: en español
+    def _(s):
+        return s
+
 
 HERE = Path(__file__).resolve().parent
 DRYRUN = bool(os.environ.get("QUANTUM_STORE_DRYRUN"))
@@ -35,13 +41,13 @@ STATE = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local" / "state"))
 
 # Destacados de la portada (Flathub): apps que más piden quienes vienen de Windows
 HERO = [
-    {"id": "com.valvesoftware.Steam", "title": "Steam", "text": "Tus juegos de Windows, aquí. Proton incluido.",
+    {"id": "com.valvesoftware.Steam", "title": _("Steam"), "text": _("Tus juegos de Windows, aquí. Proton incluido."),
      "a": "#1B2838", "b": "#2A475E"},
-    {"id": "com.discordapp.Discord", "title": "Discord", "text": "Habla con tus amigos mientras juegas.",
+    {"id": "com.discordapp.Discord", "title": _("Discord"), "text": _("Habla con tus amigos mientras juegas."),
      "a": "#404EED", "b": "#5865F2"},
-    {"id": "com.spotify.Client", "title": "Spotify", "text": "Toda tu música, en tu PC.",
+    {"id": "com.spotify.Client", "title": _("Spotify"), "text": _("Toda tu música, en tu PC."),
      "a": "#0B6B30", "b": "#1DB954"},
-    {"id": "com.obsproject.Studio", "title": "OBS Studio", "text": "Graba y transmite tus partidas.",
+    {"id": "com.obsproject.Studio", "title": _("OBS Studio"), "text": _("Graba y transmite tus partidas."),
      "a": "#1E1F26", "b": "#4B4D5C"},
 ]
 
@@ -262,6 +268,8 @@ class Store(QObject):
         self._busy = set()
         self._colors = {}
         self._procs = {}
+        self._commands = {}
+        self._details_gen = 0
         self._search_gen = 0
         self._fake = set()      # instaladas en modo simulación
         self._done.connect(self._on_done)
@@ -322,9 +330,12 @@ class Store(QObject):
     def _on_done(self, tag, res):
         self._busy.discard(tag)
         self.busyChanged.emit()
+        if tag.startswith("command:"):
+            self._commands.pop(tag)(res)
+            return
         if isinstance(res, Exception):
             if not tag.startswith("search"):
-                self.toast.emit("No pude conectarme. Revisa tu internet.")
+                self.toast.emit(_("No pude conectarme. Revisa tu internet."))
             res = None
         kind = tag.split(":", 1)[0]
         if kind == "home":
@@ -337,7 +348,9 @@ class Store(QObject):
             if int(gen) == self._search_gen:
                 self._results = {**self._results, src: res or [], "error": res is None}
                 self.resultsChanged.emit()
-        elif kind == "details" and res is not None:
+        elif kind == "details" and tag == f"details:{self._details_gen}":
+            if res is None:
+                res = {**self._details, "loading": False}
             if DRYRUN and res.get("key") in self._fake:
                 res = {**res, "installed": True}
             self._details = res
@@ -351,21 +364,22 @@ class Store(QObject):
     def loadHome(self):
         def build():
             fh = SOURCES["flathub"]
+            installed = {app: (name, version) for app, _scope, _ref, name, version in reversed(fh.deployments())}
             hero = []
             for h in HERO:
                 try:
-                    d = fh.details(h["id"])
+                    d = fh.details(h["id"], installed)
                     hero.append({**h, "icon": d["icon"], "key": d["key"], "installed": d["installed"],
                                  "shot": (d["screenshots"] or [""])[0]})
                 except Exception:
                     continue
             return {
                 "hero": hero,
-                "popular": fh.collection("popular", 18),
-                "games": fh.collection("category/Game", 18),
-                "create": fh.collection("category/AudioVideo", 18),
-                "office": fh.collection("category/Office", 12),
-                "trending": fh.collection("trending", 12),
+                "popular": fh.collection("popular", 18, installed),
+                "games": fh.collection("category/Game", 18, installed),
+                "create": fh.collection("category/AudioVideo", 18, installed),
+                "office": fh.collection("category/Office", 12, installed),
+                "trending": fh.collection("trending", 12, installed),
             }
         self._bg("home", build)
 
@@ -387,53 +401,154 @@ class Store(QObject):
         src, id_ = key.split(":", 1)
         self._details = {"key": key, "loading": True}
         self.detailsChanged.emit()
-        self._bg(f"details:{key}", SOURCES[src].details, id_)
+        self._details_gen += 1
+        self._bg(f"details:{self._details_gen}", SOURCES[src].details, id_)
 
     # --------------------------------------------------------------- acciones
-    def _job(self, key, name, kind, cmd, then=None):
+    def _job(self, key, name, kind, make_command, id_):
         if key in self._procs:
             return
-        job = {"key": key, "name": name, "kind": kind, "progress": -1, "line": "Preparando…", "state": "running"}
+        source = key.split(":", 1)[0]
+        stage = _("Desinstalando…") if kind == "remove" else _("Preparando…")
+        job = {"key": key, "name": name, "kind": kind, "progress": -1, "line": stage, "state": "running"}
         self._jobs = [j for j in self._jobs if j["key"] != key] + [job]
         self.jobsChanged.emit()
-        if DRYRUN:
-            cmd = ["sh", "-c", "echo " + json.dumps("[simulación] " + " ".join(cmd)) + "; for i in 10 30 55 80 100; do echo \"$i%\"; sleep 0.4; done"]
         p = QProcess(self)
         p.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
+        env = QProcessEnvironment.systemEnvironment()
+        env.remove("LC_ALL")
+        env.insert("LC_MESSAGES", "C")
+        p.setProcessEnvironment(env)
         self._procs[key] = p
 
-        def out():
-            text = bytes(p.readAll()).decode(errors="ignore")
-            for line in re.split(r"[\r\n]+", text):
-                line = line.strip()
+        pending = b""
+        error_detail = ""
+        last_line = ""
+        command = []
+        auth_error = ""
+        flatpak_denied = False
+        refresh = QTimer(p, interval=100, singleShot=True)
+        refresh.timeout.connect(self.jobsChanged.emit)
+
+        def set_stage(label):
+            if label != job["line"]:
+                job.update(line=label, progress=-1)
+
+        def out(flush=False):
+            nonlocal pending, error_detail, last_line, auth_error, flatpak_denied
+            pending += bytes(p.readAll())
+            lines = re.split(rb"[\r\n]+", pending)
+            pending = b"" if flush else lines.pop()
+            for raw in lines:
+                line = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", raw.decode(errors="replace")).strip()
                 if not line:
                     continue
-                m = re.findall(r"(\d{1,3})(?:\.\d+)?%", line)
-                if m:
-                    job["progress"] = min(100, int(m[-1])) / 100
-                job["line"] = line[-90:]
-            self.jobsChanged.emit()
+                last_line = line
+                lower = line.lower()
+                if lower.startswith(("error:", "error ", "fatal:", "failed ")):
+                    error_detail = line
+                if "no authentication agent found" in lower:
+                    auth_error = _("No se pudo pedir la contraseña. El agente de autenticación del escritorio no está disponible.")
+                elif "request dismissed" in lower:
+                    auth_error = _("Cancelaste la autenticación.")
+                elif "error checking for authorization" in lower:
+                    auth_error = _("No se pudo pedir la contraseña al servicio de autenticación.")
+                elif "error executing command as another user: not authorized" in lower:
+                    auth_error = _("Polkit no autorizó la operación. Revisa el aviso del escritorio.")
+                if "flatpak system operation uninstall not allowed" in lower:
+                    flatpak_denied = True
+                if kind == "remove":
+                    continue
+                if "synchronizing package databases" in lower:
+                    set_stage(_("Actualizando la lista de paquetes…"))
+                elif re.search(r"retrieving packages|retrieving sources|downloading|cloning|fetching", lower):
+                    set_stage(_("Descargando…"))
+                elif source == "aur" and re.search(
+                    r"starting (?:prepare|build|check|package)|making package|building|compiling|entering fakeroot", lower
+                ):
+                    set_stage(_("Compilando y preparando el paquete…"))
+                elif re.search(
+                    r"installing|upgrading|processing package changes|checking (?:package integrity|keys in keyring)", lower
+                ):
+                    set_stage(_("Instalando…"))
+                percent = re.search(r"(?<!\d)(\d{1,3})(?:[.,]\d+)?\s*%", line)
+                if percent:
+                    job["progress"] = min(100, int(percent[1])) / 100
+            if not refresh.isActive():
+                refresh.start()
 
-        def finished(code, _status):
+        def complete(ok, message):
             self._procs.pop(key, None)
-            job["state"] = "done" if code == 0 else "error"
-            job["progress"] = 1 if code == 0 else job["progress"]
-            if code in (126, 127) or (code != 0 and "dismissed" in job["line"].lower()):
-                job["line"] = "Cancelado: no se aceptó la contraseña"
+            refresh.stop()
+            p.deleteLater()
+            job.update(state="done" if ok else "error", line=message, progress=1 if ok else -1)
             self.jobsChanged.emit()
-            self.toast.emit(f"{name}: {'listo' if code == 0 else 'algo falló'}")
-            if code == 0 and DRYRUN:
+            self.toast.emit(f"{name} · {message}")
+            if ok and DRYRUN:
                 (self._fake.add if kind == "install" else self._fake.discard)(key)
-            if code == 0 and then:
-                then()
             if self._details.get("key") == key:
                 self.openDetails(key)
             self.refreshInstalled()
-            QTimer.singleShot(6000, lambda: self._clear_job(key))
+            QTimer.singleShot(6000, lambda: self._clear_job(job))
+
+        def finished(code, exit_status):
+            nonlocal error_detail, last_line, auth_error, flatpak_denied
+            out(flush=True)
+            if code == 0 and exit_status == QProcess.ExitStatus.NormalExit:
+                complete(True, _("Listo"))
+            elif p.property("cancelRequested"):
+                complete(False, _("Cancelaste la operación."))
+            elif (flatpak_denied and "--noninteractive" in command and "--user" not in command):
+                # El helper de Flatpak rechaza la petición si necesita autenticar y
+                # se prohibieron las preguntas. «-y» mantiene la confirmación automática.
+                command.remove("--noninteractive")
+                error_detail = last_line = auth_error = ""
+                flatpak_denied = False
+                set_stage(_("Esperando autorización del escritorio…"))
+                self.jobsChanged.emit()
+                p.start(command[0], command[1:])
+            elif auth_error:
+                complete(False, auth_error)
+            elif command[0] == "pkexec" and code in (126, 127):
+                complete(False, _("Cancelaste la autenticación.") if code == 126
+                         else _("Polkit no pudo autorizar la operación."))
+            elif flatpak_denied:
+                complete(False, _("Polkit no autorizó la desinstalación de Flatpak."))
+            else:
+                complete(False, error_detail or last_line or _("La operación no terminó."))
+
+        def failed(error):
+            if error == QProcess.ProcessError.FailedToStart:
+                complete(False, _("No se pudo iniciar {0}.").format(command[0]))
+
+        def start(result):
+            if p.property("cancelRequested"):
+                complete(False, _("Cancelaste la operación."))
+                return
+            if isinstance(result, Exception):
+                complete(False, str(result))
+                return
+            command.extend(result)
+            if command[0] == "pkexec":
+                set_stage(_("Esperando autorización del escritorio…"))
+            elif kind == "install":
+                set_stage(_("Descargando…"))
+            self.jobsChanged.emit()
+            p.start(command[0], command[1:])
 
         p.readyRead.connect(out)
+        p.started.connect(p.closeWriteChannel)
         p.finished.connect(finished)
-        p.start(cmd[0], cmd[1:])
+        p.errorOccurred.connect(failed)
+        if DRYRUN:
+            start(["sh", "-c", 'echo "downloading"; echo "25%"; sleep 0.5; '
+                   'echo "starting build"; sleep 0.5; echo "installing"; echo "100%"; sleep 0.5'])
+        elif kind == "remove":
+            tag = f"command:{key}"
+            self._commands[tag] = start
+            self._bg(tag, make_command, id_)
+        else:
+            start(make_command(id_))
 
     @pyqtSlot(result=bool)
     def busyJobs(self):
@@ -445,7 +560,7 @@ class Store(QObject):
         if not self._procs:
             QGuiApplication.quit()
             return
-        self.toast.emit("Terminando en segundo plano…")
+        self.toast.emit(_("Terminando en segundo plano…"))
         QTimer.singleShot(1000, self.quitWhenIdle)
 
     @pyqtSlot(str)
@@ -456,22 +571,22 @@ class Store(QObject):
             with open(path, "a") as f:
                 f.write(f"{time.time():.3f} {name}\n")
 
-    def _clear_job(self, key):
-        self._jobs = [j for j in self._jobs if not (j["key"] == key and j["state"] != "running")]
+    def _clear_job(self, job):
+        self._jobs = [j for j in self._jobs if j is not job]
         self.jobsChanged.emit()
 
     @pyqtSlot(str, str)
     def install(self, key, name):
         src, id_ = key.split(":", 1)
         if src == "aur" and not shutil.which("yay") and not DRYRUN:
-            self.toast.emit("Falta yay para instalar desde AUR")
+            self.toast.emit(_("Falta yay para instalar desde AUR"))
             return
-        self._job(key, name, "install", SOURCES[src].install_cmd(id_))
+        self._job(key, name, "install", SOURCES[src].install_cmd, id_)
 
     @pyqtSlot(str, str)
     def remove(self, key, name):
         src, id_ = key.split(":", 1)
-        self._job(key, name, "remove", SOURCES[src].remove_cmd(id_))
+        self._job(key, name, "remove", SOURCES[src].remove_cmd, id_)
 
     @pyqtSlot(str)
     def launch(self, key):
@@ -480,7 +595,7 @@ class Store(QObject):
         except ValueError:
             return
         if DRYRUN:
-            self.toast.emit(f"[simulación] abrir {id_}")
+            self.toast.emit(_("[simulación] abrir {0}").format(id_))
             return
         if src == "flathub":
             if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,254}", id_ or ""):
@@ -517,31 +632,31 @@ class Store(QObject):
     def cancel(self, key):
         p = self._procs.get(key)
         if p:
-            p.kill()
+            p.setProperty("cancelRequested", True)
+            if p.state() != QProcess.ProcessState.NotRunning:
+                p.kill()
 
     # -------------------------------------------------------------- instaladas
     @pyqtSlot()
     def refreshInstalled(self):
         def collect():
             out = []
-            fh = SOURCES["flathub"]
-            from .backends import run
-            for line in run(["flatpak", "list", "--app", "--columns=application,name,version"]).splitlines():
-                parts = line.split("\t")
-                if len(parts) >= 2:
-                    out.append(item("flathub", parts[0], parts[1], "", f"theme:{parts[0]}", True,
-                                    parts[2] if len(parts) > 2 else "", "Flathub"))
+            seen = set()
+            for app, _scope, _ref, name, version in SOURCES["flathub"].deployments():
+                if app not in seen:
+                    seen.add(app)
+                    out.append(item("flathub", app, name, "", f"theme:{app}", True, version, _("Flathub")))
             for name in sorted(SOURCES["aur"].installed()):
-                out.append(item("aur", name, name, "", f"theme:{name}", True, badge="Comunidad"))
+                out.append(item("aur", name, name, "", f"theme:{name}", True, badge=_("Comunidad")))
             return out
         self._bg("installed", collect)
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Quantum Store")
+    ap = argparse.ArgumentParser(description=_("Quantum Store"))
     ap.add_argument("--page", default="inicio")
-    ap.add_argument("--search", help="abre la búsqueda con este texto")
-    ap.add_argument("--app", help="abre la ficha de una app (p. ej. flathub:com.heroicgameslauncher.hgl)")
+    ap.add_argument("--search", help=_("abre la búsqueda con este texto"))
+    ap.add_argument("--app", help=_("abre la ficha de una app (p. ej. flathub:com.heroicgameslauncher.hgl)"))
     args, qt_args = ap.parse_known_args()
 
     app = QGuiApplication([sys.argv[0]] + qt_args)
@@ -604,11 +719,13 @@ def main():
                 return
             page = pages[state["i"]]
             if page.startswith("buscar="):
-                win.setProperty("page", "buscar")
-                store.search(page.split("=", 1)[1])
+                # como si lo escribieras: entiende la intención («algo como Photoshop»)
+                QMetaObject.invokeMethod(win, "buscar", Q_ARG("QVariant", page.split("=", 1)[1]))
+            elif page.startswith("obtener="):
+                store.install(page.split("=", 1)[1], _("Prueba"))
             elif page.startswith("instalar="):
                 store.openDetails(page.split("=", 1)[1])
-                store.install(page.split("=", 1)[1], "Prueba")
+                store.install(page.split("=", 1)[1], _("Prueba"))
                 win.setProperty("page", "detalle")
             elif page.startswith("app="):
                 store.openDetails(page.split("=", 1)[1])
@@ -618,4 +735,7 @@ def main():
             state["i"] += 1
             QTimer.singleShot(int(os.environ.get("QUANTUM_STORE_WAIT", "6000")), snap)
         QTimer.singleShot(4000, snap)
-    return app.exec()
+    code = app.exec()
+    # Libera las vinculaciones QML mientras el objeto de contexto sigue vivo.
+    del engine
+    return code

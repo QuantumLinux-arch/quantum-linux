@@ -62,6 +62,12 @@ Scope {
     }
 
     function tryUnlock(): void {
+        if (Shell.live && !busy) {          // modo en vivo: sin contraseña
+            root.success = true;
+            root.password = "";
+            root.leave();
+            return;
+        }
         if (busy || password === "")
             return;
         busy = true;
@@ -98,14 +104,14 @@ Scope {
                 root.password = "";
                 root.leave();
             } else {
-                root.error = "Contraseña incorrecta";
+                root.error = I18n.t("Contraseña incorrecta");
                 root.password = "";
                 Sounds.play("error");
             }
         }
         onError: {
             root.busy = false;
-            root.error = "No se pudo verificar la contraseña";
+            root.error = I18n.t("No se pudo verificar la contraseña");
         }
     }
 
@@ -127,7 +133,7 @@ Scope {
     // sin bloquear la sesión. Se cierra con Esc o Enter.
     property bool previewOpen: false
     LazyLoader {
-        active: root.previewOpen
+        active: root.previewOpen && Wm.screen !== null
         PanelWindow {
             screen: Wm.screen
             WlrLayershell.layer: WlrLayer.Overlay
@@ -159,7 +165,7 @@ Scope {
             demo.left = text;
             demo.start();
         }
-        function demoError(): void { if (root.previewOpen) { root.password = ""; root.error = ""; root.error = "Contraseña incorrecta"; Sounds.play("error"); } }
+        function demoError(): void { if (root.previewOpen) { root.password = ""; root.error = ""; root.error = I18n.t("Contraseña incorrecta"); Sounds.play("error"); } }
         function demoUnlock(): void { if (root.previewOpen) { root.success = true; root.password = ""; root.leave(); } }
     }
 }

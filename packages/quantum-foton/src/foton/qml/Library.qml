@@ -11,50 +11,8 @@ ColumnLayout {
     readonly property real minCard: window.prefs.size === "s" ? 126 : window.prefs.size === "l" ? 210 : 160
     readonly property int gridCols: Math.max(2, Math.min(7, Math.floor((Math.max(1, width) + gridGap) / (minCard + gridGap))))
     readonly property real cardW: Math.max(108, (Math.max(1, width) - (gridCols - 1) * gridGap) / gridCols)
-    // ------------------------------------------------- juego destacado
-    Rectangle {
-        id: hero
-        visible: !!window.featured && !window.prefs.minimal
-        Layout.fillWidth: true
-        Layout.preferredHeight: 330
-        radius: 30
-        clip: true
-        color: "#0D0B14"
-        Image {
-            anchors.fill: parent
-            source: window.featured ? window.img(window.featured.hero || window.featured.cover) : ""
-            fillMode: Image.PreserveAspectCrop
-            asynchronous: true
-            opacity: status === Image.Ready ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: 400 } }
-            scale: heroArea.containsMouse ? 1.03 : 1
-            Behavior on scale { NumberAnimation { duration: 900; easing.type: Easing.OutCubic } }
-        }
-        Rectangle {
-            anchors.fill: parent
-            gradient: Gradient {
-                orientation: Gradient.Horizontal
-                GradientStop { position: 0; color: Qt.rgba(0.05, 0.04, 0.1, 0.92) }
-                GradientStop { position: 0.55; color: Qt.rgba(0.05, 0.04, 0.1, 0.35) }
-                GradientStop { position: 1; color: "transparent" }
-            }
-        }
-        MouseArea { id: heroArea; anchors.fill: parent; hoverEnabled: true; acceptedButtons: Qt.NoButton }
-        ColumnLayout {
-            anchors.left: parent.left; anchors.leftMargin: 44
-            anchors.verticalCenter: parent.verticalCenter
-            width: parent.width * 0.5
-            spacing: 12
-            Rectangle {
-                implicitWidth: lastTxt.implicitWidth + 24; implicitHeight: 30; radius: 15
-                color: Qt.rgba(1, 1, 1, 0.14)
-                T { id: lastTxt; anchors.centerIn: parent; text: window.featured && window.featured.lastPlayed ? window.ago(window.featured.lastPlayed) : tr.t("Destacado"); color: "white"; font.pixelSize: 13; font.weight: Font.DemiBold }
-            }
-            T { Layout.fillWidth: true; text: window.featured ? window.featured.name : ""; color: "white"; font.pixelSize: 46; font.weight: Font.Black; wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight }
-            T { text: window.featured ? window.srcName(window.featured.source) : ""; color: Qt.rgba(1, 1, 1, 0.75); font.pixelSize: 16 }
-            PlayButton { Layout.topMargin: 8; big: true; onClicked: foton.play(window.featured.key) }
-        }
-    }
+    // espacio para el escenario (Stage.qml, detrás de esta columna)
+    Item { visible: stage.visible; Layout.preferredHeight: stage.height - 82 }
 
     // ------------------------------------------------- título y opciones de la biblioteca
     RowLayout {

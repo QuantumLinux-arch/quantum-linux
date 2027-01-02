@@ -1,6 +1,6 @@
 diff -ruN a/usr/lib/quantum-foton/foton/library.py b/usr/lib/quantum-foton/foton/library.py
---- a/usr/lib/quantum-foton/foton/library.py	2026-12-20 14:04:42.000000000 -0800
-+++ b/usr/lib/quantum-foton/foton/library.py	2026-12-27 22:04:13.811485100 -0800
+--- a/usr/lib/quantum-foton/foton/library.py	2026-12-25 11:16:37.000000000 -0800
++++ b/usr/lib/quantum-foton/foton/library.py	2027-01-01 16:41:12.717326938 -0800
 @@ -44,6 +44,45 @@
  COVERS_CACHE = Path(os.environ.get("XDG_CACHE_HOME", HOME / ".cache")) / "quantum" / "foton-covers.json"
  
@@ -127,7 +127,7 @@ diff -ruN a/usr/lib/quantum-foton/foton/library.py b/usr/lib/quantum-foton/foton
  
  
  def all_games(lookup=False):
-@@ -461,10 +510,10 @@
+@@ -462,10 +511,10 @@
  
  
  def load_win_games():
@@ -141,7 +141,7 @@ diff -ruN a/usr/lib/quantum-foton/foton/library.py b/usr/lib/quantum-foton/foton
  
  
  def save_win_games(games):
-@@ -506,10 +555,10 @@
+@@ -507,10 +556,10 @@
  
  def cover_lookup(name):
      """Busca la portada en Steam por nombre (sin cuenta ni clave). Se guarda en caché."""
@@ -155,7 +155,7 @@ diff -ruN a/usr/lib/quantum-foton/foton/library.py b/usr/lib/quantum-foton/foton
      key = name.lower()
      if key in cache:
          return cache[key]
-@@ -519,18 +568,22 @@
+@@ -520,18 +569,22 @@
          req = urllib.request.Request(f"https://store.steampowered.com/api/storesearch/?term={q}&l=spanish&cc=US",
                                       headers={"User-Agent": UA})
          with urllib.request.urlopen(req, timeout=10) as r:
@@ -183,7 +183,7 @@ diff -ruN a/usr/lib/quantum-foton/foton/library.py b/usr/lib/quantum-foton/foton
      return appid
  
  
-@@ -552,9 +605,15 @@
+@@ -553,9 +606,15 @@
      """Los agregados a mano y cada carpeta de ~/Juegos que tenga un .exe."""
      out, used = [], set()
      for w in load_win_games():
@@ -202,7 +202,7 @@ diff -ruN a/usr/lib/quantum-foton/foton/library.py b/usr/lib/quantum-foton/foton
      if GAMES_DIR.is_dir():
          for d in sorted(p for p in GAMES_DIR.iterdir() if p.is_dir()):
              exes = exe_candidates(d)
-@@ -603,19 +662,28 @@
+@@ -604,19 +663,28 @@
  # --------------------------------------------------------------- catálogo
  
  def catalog():
@@ -239,7 +239,7 @@ diff -ruN a/usr/lib/quantum-foton/foton/library.py b/usr/lib/quantum-foton/foton
          out.append(g)
      return out
  
-@@ -643,6 +711,8 @@
+@@ -644,6 +712,8 @@
  
  def install_flatpak(ref, progress=None):
      """Instala un juego de Flathub para este usuario; avisa el avance (0..1)."""
@@ -248,7 +248,7 @@ diff -ruN a/usr/lib/quantum-foton/foton/library.py b/usr/lib/quantum-foton/foton
      subprocess.run(["flatpak", "remote-add", "--user", "--if-not-exists", "flathub",
                      "https://dl.flathub.org/repo/flathub.flatpakrepo"], capture_output=True)
      p = subprocess.Popen(["flatpak", "install", "--user", "-y", "--noninteractive", "flathub", ref],
-@@ -744,34 +814,66 @@
+@@ -745,34 +815,66 @@
      req = urllib.request.Request("https://api.github.com/repos/GloriousEggroll/proton-ge-custom/releases/latest",
                                   headers={"User-Agent": UA, "Accept": "application/vnd.github+json"})
      with urllib.request.urlopen(req, timeout=20) as r:
@@ -333,8 +333,8 @@ diff -ruN a/usr/lib/quantum-foton/foton/library.py b/usr/lib/quantum-foton/foton
          progress(1.0)
      return tag
 diff -ruN a/usr/lib/quantum-foton/foton/qml/AddGame.qml b/usr/lib/quantum-foton/foton/qml/AddGame.qml
---- a/usr/lib/quantum-foton/foton/qml/AddGame.qml	2026-12-20 14:04:42.000000000 -0800
-+++ b/usr/lib/quantum-foton/foton/qml/AddGame.qml	2026-12-26 14:26:58.940142500 -0800
+--- a/usr/lib/quantum-foton/foton/qml/AddGame.qml	2026-12-25 11:16:37.000000000 -0800
++++ b/usr/lib/quantum-foton/foton/qml/AddGame.qml	2027-01-01 16:41:12.691514523 -0800
 @@ -126,7 +126,7 @@
                      ColumnLayout {
                          Layout.fillWidth: true; spacing: 0
@@ -345,8 +345,8 @@ diff -ruN a/usr/lib/quantum-foton/foton/qml/AddGame.qml b/usr/lib/quantum-foton/
                  }
                  MouseArea { id: candArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { foton.chooseExe(a.pName, a.pPrefix, cand.modelData); a.close(); } }
 diff -ruN a/usr/lib/quantum-foton/foton/qml/Btn.qml b/usr/lib/quantum-foton/foton/qml/Btn.qml
---- a/usr/lib/quantum-foton/foton/qml/Btn.qml	2026-12-20 14:04:42.000000000 -0800
-+++ b/usr/lib/quantum-foton/foton/qml/Btn.qml	2026-12-26 14:24:02.934309500 -0800
+--- a/usr/lib/quantum-foton/foton/qml/Btn.qml	2026-12-25 11:16:37.000000000 -0800
++++ b/usr/lib/quantum-foton/foton/qml/Btn.qml	2027-01-01 16:41:12.692193749 -0800
 @@ -13,6 +13,12 @@
      implicitWidth: row.implicitWidth + (small ? 28 : 40)
      implicitHeight: small ? 36 : 46
@@ -371,8 +371,8 @@ diff -ruN a/usr/lib/quantum-foton/foton/qml/Btn.qml b/usr/lib/quantum-foton/foto
 +    }
  }
 diff -ruN a/usr/lib/quantum-foton/foton/qml/EditGame.qml b/usr/lib/quantum-foton/foton/qml/EditGame.qml
---- a/usr/lib/quantum-foton/foton/qml/EditGame.qml	2026-12-20 14:04:42.000000000 -0800
-+++ b/usr/lib/quantum-foton/foton/qml/EditGame.qml	2026-12-26 14:26:58.940142500 -0800
+--- a/usr/lib/quantum-foton/foton/qml/EditGame.qml	2026-12-25 11:16:37.000000000 -0800
++++ b/usr/lib/quantum-foton/foton/qml/EditGame.qml	2027-01-01 16:41:12.692375240 -0800
 @@ -205,7 +205,7 @@
                                      sourceSize: Qt.size(184, 276)
                                  }
@@ -383,8 +383,8 @@ diff -ruN a/usr/lib/quantum-foton/foton/qml/EditGame.qml b/usr/lib/quantum-foton
                                      anchors.fill: parent; cursorShape: Qt.PointingHandCursor
                                      onClicked: { e.pCover = res.modelData.cover; e.pHero = res.modelData.hero; }
 diff -ruN a/usr/lib/quantum-foton/foton/qml/GameCard.qml b/usr/lib/quantum-foton/foton/qml/GameCard.qml
---- a/usr/lib/quantum-foton/foton/qml/GameCard.qml	2026-12-20 14:04:42.000000000 -0800
-+++ b/usr/lib/quantum-foton/foton/qml/GameCard.qml	2026-12-26 14:25:36.397355700 -0800
+--- a/usr/lib/quantum-foton/foton/qml/GameCard.qml	2026-12-25 11:16:37.000000000 -0800
++++ b/usr/lib/quantum-foton/foton/qml/GameCard.qml	2027-01-01 16:41:12.761554389 -0800
 @@ -7,10 +7,19 @@
      property var g
      property int order: 0
@@ -407,7 +407,7 @@ diff -ruN a/usr/lib/quantum-foton/foton/qml/GameCard.qml b/usr/lib/quantum-foton
  
      opacity: 0
      transform: Translate { id: slide; y: 18 }
-@@ -42,13 +51,18 @@
+@@ -42,8 +51,8 @@
      Rectangle {
          id: cover
          width: parent.width
@@ -416,8 +416,10 @@ diff -ruN a/usr/lib/quantum-foton/foton/qml/GameCard.qml b/usr/lib/quantum-foton
 +        height: parent.width * 1.5
 +        radius: Math.max(14, Math.min(22, parent.width * 0.09))
          opacity: card.g.hidden ? 0.45 : 1
-         clip: true
          color: theme.card
+         // se inclina siguiendo el mouse
+@@ -57,6 +66,11 @@
+         ]
          scale: area.pressed ? 0.97 : area.containsMouse ? 1.04 : 1
          Behavior on scale { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
 +        Rectangle {
@@ -426,9 +428,9 @@ diff -ruN a/usr/lib/quantum-foton/foton/qml/GameCard.qml b/usr/lib/quantum-foton
 +            z: 5; visible: card.activeFocus
 +        }
  
-         Image {
+         RoundImage {
              id: art
-@@ -101,7 +115,7 @@
+@@ -110,7 +124,7 @@
              anchors.left: parent.left; anchors.top: parent.top; anchors.margins: 10
              implicitWidth: srcTxt.implicitWidth + 16; implicitHeight: 24; radius: 12
              color: Qt.rgba(0, 0, 0, 0.55)
@@ -437,7 +439,7 @@ diff -ruN a/usr/lib/quantum-foton/foton/qml/GameCard.qml b/usr/lib/quantum-foton
          }
      }
      T {
-@@ -117,7 +131,7 @@
+@@ -126,7 +140,7 @@
          anchors.right: cover.right; anchors.bottom: cover.bottom; anchors.margins: 10
          implicitWidth: instTxt.implicitWidth + 18; implicitHeight: 26; radius: 13
          color: Qt.rgba(0, 0, 0, 0.65)
@@ -446,7 +448,7 @@ diff -ruN a/usr/lib/quantum-foton/foton/qml/GameCard.qml b/usr/lib/quantum-foton
      }
  
      MouseArea {
-@@ -141,7 +155,7 @@
+@@ -150,7 +164,7 @@
          anchors.horizontalCenter: cover.horizontalCenter; anchors.bottom: cover.bottom; anchors.bottomMargin: 10
          implicitWidth: hidTxt.implicitWidth + 18; implicitHeight: 24; radius: 12
          color: Qt.rgba(0, 0, 0, 0.7)
@@ -456,8 +458,8 @@ diff -ruN a/usr/lib/quantum-foton/foton/qml/GameCard.qml b/usr/lib/quantum-foton
  
      component CardBtn: Rectangle {
 diff -ruN a/usr/lib/quantum-foton/foton/qml/Library.qml b/usr/lib/quantum-foton/foton/qml/Library.qml
---- a/usr/lib/quantum-foton/foton/qml/Library.qml	2026-12-20 14:04:42.000000000 -0800
-+++ b/usr/lib/quantum-foton/foton/qml/Library.qml	2026-12-26 14:25:54.717907600 -0800
+--- a/usr/lib/quantum-foton/foton/qml/Library.qml	2026-12-25 11:16:37.000000000 -0800
++++ b/usr/lib/quantum-foton/foton/qml/Library.qml	2027-01-01 16:41:19.765396716 -0800
 @@ -5,6 +5,12 @@
  ColumnLayout {
      id: libroot
@@ -468,10 +470,10 @@ diff -ruN a/usr/lib/quantum-foton/foton/qml/Library.qml b/usr/lib/quantum-foton/
 +    readonly property real minCard: window.prefs.size === "s" ? 126 : window.prefs.size === "l" ? 210 : 160
 +    readonly property int gridCols: Math.max(2, Math.min(7, Math.floor((Math.max(1, width) + gridGap) / (minCard + gridGap))))
 +    readonly property real cardW: Math.max(108, (Math.max(1, width) - (gridCols - 1) * gridGap) / gridCols)
-     // ------------------------------------------------- juego destacado
-     Rectangle {
-         id: hero
-@@ -55,7 +61,7 @@
+     // espacio para el escenario (Stage.qml, detrás de esta columna)
+     Item { visible: stage.visible; Layout.preferredHeight: stage.height - 82 }
+ 
+@@ -13,7 +19,7 @@
          visible: window.all.length > 0
          Layout.fillWidth: true
          spacing: 10
@@ -480,7 +482,7 @@ diff -ruN a/usr/lib/quantum-foton/foton/qml/Library.qml b/usr/lib/quantum-foton/
          T { text: window.shown.length + (window.shown.length === 1 ? tr.t(" juego") : tr.t(" juegos")); color: theme.muted; Layout.leftMargin: 6 }
          Item { Layout.fillWidth: true }
          // orden
-@@ -83,7 +89,7 @@
+@@ -41,7 +47,7 @@
          ToolPill {
              visible: window.hiddenCount > 0
              icon: window.prefs.showHidden ? "visibility" : "visibility_off"
@@ -489,7 +491,7 @@ diff -ruN a/usr/lib/quantum-foton/foton/qml/Library.qml b/usr/lib/quantum-foton/
              on: window.prefs.showHidden
              onClicked: foton.setPref("showHidden", !on)
          }
-@@ -110,19 +116,22 @@
+@@ -68,19 +74,22 @@
                      Sym { visible: chip.modelData.id === "fav"; text: "star"; size: 17; fill: 1; color: chip.on ? theme.onPrimaryContainer : "#F5C542"; anchors.verticalCenter: parent.verticalCenter }
                      T { text: chip.modelData.text; font.weight: Font.DemiBold; color: chip.on ? theme.onPrimaryContainer : theme.fg; anchors.verticalCenter: parent.verticalCenter }
                  }
@@ -516,7 +518,7 @@ diff -ruN a/usr/lib/quantum-foton/foton/qml/Library.qml b/usr/lib/quantum-foton/
          }
      }
      // ---------------------------------------------- lista
-@@ -179,8 +188,19 @@
+@@ -137,8 +146,19 @@
                      required property var modelData
                      readonly property bool on: seg.value === modelData.v
                      width: sbRow.implicitWidth + (modelData.t ? 26 : 22); height: 36; radius: 18
@@ -537,51 +539,59 @@ diff -ruN a/usr/lib/quantum-foton/foton/qml/Library.qml b/usr/lib/quantum-foton/
                          id: sbRow
                          anchors.centerIn: parent; spacing: 6
 diff -ruN a/usr/lib/quantum-foton/foton/qml/Main.qml b/usr/lib/quantum-foton/foton/qml/Main.qml
---- a/usr/lib/quantum-foton/foton/qml/Main.qml	2026-12-20 14:04:42.000000000 -0800
-+++ b/usr/lib/quantum-foton/foton/qml/Main.qml	2026-12-26 14:26:58.957742600 -0800
-@@ -64,13 +64,13 @@
+--- a/usr/lib/quantum-foton/foton/qml/Main.qml	2026-12-25 11:16:37.000000000 -0800
++++ b/usr/lib/quantum-foton/foton/qml/Main.qml	2027-01-01 16:41:19.765590231 -0800
+@@ -73,7 +73,8 @@
              // ------------------------------------------------ cabecera
              RowLayout {
                  Layout.fillWidth: true
 -                spacing: 16
--                Mark { implicitWidth: 46; implicitHeight: 46; color: theme.fg }
--                T { text: tr.t("Fotón"); font.pixelSize: 28; font.weight: Font.Black }
--                Item { Layout.preferredWidth: 14 }
 +                spacing: 12
 +                // La marca va solo con su símbolo: el nombre ya está en la barra de título.
-+                Mark { implicitWidth: 42; implicitHeight: 42; color: theme.fg }
-+                Item { Layout.preferredWidth: 6 }
-                 // pestañas
+                 Rectangle {
+                     implicitWidth: 44; implicitHeight: 44; radius: 14
+                     gradient: Gradient {
+@@ -84,11 +85,10 @@
+                     }
+                     Mark { anchors.centerIn: parent; implicitWidth: 30; implicitHeight: 30; color: "white" }
+                 }
+-                T { text: tr.t("Fotón"); font.pixelSize: 24; font.weight: Font.Black; color: stage.visible ? "white" : theme.fg }
+-                Item { Layout.preferredWidth: 14 }
++                Item { Layout.preferredWidth: 8 }
+                 // pestañas: una píldora blanca se desliza a la elegida
                  Rectangle {
 -                    implicitWidth: tabsRow.implicitWidth + 8; implicitHeight: 48; radius: 24
 +                    implicitWidth: tabsRow.implicitWidth + 8; implicitHeight: 48; radius: theme.radiusLarge
-                     color: theme.card
-                     Row {
-                         id: tabsRow
-@@ -84,7 +84,13 @@
+                     color: stage.visible ? Qt.rgba(1, 1, 1, 0.08) : theme.card
+                     border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.06)
+                     Rectangle {
+@@ -108,9 +108,15 @@
+                                 id: tabBtn
+                                 required property var modelData
                                  readonly property bool on: window.tab === modelData.id
-                                 width: tabTxt.implicitWidth + 64; height: 40; radius: 20
-                                 color: on ? theme.primaryContainer : tabArea.containsMouse ? theme.high : "transparent"
+-                                width: tabTxt.implicitWidth + 64; height: 40
++                                width: tabTxt.implicitWidth + 64; height: 40; radius: 20
+                                 onOnChanged: if (on) { tabInd.x = x + tabsRow.x; tabInd.width = width; }
+                                 Component.onCompleted: if (on) { tabInd.x = Qt.binding(() => tabBtn.x + tabsRow.x); tabInd.width = width; }
 +                                activeFocusOnTab: true
 +                                Accessible.role: Accessible.Button; Accessible.name: tabBtn.modelData.t + (tabBtn.on ? tr.t(", pestaña activa") : "")
 +                                Accessible.onPressAction: { window.tab = tabBtn.modelData.id; page.contentY = 0; }
 +                                Keys.onReturnPressed: { window.tab = tabBtn.modelData.id; page.contentY = 0; }
 +                                Keys.onSpacePressed: { window.tab = tabBtn.modelData.id; page.contentY = 0; }
-                                 Behavior on color { ColorAnimation { duration: 160 } }
 +                                Rectangle { anchors.fill: parent; radius: parent.radius; color: "transparent"; border.width: tabBtn.activeFocus ? 2 : 0; border.color: theme.primary; z: 5; visible: tabBtn.activeFocus }
                                  Row {
                                      anchors.centerIn: parent; spacing: 8
-                                     Sym { text: tabBtn.modelData.i; size: 20; fill: tabBtn.on ? 1 : 0; color: tabBtn.on ? theme.onPrimaryContainer : theme.fg; anchors.verticalCenter: parent.verticalCenter }
-@@ -100,7 +106,7 @@
+                                     Sym { text: tabBtn.modelData.i; size: 20; fill: tabBtn.on ? 1 : 0; color: tabBtn.on ? "#14121c" : (stage.visible ? "white" : theme.fg); anchors.verticalCenter: parent.verticalCenter
+@@ -128,7 +134,7 @@
                      Layout.fillWidth: true
                      Layout.minimumWidth: 200
                      Layout.maximumWidth: 460
 -                    implicitHeight: 48; radius: 24
 +                    implicitHeight: 48; radius: theme.radiusLarge
-                     color: theme.card
+                     color: stage.visible ? Qt.rgba(1, 1, 1, 0.08) : theme.card
                      border.width: search.activeFocus ? 2 : 1
                      border.color: search.activeFocus ? theme.primary : theme.alpha(theme.fg, 0.06)
-@@ -110,6 +116,7 @@
+@@ -138,6 +144,7 @@
                          TextInput {
                              id: search
                              Layout.fillWidth: true
@@ -590,8 +600,8 @@ diff -ruN a/usr/lib/quantum-foton/foton/qml/Main.qml b/usr/lib/quantum-foton/fot
                              selectionColor: theme.primary
                              T { anchors.verticalCenter: parent.verticalCenter; visible: !search.text; text: window.tab === "store" ? tr.t("Buscar en la tienda…") : tr.t("Buscar en tus juegos…"); color: theme.muted; font.pixelSize: 15 }
 diff -ruN a/usr/lib/quantum-foton/foton/qml/Store.qml b/usr/lib/quantum-foton/foton/qml/Store.qml
---- a/usr/lib/quantum-foton/foton/qml/Store.qml	2026-12-20 14:04:42.000000000 -0800
-+++ b/usr/lib/quantum-foton/foton/qml/Store.qml	2026-12-26 14:26:02.566753800 -0800
+--- a/usr/lib/quantum-foton/foton/qml/Store.qml	2026-12-25 11:16:37.000000000 -0800
++++ b/usr/lib/quantum-foton/foton/qml/Store.qml	2027-01-01 16:41:12.693885896 -0800
 @@ -127,7 +127,9 @@
                      Sym { text: chip.modelData.i; size: 17; fill: chip.on ? 1 : 0; color: chip.on ? theme.onPrimaryContainer : theme.fg; anchors.verticalCenter: parent.verticalCenter }
                      T { text: chip.modelData.t; font.weight: Font.DemiBold; color: chip.on ? theme.onPrimaryContainer : theme.fg; anchors.verticalCenter: parent.verticalCenter }
@@ -621,8 +631,8 @@ diff -ruN a/usr/lib/quantum-foton/foton/qml/Store.qml b/usr/lib/quantum-foton/fo
          }
      }
 diff -ruN a/usr/lib/quantum-foton/foton/qml/StoreCard.qml b/usr/lib/quantum-foton/foton/qml/StoreCard.qml
---- a/usr/lib/quantum-foton/foton/qml/StoreCard.qml	2026-12-20 14:04:42.000000000 -0800
-+++ b/usr/lib/quantum-foton/foton/qml/StoreCard.qml	2026-12-26 14:25:43.391319900 -0800
+--- a/usr/lib/quantum-foton/foton/qml/StoreCard.qml	2026-12-25 11:16:37.000000000 -0800
++++ b/usr/lib/quantum-foton/foton/qml/StoreCard.qml	2027-01-01 16:41:12.694025697 -0800
 @@ -6,8 +6,17 @@
      id: card
      property var g
@@ -682,8 +692,8 @@ diff -ruN a/usr/lib/quantum-foton/foton/qml/StoreCard.qml b/usr/lib/quantum-foto
  
      MouseArea {
 diff -ruN a/usr/lib/quantum-foton/foton/qml/Theme.qml b/usr/lib/quantum-foton/foton/qml/Theme.qml
---- a/usr/lib/quantum-foton/foton/qml/Theme.qml	2026-12-20 14:04:42.000000000 -0800
-+++ b/usr/lib/quantum-foton/foton/qml/Theme.qml	2026-12-26 14:25:26.518291900 -0800
+--- a/usr/lib/quantum-foton/foton/qml/Theme.qml	2026-12-25 11:16:37.000000000 -0800
++++ b/usr/lib/quantum-foton/foton/qml/Theme.qml	2027-01-01 16:41:12.694395524 -0800
 @@ -29,6 +29,16 @@
      readonly property string icons: "Material Symbols Rounded"
      readonly property int anim: 260
@@ -702,8 +712,8 @@ diff -ruN a/usr/lib/quantum-foton/foton/qml/Theme.qml b/usr/lib/quantum-foton/fo
      function iconSource(icon) {
          if (!icon) return "image://icon/package-x-generic";
 diff -ruN a/usr/lib/quantum-foton/foton/qml/ToolPill.qml b/usr/lib/quantum-foton/foton/qml/ToolPill.qml
---- a/usr/lib/quantum-foton/foton/qml/ToolPill.qml	2026-12-20 14:04:42.000000000 -0800
-+++ b/usr/lib/quantum-foton/foton/qml/ToolPill.qml	2026-12-26 14:25:26.518291900 -0800
+--- a/usr/lib/quantum-foton/foton/qml/ToolPill.qml	2026-12-25 11:16:37.000000000 -0800
++++ b/usr/lib/quantum-foton/foton/qml/ToolPill.qml	2027-01-01 16:41:12.695114927 -0800
 @@ -11,9 +11,16 @@
      property bool full: false            // mostrar siempre el nombre (no solo el ícono)
      signal clicked

@@ -42,7 +42,7 @@ Item {
         [4.8, () => moveTo("card-flathub:com.discordapp.Discord")],
         [5.6, () => { click(); window.openApp("flathub:com.discordapp.Discord"); store.mark("details"); }],
         [6.9, () => moveTo("btn-install")],
-        [7.7, () => { click(); store.install("flathub:com.discordapp.Discord", "Discord"); store.mark("install"); }],
+        [7.7, () => { click(); store.install("flathub:com.discordapp.Discord", tr.t("Discord")); store.mark("install"); }],
         [12.0, () => store.mark("end")],
     ]
     property int idx: 0

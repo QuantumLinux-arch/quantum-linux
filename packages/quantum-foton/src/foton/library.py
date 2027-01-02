@@ -482,7 +482,8 @@ def all_games(lookup=False):
         g["lastPlayed"] = max(g["lastPlayed"], h.get(g["key"], 0))
         c = art.get(g["id"]) if g["source"] == "local" else None
         if c:
-            g.update(name=c["name"], cover=c["cover"], hero=c["hero"], source="foton", key="foton:" + g["id"])
+            g.update(name=c["name"], cover=c["cover"], hero=c["hero"], source="foton", key="foton:" + g["id"],
+                     desc=c.get("desc", ""), genre=c.get("genre", ""))
     # Roblox: siempre en la biblioteca, y al abrirlo se actualiza Sober
     rob = next((g for g in games if g["id"] == SOBER), None)
     if rob:

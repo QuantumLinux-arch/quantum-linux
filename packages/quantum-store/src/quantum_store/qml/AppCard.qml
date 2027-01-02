@@ -20,9 +20,9 @@ Rectangle {
     color: area.containsMouse ? theme.high : theme.card
     border.width: card.activeFocus ? 2 : 1
     border.color: card.activeFocus ? theme.primary : theme.alpha(theme.fg, area.containsMouse ? 0.10 : 0.05)
-    scale: area.pressed ? 0.97 : 1
+    scale: area.pressed ? 0.97 : area.containsMouse ? 1.03 : 1
     Behavior on color { ColorAnimation { duration: 150 } }
-    Behavior on scale { NumberAnimation { duration: 120 } }
+    Behavior on scale { NumberAnimation { duration: 320; easing.type: Easing.OutBack } }
 
     // entrada escalonada
     opacity: 0

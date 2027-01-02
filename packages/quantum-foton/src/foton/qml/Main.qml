@@ -18,6 +18,8 @@ ApplicationWindow {
     property string tab: startTab || ((foton.games || []).length ? "library" : "store")
     readonly property bool compact: width < 1700          // botones de arriba solo con ícono
     property string filter: "all"
+    property string selKey: ""                            // juego elegido en el escenario de la biblioteca
+    function launch(g) { if (g) launcher.go(g); }
     readonly property string query: search.text.toLowerCase()
     readonly property var sources: [
         { id: "all", text: tr.t("Todos") }, { id: "fav", text: tr.t("Favoritos") }, { id: "steam", text: tr.t("Steam") }, { id: "foton", text: tr.t("Tienda Fotón") },
@@ -55,6 +57,13 @@ ApplicationWindow {
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: ScrollBar {}
 
+        Stage {
+            id: stage
+            x: 28; y: 22
+            width: page.width - 56
+            visible: window.tab === "library" && window.all.length > 0 && !window.prefs.minimal
+        }
+
         ColumnLayout {
             id: col
             x: 28; y: 22
@@ -66,35 +75,54 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 spacing: 12
                 // La marca va solo con su símbolo: el nombre ya está en la barra de título.
-                Mark { implicitWidth: 42; implicitHeight: 42; color: theme.fg }
-                Item { Layout.preferredWidth: 6 }
-                // pestañas
+                Rectangle {
+                    implicitWidth: 44; implicitHeight: 44; radius: 14
+                    gradient: Gradient {
+                        orientation: Gradient.Horizontal
+                        GradientStop { position: 0; color: theme.cyan }
+                        GradientStop { position: 0.5; color: theme.indigo }
+                        GradientStop { position: 1; color: theme.violet }
+                    }
+                    Mark { anchors.centerIn: parent; implicitWidth: 30; implicitHeight: 30; color: "white" }
+                }
+                Item { Layout.preferredWidth: 8 }
+                // pestañas: una píldora blanca se desliza a la elegida
                 Rectangle {
                     implicitWidth: tabsRow.implicitWidth + 8; implicitHeight: 48; radius: theme.radiusLarge
-                    color: theme.card
+                    color: stage.visible ? Qt.rgba(1, 1, 1, 0.08) : theme.card
+                    border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.06)
+                    Rectangle {
+                        id: tabInd
+                        y: 4; height: 40; radius: 20
+                        color: "white"
+                        Behavior on x { NumberAnimation { duration: 480; easing.type: Easing.OutBack } }
+                        Behavior on width { NumberAnimation { duration: 480; easing.type: Easing.OutBack } }
+                    }
                     Row {
                         id: tabsRow
                         anchors.centerIn: parent
                         spacing: 4
                         Repeater {
                             model: [{ id: "library", t: tr.t("Biblioteca"), i: "grid_view" }, { id: "store", t: tr.t("Tienda"), i: "storefront" }]
-                            Rectangle {
+                            Item {
                                 id: tabBtn
                                 required property var modelData
                                 readonly property bool on: window.tab === modelData.id
                                 width: tabTxt.implicitWidth + 64; height: 40; radius: 20
-                                color: on ? theme.primaryContainer : tabArea.containsMouse ? theme.high : "transparent"
+                                onOnChanged: if (on) { tabInd.x = x + tabsRow.x; tabInd.width = width; }
+                                Component.onCompleted: if (on) { tabInd.x = Qt.binding(() => tabBtn.x + tabsRow.x); tabInd.width = width; }
                                 activeFocusOnTab: true
                                 Accessible.role: Accessible.Button; Accessible.name: tabBtn.modelData.t + (tabBtn.on ? tr.t(", pestaña activa") : "")
                                 Accessible.onPressAction: { window.tab = tabBtn.modelData.id; page.contentY = 0; }
                                 Keys.onReturnPressed: { window.tab = tabBtn.modelData.id; page.contentY = 0; }
                                 Keys.onSpacePressed: { window.tab = tabBtn.modelData.id; page.contentY = 0; }
-                                Behavior on color { ColorAnimation { duration: 160 } }
                                 Rectangle { anchors.fill: parent; radius: parent.radius; color: "transparent"; border.width: tabBtn.activeFocus ? 2 : 0; border.color: theme.primary; z: 5; visible: tabBtn.activeFocus }
                                 Row {
                                     anchors.centerIn: parent; spacing: 8
-                                    Sym { text: tabBtn.modelData.i; size: 20; fill: tabBtn.on ? 1 : 0; color: tabBtn.on ? theme.onPrimaryContainer : theme.fg; anchors.verticalCenter: parent.verticalCenter }
-                                    T { id: tabTxt; text: tabBtn.modelData.t; font.weight: Font.Bold; color: tabBtn.on ? theme.onPrimaryContainer : theme.fg; anchors.verticalCenter: parent.verticalCenter }
+                                    Sym { text: tabBtn.modelData.i; size: 20; fill: tabBtn.on ? 1 : 0; color: tabBtn.on ? "#14121c" : (stage.visible ? "white" : theme.fg); anchors.verticalCenter: parent.verticalCenter
+                                          Behavior on color { ColorAnimation { duration: 200 } } }
+                                    T { id: tabTxt; text: tabBtn.modelData.t; font.weight: Font.Bold; color: tabBtn.on ? "#14121c" : (stage.visible ? "white" : theme.fg); anchors.verticalCenter: parent.verticalCenter
+                                        Behavior on color { ColorAnimation { duration: 200 } } }
                                 }
                                 MouseArea { id: tabArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { window.tab = tabBtn.modelData.id; page.contentY = 0; } }
                             }
@@ -107,7 +135,7 @@ ApplicationWindow {
                     Layout.minimumWidth: 200
                     Layout.maximumWidth: 460
                     implicitHeight: 48; radius: theme.radiusLarge
-                    color: theme.card
+                    color: stage.visible ? Qt.rgba(1, 1, 1, 0.08) : theme.card
                     border.width: search.activeFocus ? 2 : 1
                     border.color: search.activeFocus ? theme.primary : theme.alpha(theme.fg, 0.06)
                     RowLayout {
@@ -135,11 +163,13 @@ ApplicationWindow {
                     onClicked: controls.open()
                 }
                 ToolPill {
+                    visible: !stage.visible
                     icon: "sports_esports"; text: "Modo juego"
                     on: foton.tools.gamemode
                     onClicked: foton.setGamemode(!on)
                 }
                 ToolPill {
+                    visible: !stage.visible
                     icon: "speed"; text: "Mostrar FPS"
                     on: foton.tools.fps
                     onClicked: foton.setFps(!on)
@@ -172,12 +202,24 @@ ApplicationWindow {
         if (startOpen.indexOf("detail:") === 0) detail.show({ id: startOpen.slice(7) });
         else if (startOpen === "add") addGame.open();
         else if (startOpen === "controls") controls.open();
+        else if (startOpen.indexOf("sel:") === 0) selTimer.start();
+        else if (startOpen === "launch") launchTimer.start();
         else if (startOpen.indexOf("edit:") === 0) editTimer.start();
         if (startScroll) scrollTimer.start();
     }
+    Timer { id: selTimer; interval: 1200; onTriggered: window.selKey = stage.recent[+startOpen.slice(4)].key }
+    Timer { id: launchTimer; interval: 1500; onTriggered: window.launch(stage.g) }
     Timer { id: scrollTimer; interval: 1500; onTriggered: page.contentY = startScroll }
     Timer { id: editTimer; interval: 900; onTriggered: editGame.show(window.all.find(g => g.key === startOpen.slice(5)) || window.all[0]) }
     AddGame { id: addGame; anchors.fill: parent }
+    Launch { id: launcher }
+
+    // teclado en la biblioteca: ← → cambian de juego, Enter juega
+    readonly property bool libraryKeys: tab === "library" && stage.visible && !search.activeFocus
+        && !detail.shown && !editGame.shown && !addGame.shown && !controls.shown && !launcher.visible
+    Shortcut { sequences: ["Right"]; enabled: window.libraryKeys; onActivated: stage.step(1) }
+    Shortcut { sequences: ["Left"]; enabled: window.libraryKeys; onActivated: stage.step(-1) }
+    Shortcut { sequences: ["Return", "Enter"]; enabled: window.libraryKeys; onActivated: window.launch(stage.g) }
     Controls { id: controls; anchors.fill: parent }
 
     // aviso flotante

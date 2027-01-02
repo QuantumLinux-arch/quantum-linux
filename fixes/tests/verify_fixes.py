@@ -1004,7 +1004,10 @@ def t_shell_lazy(chk: Checker, root: Path, baseline: bool) -> None:
     if qm.is_file():
         bad = []
         for rel in ("shell.qml", "services/Shell.qml", "services/Updates.qml", "services/Ai.qml",
-                    "services/Settings.qml", "services/Quarki.qml", "modules/assistant/Assistant.qml"):
+                    "services/Settings.qml", "services/Quarki.qml", "modules/assistant/Assistant.qml",
+                    "modules/Background.qml", "modules/BackgroundVideo.qml", "modules/whatsnew/WhatsNew.qml"):
+            if not (qdir / rel).is_file():
+                continue
             r = subprocess.run([str(qm), str(qdir / rel)], capture_output=True, text=True, timeout=90)
             out = r.stdout + r.stderr
             if "syntax.duplicate-ids" in out or "Syntax error" in out or "Expected token" in out:
@@ -1266,6 +1269,316 @@ def t_andromeda_gamepads(chk: Checker, root: Path, baseline: bool) -> None:
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+def t_shade_ondemand(chk: Checker, root: Path, baseline: bool) -> None:
+    app = root / "usr/lib/quantum-shade/shade_app.py"
+    acc = root / "usr/lib/quantum-shade/shade/acciones.py"
+    ori = root / "usr/lib/quantum-shade/shade/orion.py"
+    qml = root / "usr/lib/quantum-shade/qml/Main.qml"
+    rule = root / "usr/share/polkit-1/rules.d/50-quantum-ollama.rules"
+    txt = app.read_text(encoding="utf-8", errors="replace") if app.is_file() else ""
+    atxt = acc.read_text(encoding="utf-8", errors="replace") if acc.is_file() else ""
+    otxt = ori.read_text(encoding="utf-8", errors="replace") if ori.is_file() else ""
+    qtxt = qml.read_text(encoding="utf-8", errors="replace") if qml.is_file() else ""
+    rtxt = rule.read_text(encoding="utf-8", errors="replace") if rule.is_file() else ""
+    if baseline:
+        chk.check("shade_sin_ondemand_reproduce", "_asegurar_ollama" not in txt and not rule.is_file())
+        chk.check("shade_abrir_sin_confirmar_reproduce", '"abrir"' in txt.split("SOLO_MIRAN =")[1].splitlines()[0])
+        chk.check("shade_orion_ssrf_reproduce", "_SafeRedirect" not in otxt and "_es_privado" not in otxt)
+        return
+    chk.check("shade_polkit_acotado",
+              rule.is_file() and 'ollama.service' in rtxt and 'verb") === "start"' in rtxt
+              and "subject.local && subject.active" in rtxt)
+    chk.check("shade_arranca_ollama_bajo_demanda",
+              "def _asegurar_ollama(" in txt and "systemctl" in txt and "_asegurar_ollama(esperar=True)" in txt)
+    solo_line = txt.split("SOLO_MIRAN =")[1].splitlines()[0] if "SOLO_MIRAN =" in txt else ""
+    chk.check("shade_abrir_y_web_requieren_confirmacion", '"abrir"' not in solo_line and '"buscar_web"' not in solo_line)
+    chk.check("shade_nombre_usuario_sin_shell", "pwd.getpwuid" in txt and "getent passwd $USER" not in txt)
+    chk.check("shade_chats_0600", "0o600" in txt)
+    chk.check("shade_qml_links_y_styledtext",
+              "/^https?:\\/\\//i.test(" in qtxt and ".replace(/</g,\"&lt;\")" in qtxt)
+
+    # Pruebas funcionales reales sobre acciones.py y orion.py
+    import importlib.util
+    spec_a = importlib.util.spec_from_file_location("qfix_shade_acc", str(acc))
+    mod_a = importlib.util.module_from_spec(spec_a)
+    spec_a.loader.exec_module(mod_a)
+    chk.check("shade_comando_peligroso_bloquea_rutas_absolutas",
+              mod_a._comando_peligroso("/usr/bin/rm -rf /tmp/x")
+              and mod_a._comando_peligroso("/usr/bin/pkexec sh")
+              and mod_a._comando_peligroso("rm --recursive foo")
+              and not mod_a._comando_peligroso("ls -la"))
+    chk.check("shade_brillo_sintaxis_brightnessctl", 'f"{abs(c)}%+"' in atxt)
+
+    spec_o = importlib.util.spec_from_file_location("qfix_shade_orion", str(ori))
+    mod_o = importlib.util.module_from_spec(spec_o)
+    spec_o.loader.exec_module(mod_o)
+    chk.check("shade_orion_sin_siempre_interpretes",
+              {"python3", "node", "perl", "ruby", "env", "awk"}.issubset(mod_o.SIN_SIEMPRE))
+    ssrf_blocked = False
+    try:
+        mod_o._url_publica("http://127.0.0.1:11434/api/tags")
+    except PermissionError:
+        ssrf_blocked = True
+    ssrf_v6_blocked = False
+    try:
+        mod_o._url_publica("http://[::1]:11434/api/tags")
+    except (PermissionError, OSError):
+        ssrf_v6_blocked = True
+    chk.check("shade_orion_bloquea_ssrf_v4_v6", ssrf_blocked and ssrf_v6_blocked and "_SafeRedirect" in otxt)
+
+    tmp = Path(tempfile.mkdtemp(prefix="qfix-orion-"))
+    try:
+        old_inicio = mod_o.INICIO
+        mod_o.INICIO = tmp.resolve()
+        (tmp / ".ssh").mkdir()
+        (tmp / ".ssh/id_rsa").write_text("SECRET_SSH_KEY_12345\n")
+        (tmp / "nota.txt").write_text("HOLA_PUBLICO_12345\n")
+        lst = mod_o.listar({"ruta": "."}, str(tmp))
+        bus = mod_o.buscar_texto({"texto": "12345", "ruta": "."}, str(tmp))
+        chk.check("shade_orion_oculta_privado_en_listar_y_buscar",
+                  ".ssh" not in lst.get("contenido", "")
+                  and all("SECRET_SSH_KEY" not in r for r in bus.get("resultados", []))
+                  and any("HOLA_PUBLICO" in r for r in bus.get("resultados", [])))
+    finally:
+        mod_o.INICIO = old_inicio
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def t_beer_security(chk: Checker, root: Path, baseline: bool) -> None:
+    nuc = root / "usr/lib/quantum-beer/beer/nucleo.py"
+    pe_f = root / "usr/lib/quantum-beer/beer/pe.py"
+    tqml = root / "usr/lib/quantum-beer/beer/qml/T.qml"
+    ntxt = nuc.read_text(encoding="utf-8", errors="replace") if nuc.is_file() else ""
+    qtxt = tqml.read_text(encoding="utf-8", errors="replace") if tqml.is_file() else ""
+    if baseline:
+        chk.check("beer_vuln_reproduce", "_validar_botella" not in ntxt and "_campo_desktop" not in ntxt)
+        chk.check("beer_tqml_sin_plaintext_reproduce", "Text.PlainText" not in qtxt)
+        return
+    chk.check("beer_tqml_plaintext", "textFormat: Text.PlainText" in qtxt)
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("qfix_beer_nuc", str(nuc))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    tmp = Path(tempfile.mkdtemp(prefix="qfix-beer-"))
+    try:
+        mod.BEER = tmp / "beer"
+        mod.BOTELLAS = mod.BEER / "botellas"
+        mod.APPS = tmp / "apps"
+        mod.ICONOS = mod.BEER / "iconos"
+        mod.BOTELLAS.mkdir(parents=True)
+        # 1. Path traversal en Botella()
+        rejected = False
+        try:
+            mod.Botella("../escape")
+        except ValueError:
+            rejected = True
+        chk.check("beer_rechaza_traversal_botella", rejected)
+        # 2. Botella.unix bloquea Z:\ y ..\..
+        b = mod.Botella("demo")
+        (b.pfx / "drive_c/App").mkdir(parents=True)
+        exe = b.pfx / "drive_c/App/app.exe"
+        exe.write_bytes(b"MZ")
+        chk.check("beer_unix_confinado_drive_c",
+                  b.unix("Z:\\etc\\passwd") is None
+                  and b.unix("C:\\..\\..\\etc\\passwd") is None
+                  and b.unix("C:\\App\\app.exe") == exe.resolve())
+        # 3. crear_desktop sanea inyeccion de saltos de linea y Exec=
+        a = {"nombre": "App\nExec=extra", "exe": str(exe), "args": "--ok\nExec=invalido %u",
+             "carpeta": str(exe.parent), "escritorio_pedido": False}
+        dpath = mod.crear_desktop(b, a)
+        dtxt = dpath.read_text(encoding="utf-8")
+        exec_lines = [l for l in dtxt.splitlines() if l.startswith("Exec=")]
+        chk.check("beer_desktop_sin_inyeccion",
+                  len(exec_lines) == 1
+                  and not any(l.startswith(("Exec=extra", "Exec=invalido")) for l in dtxt.splitlines())
+                  and "%%u" in exec_lines[0])
+        # 4. leer_lnk no cae en bucle infinito ante archivo truncado
+        bad_lnk = tmp / "bad.lnk"
+        # Header 0x4C con flags=0x02 (LinkInfo), cab=0x24, bu=0x24 sin terminador \0\0
+        import struct
+        hdr = bytearray(0x4C)
+        hdr[0:4] = b"\x4c\x00\x00\x00"
+        struct.pack_into("<I", hdr, 0x14, 0x02)
+        li = bytearray(0x28)
+        struct.pack_into("<III", li, 0, 0x28, 0x24, 1)
+        struct.pack_into("<I", li, 28, 0x24)
+        li[0x24:0x28] = b"ABCD"
+        bad_lnk.write_bytes(bytes(hdr + li))
+        res_lnk = mod.leer_lnk(bad_lnk)
+        chk.check("beer_lnk_truncado_no_cuelga", isinstance(res_lnk, dict))
+        chk.check("beer_precarga_lock_pid0", "if pid <= 0:" in ntxt)
+        chk.check("beer_pe_limite_imports", "range(4096)" in pe_f.read_text(encoding="utf-8", errors="replace"))
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def t_migrate_security(chk: Checker, root: Path, baseline: bool) -> None:
+    imp = root / "usr/lib/quantum-migrate/quantum_migrate/importer.py"
+    tqml = root / "usr/lib/quantum-migrate/quantum_migrate/qml/T.qml"
+    itxt = imp.read_text(encoding="utf-8", errors="replace") if imp.is_file() else ""
+    qtxt = tqml.read_text(encoding="utf-8", errors="replace") if tqml.is_file() else ""
+    if baseline:
+        chk.check("migrate_sin_safe_subpath_reproduce", "_safe_subpath" not in itxt and "Text.PlainText" not in qtxt)
+        return
+    chk.check("migrate_tqml_plaintext", "textFormat: Text.PlainText" in qtxt)
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("qfix_mig_imp", str(imp))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    tmp = Path(tempfile.mkdtemp(prefix="qfix-mig-"))
+    try:
+        base = tmp / "usb"
+        base.mkdir()
+        (base / "ok.txt").write_text("hola")
+        outside = tmp / "secreto.txt"
+        outside.write_text("secreto")
+        (base / "link.txt").symlink_to(outside)
+        chk.check("migrate_safe_subpath_bloquea_escapes",
+                  mod._safe_subpath(base, "ok.txt") == (base / "ok.txt").resolve()
+                  and mod._safe_subpath(base, "/etc/passwd") is None
+                  and mod._safe_subpath(base, "../secreto.txt") is None
+                  and mod._safe_subpath(base, "link.txt") is None)
+        chk.check("migrate_safe_name_y_vdf_escape",
+                  "/" not in mod._safe_name("../../fuera") and ".." not in mod._safe_name("../../fuera")
+                  and '\\"' in mod.vdf_dump({'a"b': 'c\nd'}))
+        # Copier.tree omite symlinks de archivo
+        dst = tmp / "dst"
+        src_dir = base / "docs"
+        src_dir.mkdir()
+        (src_dir / "real.txt").write_text("ok")
+        (src_dir / "sym.txt").symlink_to(outside)
+        cp = mod.Copier(base, {}, lambda *_: None)
+        errs = []
+        n = cp.tree("docs", dst, "Docs", errs)
+        chk.check("migrate_copier_omite_symlinks",
+                  n == 1 and (dst / "real.txt").is_file() and not (dst / "sym.txt").exists())
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def t_actualizaciones_hardening(chk: Checker, root: Path, baseline: bool) -> None:
+    sh = root / "usr/lib/quantum/actualizaciones/actualizar"
+    app = root / "usr/lib/quantum-actualizaciones/quantum_actualizaciones/app.py"
+    tqml = root / "usr/lib/quantum-actualizaciones/quantum_actualizaciones/qml/T.qml"
+    stxt = sh.read_text(encoding="utf-8", errors="replace") if sh.is_file() else ""
+    atxt = app.read_text(encoding="utf-8", errors="replace") if app.is_file() else ""
+    qtxt = tqml.read_text(encoding="utf-8", errors="replace") if tqml.is_file() else ""
+    if baseline:
+        chk.check("act_sin_respaldo_mirrorlist_reproduce", "mirrorlist.quantum-respaldo" not in stxt)
+        return
+    r = subprocess.run(["bash", "-n", str(sh)], capture_output=True, text=True)
+    chk.check("act_bash_sintaxis_ok", r.returncode == 0, r.stderr)
+    chk.check("act_respaldo_mirrorlist_y_keyring",
+              "mirrorlist.quantum-respaldo" in stxt and "geo.mirror.pkgbuild.com" in stxt
+              and "quantum-keyring" in stxt and "ERROR pacman sigue ocupado" in stxt and "fuser" in stxt)
+    chk.check("act_novedades_tope_y_plaintext",
+              "2 * 1024 * 1024" in atxt and "Text.PlainText" in qtxt)
+
+
+def t_salud_hardening(chk: Checker, root: Path, baseline: bool) -> None:
+    rep = root / "usr/lib/quantum/repair"
+    app = root / "usr/lib/quantum-salud/quantum_salud/app.py"
+    tqml = root / "usr/lib/quantum-salud/quantum_salud/qml/T.qml"
+    rtxt = rep.read_text(encoding="utf-8", errors="replace") if rep.is_file() else ""
+    atxt = app.read_text(encoding="utf-8", errors="replace") if app.is_file() else ""
+    qtxt = tqml.read_text(encoding="utf-8", errors="replace") if tqml.is_file() else ""
+    if baseline:
+        chk.check("salud_rm_vartmp_reproduce", "rm -rf /var/tmp/*" in rtxt and "PRIV_HELPER" not in atxt)
+        return
+    r = subprocess.run(["bash", "-n", str(rep)], capture_output=True, text=True)
+    chk.check("salud_bash_sintaxis_ok", r.returncode == 0, r.stderr)
+    chk.check("salud_vartmp_seguro", "rm -rf /var/tmp/*" not in rtxt and "-mtime +7" in rtxt and "systemd-private-*" in rtxt)
+    chk.check("salud_app_hardening",
+              'PRIV_HELPER = "/usr/lib/quantum/repair"' in atxt and "[PRIV_HELPER," in atxt
+              and "_safe_mtime" in atxt and 'p.startswith(home + "/")' in atxt
+              and "Text.PlainText" in qtxt)
+
+
+def t_link_hardening(chk: Checker, root: Path, baseline: bool) -> None:
+    app = root / "usr/lib/quantum-link/quantum_link/app.py"
+    tqml = root / "usr/lib/quantum-link/quantum_link/qml/T.qml"
+    atxt = app.read_text(encoding="utf-8", errors="replace") if app.is_file() else ""
+    qtxt = tqml.read_text(encoding="utf-8", errors="replace") if tqml.is_file() else ""
+    if baseline:
+        chk.check("link_sin_validacion_dbus_reproduce", "_DBUS_SEG" not in atxt and "Text.PlainText" not in qtxt)
+        return
+    chk.check("link_dbus_async_y_plaintext",
+              "_DBUS_SEG" in atxt and "_browseDone" in atxt and "threading.Thread" in atxt and "Text.PlainText" in qtxt)
+
+
+def t_center_hardening(chk: Checker, root: Path, baseline: bool) -> None:
+    perf = root / "usr/lib/quantum/performance"
+    av = root / "usr/lib/quantum/antivirus"
+    ptxt = perf.read_text(encoding="utf-8", errors="replace") if perf.is_file() else ""
+    atxt = av.read_text(encoding="utf-8", errors="replace") if av.is_file() else ""
+    if baseline:
+        chk.check("center_perf_sin_sha256_reproduce", "REPO_SHA256" not in ptxt)
+        return
+    chk.check("center_bash_sintaxis_ok",
+              subprocess.run(["bash", "-n", str(perf)]).returncode == 0
+              and subprocess.run(["bash", "-n", str(av)]).returncode == 0)
+    chk.check("center_perf_sha256_https_y_syu",
+              "REPO_SHA256=" in ptxt and "sha256sum -c" in ptxt and "--proto '=https'" in ptxt
+              and "pacman -Syu --needed --noconfirm scx-scheds" in ptxt
+              and "pacman -Syu --needed --noconfirm clamav" in atxt)
+
+
+def t_calamares_wincheck(chk: Checker, root: Path, baseline: bool) -> None:
+    wc = root / "usr/lib/quantum/quantum-windows-check"
+    txt = wc.read_text(encoding="utf-8", errors="replace") if wc.is_file() else ""
+    if baseline:
+        chk.check("wincheck_tmp_fijo_reproduce", '"/tmp/quantum-win"' in txt)
+        return
+    chk.check("wincheck_mkdtemp_seguro",
+              '"/tmp/quantum-win"' not in txt and 'tempfile.mkdtemp(prefix="quantum-win-")' in txt and "os.rmdir(d)" in txt)
+
+
+def t_settings_hardening(chk: Checker, root: Path, baseline: bool) -> None:
+    ckr = root / "usr/lib/quantum/cachyos-kernel-repo"
+    prn = root / "usr/lib/quantum/quantum-printers"
+    ctxt = ckr.read_text(encoding="utf-8", errors="replace") if ckr.is_file() else ""
+    ptxt = prn.read_text(encoding="utf-8", errors="replace") if prn.is_file() else ""
+    if baseline:
+        chk.check("settings_key_64bit_reproduce", "KEY=F3B607488DB35A47" in ctxt)
+        return
+    chk.check("settings_bash_sintaxis_ok",
+              subprocess.run(["bash", "-n", str(ckr)]).returncode == 0
+              and subprocess.run(["bash", "-n", str(prn)]).returncode == 0)
+    chk.check("settings_fingerprint_160bit_y_printers",
+              "KEY=882DCFE48E2051D48E2562ABF3B607488DB35A47" in ctxt
+              and "name_pattern='^[A-Za-z0-9_][A-Za-z0-9_.-]{0,126}$'" in ptxt)
+
+
+def t_ayuda_hardening(chk: Checker, root: Path, baseline: bool) -> None:
+    app = root / "usr/lib/quantum-ayuda/quantum_ayuda/app.py"
+    tqml = root / "usr/lib/quantum-ayuda/quantum_ayuda/qml/T.qml"
+    atxt = app.read_text(encoding="utf-8", errors="replace") if app.is_file() else ""
+    qtxt = tqml.read_text(encoding="utf-8", errors="replace") if tqml.is_file() else ""
+    if baseline:
+        chk.check("ayuda_sin_ipv6_reproduce", "<ipv6>" not in atxt and "Text.PlainText" not in qtxt)
+        return
+    chk.check("ayuda_hardening_ok",
+              "<ipv6>" in atxt and "<oculto>" in atxt and "^https?://" in atxt
+              and "_collected = pyqtSignal" in atxt and "_stateReq = pyqtSignal" in atxt
+              and "Text.PlainText" in qtxt)
+
+
+def t_drivers_hardening(chk: Checker, root: Path, baseline: bool) -> None:
+    inst = root / "usr/lib/quantum/drivers/install-nvidia"
+    app = root / "usr/lib/quantum-drivers/quantum_drivers/app.py"
+    tqml = root / "usr/lib/quantum-drivers/quantum_drivers/qml/T.qml"
+    itxt = inst.read_text(encoding="utf-8", errors="replace") if inst.is_file() else ""
+    atxt = app.read_text(encoding="utf-8", errors="replace") if app.is_file() else ""
+    qtxt = tqml.read_text(encoding="utf-8", errors="replace") if tqml.is_file() else ""
+    if baseline:
+        chk.check("drivers_partial_upgrade_reproduce", "pacman -S --needed --noconfirm ${headers" in itxt)
+        return
+    chk.check("drivers_bash_sintaxis_ok", subprocess.run(["bash", "-n", str(inst)]).returncode == 0)
+    chk.check("drivers_sin_partial_upgrade_y_quote",
+              "pacman -Su --needed --noconfirm ${headers" in itxt and "quantum-keyring" in itxt
+              and "shlex.quote" in atxt and "yay -Syu" in atxt and "Text.PlainText" in qtxt)
+
+
 def t_decor_resize_grab(chk: Checker, root: Path, baseline: bool) -> None:
     so = root / "usr/lib/wayfire/libquantum-decor.so"
     meta = root / "usr/share/wayfire/metadata/quantum-decor.xml"
@@ -1294,6 +1607,17 @@ INTERNAL = {
     "foton_library": t_foton_library,
     "andromeda_gamepads": t_andromeda_gamepads,
     "decor_resize_grab": t_decor_resize_grab,
+    "shade_ondemand": t_shade_ondemand,
+    "beer_security": t_beer_security,
+    "migrate_security": t_migrate_security,
+    "actualizaciones_hardening": t_actualizaciones_hardening,
+    "salud_hardening": t_salud_hardening,
+    "link_hardening": t_link_hardening,
+    "center_hardening": t_center_hardening,
+    "calamares_wincheck": t_calamares_wincheck,
+    "settings_hardening": t_settings_hardening,
+    "ayuda_hardening": t_ayuda_hardening,
+    "drivers_hardening": t_drivers_hardening,
 }
 
 

@@ -54,8 +54,16 @@ Item {
         height: parent.width * 1.5
         radius: Math.max(14, Math.min(22, parent.width * 0.09))
         opacity: card.g.hidden ? 0.45 : 1
-        clip: true
         color: theme.card
+        // se inclina siguiendo el mouse
+        transform: [
+            Rotation { origin.x: cover.width / 2; origin.y: cover.height / 2; axis { x: 0; y: 1; z: 0 }
+                       angle: area.containsMouse ? (area.mouseX / cover.width - 0.5) * 14 : 0
+                       Behavior on angle { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } } },
+            Rotation { origin.x: cover.width / 2; origin.y: cover.height / 2; axis { x: 1; y: 0; z: 0 }
+                       angle: area.containsMouse ? (0.5 - area.mouseY / cover.height) * 14 : 0
+                       Behavior on angle { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } } }
+        ]
         scale: area.pressed ? 0.97 : area.containsMouse ? 1.04 : 1
         Behavior on scale { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
         Rectangle {
@@ -64,18 +72,18 @@ Item {
             z: 5; visible: card.activeFocus
         }
 
-        Image {
+        RoundImage {
             id: art
             anchors.fill: parent
+            radius: cover.radius
             source: window.img(card.g.cover)
-            fillMode: Image.PreserveAspectCrop
-            asynchronous: true
             sourceSize: Qt.size(400, 600)
             visible: status === Image.Ready
         }
         // sin portada: degradado con el ícono y el nombre
         Rectangle {
             anchors.fill: parent
+            radius: cover.radius
             visible: !art.visible
             gradient: Gradient {
                 GradientStop { position: 0; color: theme.high }
@@ -97,6 +105,7 @@ Item {
         // Jugar al pasar el mouse
         Rectangle {
             anchors.fill: parent
+            radius: cover.radius
             color: Qt.rgba(0, 0, 0, 0.35)
             opacity: area.containsMouse ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: 180 } }
@@ -140,7 +149,7 @@ Item {
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
         acceptedButtons: Qt.LeftButton | Qt.RightButton
-        onClicked: m => m.button === Qt.RightButton ? editGame.show(card.g) : foton.play(card.g.key)
+        onClicked: m => m.button === Qt.RightButton ? editGame.show(card.g) : window.launch(card.g)
     }
     // favorito (siempre visible si lo es; al pasar el mouse para marcarlo) y editar
     Row {

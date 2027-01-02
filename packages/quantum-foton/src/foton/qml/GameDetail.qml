@@ -94,7 +94,7 @@ Overlay {
                     }
                 }
                 InstallButton { Layout.topMargin: 10; visible: !d.libraryKey; g: visible ? d.g : null; big: true }
-                PlayButton { Layout.topMargin: 10; visible: !!d.libraryKey && !!d.g; big: true; onClicked: foton.play(d.gameKey) }
+                PlayButton { Layout.topMargin: 10; visible: !!d.libraryKey && !!d.g; big: true; onClicked: { const g = d.g; d.close(); window.launch(g); } }
                 // Roblox: gráficos papa (texturas y calidad al mínimo, sin pasto ni antialiasing)
                 RowLayout {
                     visible: !!d.g && (d.g.roblox || d.g.ref === "org.vinegarhq.Sober") && d.g.installed

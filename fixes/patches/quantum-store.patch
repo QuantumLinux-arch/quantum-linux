@@ -1,6 +1,6 @@
 diff -ruN a/usr/lib/quantum-store/quantum_store/app.py b/usr/lib/quantum-store/quantum_store/app.py
---- a/usr/lib/quantum-store/quantum_store/app.py	2026-12-13 08:43:20.000000000 -0800
-+++ b/usr/lib/quantum-store/quantum_store/app.py	2026-12-28 00:41:27.548009500 -0800
+--- a/usr/lib/quantum-store/quantum_store/app.py	2026-12-25 15:20:52.000000000 -0800
++++ b/usr/lib/quantum-store/quantum_store/app.py	2027-01-01 16:41:13.495228642 -0800
 @@ -7,11 +7,15 @@
  """
  import argparse
@@ -298,8 +298,8 @@ diff -ruN a/usr/lib/quantum-store/quantum_store/app.py b/usr/lib/quantum-store/q
      @pyqtSlot(str)
      def cancel(self, key):
 diff -ruN a/usr/lib/quantum-store/quantum_store/backends.py b/usr/lib/quantum-store/quantum_store/backends.py
---- a/usr/lib/quantum-store/quantum_store/backends.py	2026-12-13 08:43:20.000000000 -0800
-+++ b/usr/lib/quantum-store/quantum_store/backends.py	2026-12-27 22:04:13.826425500 -0800
+--- a/usr/lib/quantum-store/quantum_store/backends.py	2026-12-25 15:20:52.000000000 -0800
++++ b/usr/lib/quantum-store/quantum_store/backends.py	2027-01-01 16:41:13.467999763 -0800
 @@ -34,26 +34,46 @@
  
  
@@ -447,8 +447,8 @@ diff -ruN a/usr/lib/quantum-store/quantum_store/backends.py b/usr/lib/quantum-st
                       r["Name"] in inst, r.get("Version"), _("Comunidad")) for r in rs]
  
 diff -ruN a/usr/lib/quantum-store/quantum_store/qml/AppCard.qml b/usr/lib/quantum-store/quantum_store/qml/AppCard.qml
---- a/usr/lib/quantum-store/quantum_store/qml/AppCard.qml	2026-12-13 08:43:20.000000000 -0800
-+++ b/usr/lib/quantum-store/quantum_store/qml/AppCard.qml	2026-12-26 14:26:44.471622000 -0800
+--- a/usr/lib/quantum-store/quantum_store/qml/AppCard.qml	2026-12-25 15:20:52.000000000 -0800
++++ b/usr/lib/quantum-store/quantum_store/qml/AppCard.qml	2027-01-01 16:41:19.765688692 -0800
 @@ -9,10 +9,17 @@
      property int index: 0
      width: 236
@@ -467,9 +467,9 @@ diff -ruN a/usr/lib/quantum-store/quantum_store/qml/AppCard.qml b/usr/lib/quantu
 -    border.color: theme.alpha(theme.fg, area.containsMouse ? 0.10 : 0.05)
 +    border.width: card.activeFocus ? 2 : 1
 +    border.color: card.activeFocus ? theme.primary : theme.alpha(theme.fg, area.containsMouse ? 0.10 : 0.05)
-     scale: area.pressed ? 0.97 : 1
+     scale: area.pressed ? 0.97 : area.containsMouse ? 1.03 : 1
      Behavior on color { ColorAnimation { duration: 150 } }
-     Behavior on scale { NumberAnimation { duration: 120 } }
+     Behavior on scale { NumberAnimation { duration: 320; easing.type: Easing.OutBack } }
 @@ -57,7 +64,7 @@
                  Layout.fillHeight: true
                  text: card.app.summary
@@ -490,8 +490,8 @@ diff -ruN a/usr/lib/quantum-store/quantum_store/qml/AppCard.qml b/usr/lib/quantu
 +    }
  }
 diff -ruN a/usr/lib/quantum-store/quantum_store/qml/Btn.qml b/usr/lib/quantum-store/quantum_store/qml/Btn.qml
---- a/usr/lib/quantum-store/quantum_store/qml/Btn.qml	2026-12-13 08:43:20.000000000 -0800
-+++ b/usr/lib/quantum-store/quantum_store/qml/Btn.qml	2026-12-26 14:23:57.013394900 -0800
+--- a/usr/lib/quantum-store/quantum_store/qml/Btn.qml	2026-12-25 15:20:52.000000000 -0800
++++ b/usr/lib/quantum-store/quantum_store/qml/Btn.qml	2027-01-01 16:41:13.468771568 -0800
 @@ -13,6 +13,12 @@
      implicitWidth: row.implicitWidth + (small ? 28 : 40)
      implicitHeight: small ? 36 : 46
@@ -516,30 +516,28 @@ diff -ruN a/usr/lib/quantum-store/quantum_store/qml/Btn.qml b/usr/lib/quantum-st
 +    }
  }
 diff -ruN a/usr/lib/quantum-store/quantum_store/qml/HomePage.qml b/usr/lib/quantum-store/quantum_store/qml/HomePage.qml
---- a/usr/lib/quantum-store/quantum_store/qml/HomePage.qml	2026-12-13 08:43:20.000000000 -0800
-+++ b/usr/lib/quantum-store/quantum_store/qml/HomePage.qml	2026-12-26 14:24:32.048486300 -0800
-@@ -2,7 +2,8 @@
- import QtQuick.Controls
- import QtQuick.Layouts
+--- a/usr/lib/quantum-store/quantum_store/qml/HomePage.qml	2026-12-25 15:20:52.000000000 -0800
++++ b/usr/lib/quantum-store/quantum_store/qml/HomePage.qml	2027-01-01 16:41:19.765855024 -0800
+@@ -6,6 +6,7 @@
  
--// Portada: destacados grandes + filas de apps de Flathub.
-+// Portada: destacados grandes + filas de apps de Flathub. Mientras carga muestra
-+// esqueletos y, si no hay conexión, una tarjeta clara con botón de reintentar.
+ // Explorar: «¿Qué quieres hacer hoy?», un buscador grande que entiende lo que quieres hacer,
+ // categorías en mosaico y abajo las filas de apps de Flathub.
++// Mientras carga muestra esqueletos y, si no hay conexión, tarjeta con botón de reintentar.
  Flickable {
      id: pg
      objectName: "flick-inicio"
-@@ -12,6 +13,9 @@
-     ScrollBar.vertical: ScrollBar {}
- 
-     readonly property var h: store?.home ?? ({})
+@@ -20,6 +21,9 @@
+     property int ej: 0
+     Timer { interval: 3200; repeat: true; running: window.page === "inicio" && !campo.text && pg.contentY < 300 && Qt.application.state === Qt.ApplicationActive; onTriggered: pg.ej = (pg.ej + 1) % pg.ejemplos.length }
+     onVisibleChanged: if (visible) { campo.text = ""; contentY = 0; }
 +    readonly property bool loading: (store?.busy ?? []).indexOf("home") >= 0
-+    readonly property bool hasContent: ["hero", "popular", "games", "create", "office", "trending"].some(k => (pg.h[k] || []).length > 0)
++    readonly property bool hasContent: ["popular", "games", "create", "office", "trending"].some(k => (pg.h[k] || []).length > 0)
 +    readonly property bool failed: !loading && !hasContent && !!(store?.homeError ?? false)
-     property int heroIdx: 0
  
-     Timer {
-@@ -112,13 +116,54 @@
-             }
+     ColumnLayout {
+         id: col
+@@ -227,13 +231,55 @@
+                 icons: ["spotify-client", "org.videolan.VLC"]; onClicked: window.buscarIntent("musica", tr.t("música y video")) }
          }
  
 -        // carga inicial
@@ -547,13 +545,13 @@ diff -ruN a/usr/lib/quantum-store/quantum_store/qml/HomePage.qml b/usr/lib/quant
          ColumnLayout {
 -            visible: (store?.busy ?? []).indexOf("home") >= 0 && !(pg.h.popular || []).length
 -            Layout.alignment: Qt.AlignHCenter
--            Layout.topMargin: 120
+-            Layout.topMargin: 40
 -            BusyIndicator { Layout.alignment: Qt.AlignHCenter; running: true }
 -            T { text: tr.t("Cargando la tienda…"); color: theme.muted }
 +            visible: pg.loading && !pg.hasContent
 +            Layout.fillWidth: true
++            Layout.topMargin: 32
 +            spacing: 24
-+            Skeleton { Layout.fillWidth: true; Layout.preferredHeight: 280; radius: 30 }
 +            Repeater {
 +                model: 2
 +                ColumnLayout {
@@ -576,7 +574,8 @@ diff -ruN a/usr/lib/quantum-store/quantum_store/qml/HomePage.qml b/usr/lib/quant
 +        Rectangle {
 +            visible: pg.failed
 +            Layout.fillWidth: true
-+            Layout.preferredHeight: 320
++            Layout.topMargin: 32
++            Layout.preferredHeight: 280
 +            radius: theme.radiusLarge
 +            color: theme.card
 +            border.width: 1
@@ -598,94 +597,54 @@ diff -ruN a/usr/lib/quantum-store/quantum_store/qml/HomePage.qml b/usr/lib/quant
 +            }
          }
  
-         Shelf { title: tr.t("Lo más popular"); icon: "local_fire_department"; apps: pg.h.popular || [] }
+         ColumnLayout {
 diff -ruN a/usr/lib/quantum-store/quantum_store/qml/Main.qml b/usr/lib/quantum-store/quantum_store/qml/Main.qml
---- a/usr/lib/quantum-store/quantum_store/qml/Main.qml	2026-12-13 08:43:20.000000000 -0800
-+++ b/usr/lib/quantum-store/quantum_store/qml/Main.qml	2026-12-26 14:26:51.500972300 -0800
-@@ -55,7 +55,7 @@
-                     ColumnLayout {
-                         spacing: -2
-                         T { text: tr.t("Quantum"); font.pixelSize: 20; font.weight: Font.ExtraBold }
--                        T { text: "STORE"; font.pixelSize: 11; font.weight: Font.DemiBold; font.letterSpacing: 4; color: theme.muted }
-+                        T { text: "STORE"; font.pixelSize: 12; font.weight: Font.DemiBold; font.letterSpacing: 4; color: theme.muted }
-                     }
-                 }
- 
-@@ -70,8 +70,19 @@
-                         Layout.fillWidth: true
-                         implicitHeight: 48
-                         radius: 24
-+                        activeFocusOnTab: true
-+                        Accessible.role: Accessible.Button
-+                        Accessible.name: navItem.modelData.text + (navItem.on ? tr.t(", sección activa") : "")
-+                        Accessible.onPressAction: window.go(navItem.modelData.id)
-+                        Keys.onReturnPressed: window.go(navItem.modelData.id)
-+                        Keys.onSpacePressed: window.go(navItem.modelData.id)
-                         color: on ? theme.primaryContainer : navArea.containsMouse ? theme.high : "transparent"
-                         Behavior on color { ColorAnimation { duration: 180 } }
-+                        Rectangle {
-+                            anchors.fill: parent; radius: parent.radius; color: "transparent"
-+                            border.width: navItem.activeFocus ? 2 : 0; border.color: theme.primary
-+                            z: 5; visible: navItem.activeFocus
-+                        }
-                         RowLayout {
-                             anchors.fill: parent
-                             anchors.leftMargin: 18
-@@ -143,7 +154,7 @@
-                             T {
-                                 Layout.fillWidth: true
-                                 text: jobCard.modelData.line
--                                font.pixelSize: 11
-+                                font.pixelSize: 12
-                                 color: theme.muted
-                                 wrapMode: Text.Wrap
-                                 maximumLineCount: 5
-@@ -167,7 +178,7 @@
-                     visible: (store?.dryrun ?? false) && !demoMode
-                     Layout.fillWidth: true
-                     text: tr.t("Modo simulación")
--                    font.pixelSize: 11
-+                    font.pixelSize: 12
-                     color: theme.tertiary
-                     horizontalAlignment: Text.AlignHCenter
-                 }
-@@ -192,6 +203,8 @@
-                     color: backArea.containsMouse ? theme.high : theme.card
-                     Sym { anchors.centerIn: parent; text: "arrow_back" }
+--- a/usr/lib/quantum-store/quantum_store/qml/Main.qml	2026-12-25 15:20:52.000000000 -0800
++++ b/usr/lib/quantum-store/quantum_store/qml/Main.qml	2027-01-01 16:41:19.766000466 -0800
+@@ -143,6 +143,13 @@
+                             objectName: "nav-" + modelData.id
+                             readonly property bool on: tabs.actual === modelData.id
+                             width: navRow.implicitWidth + 32; height: 36
++                            activeFocusOnTab: true
++                            Accessible.role: Accessible.Button
++                            Accessible.name: navItem.modelData.text + (navItem.on ? tr.t(", sección activa") : "")
++                            Accessible.onPressAction: { window.go(navItem.modelData.id); search.text = ""; }
++                            Keys.onReturnPressed: { window.go(navItem.modelData.id); search.text = ""; }
++                            Keys.onSpacePressed: { window.go(navItem.modelData.id); search.text = ""; }
++                            Rectangle { anchors.fill: parent; radius: 18; color: "transparent"; border.width: navItem.activeFocus ? 2 : 0; border.color: theme.primary; visible: navItem.activeFocus }
+                             function marcar() { tabInd.x = x + tabsRow.x; tabInd.width = width; }
+                             onOnChanged: if (on) marcar()
+                             onXChanged: if (on) marcar()
+@@ -172,6 +179,9 @@
+                     implicitWidth: 42; implicitHeight: 42; radius: 21
+                     color: backArea.containsMouse ? theme.high : theme.alpha(theme.fg, 0.05)
+                     Sym { anchors.centerIn: parent; text: "arrow_back"; size: 20 }
++                    activeFocusOnTab: true
++                    Accessible.role: Accessible.Button; Accessible.name: tr.t("Volver")
++                    Keys.onReturnPressed: { window.page = window.prevPage === "detalle" || window.prevPage === "buscar" ? "inicio" : window.prevPage; search.text = ""; }
                      MouseArea { id: backArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-+                        Accessible.role: Accessible.Button
-+                        Accessible.name: tr.t("Volver")
-                         onClicked: { window.page = window.prevPage === "detalle" ? "inicio" : window.prevPage; search.text = ""; } }
+                         onClicked: { window.page = window.prevPage === "detalle" || window.prevPage === "buscar" ? "inicio" : window.prevPage; search.text = ""; } }
                  }
-                 Rectangle {
-@@ -212,6 +225,7 @@
-                             id: search
-                             objectName: "search"
-                             Layout.fillWidth: true
-+                            Accessible.name: tr.t("Buscar apps, juegos o paquetes")
-                             font.family: theme.font
-                             font.pixelSize: 16
-                             color: theme.fg
 diff -ruN a/usr/lib/quantum-store/quantum_store/qml/SearchPage.qml b/usr/lib/quantum-store/quantum_store/qml/SearchPage.qml
---- a/usr/lib/quantum-store/quantum_store/qml/SearchPage.qml	2026-12-13 08:43:20.000000000 -0800
-+++ b/usr/lib/quantum-store/quantum_store/qml/SearchPage.qml	2026-12-26 14:31:27.434482300 -0800
-@@ -11,6 +11,8 @@
-     boundsBehavior: Flickable.StopAtBounds
+--- a/usr/lib/quantum-store/quantum_store/qml/SearchPage.qml	2026-12-25 15:20:52.000000000 -0800
++++ b/usr/lib/quantum-store/quantum_store/qml/SearchPage.qml	2027-01-01 16:41:19.766154144 -0800
+@@ -13,6 +13,8 @@
      ScrollBar.vertical: ScrollBar {}
      readonly property var r: store?.results ?? ({})
+     readonly property var it: window.intent
 +    readonly property bool anyResults: ["flathub", "arch", "aur"].some(s => (pg.r[s] || []).length > 0)
 +    readonly property bool searching: (store?.busy ?? []).some(b => b.startsWith("search"))
      readonly property var groups: [
          { src: "flathub", title: tr.t("Apps (Flathub)"), note: "" },
          { src: "arch", title: tr.t("Paquetes de Arch"), note: "" },
-@@ -38,15 +40,56 @@
-                     T { text: grp.modelData.title; font.pixelSize: 18; font.weight: Font.Bold }
-                     T { text: grp.loading ? tr.t("buscando…") : grp.apps.length + " resultados"; color: theme.muted; font.pixelSize: 13 }
+@@ -70,15 +72,56 @@
+                     T { text: grp.modelData.title; font.pixelSize: 17; font.weight: Font.Bold }
+                     T { text: grp.loading ? tr.t("buscando…") : grp.apps.length + tr.t(" resultados"); color: theme.muted; font.pixelSize: 13 }
                  }
 -                T { visible: grp.modelData.note !== ""; text: grp.modelData.note; color: theme.muted; font.pixelSize: 12 }
--                AppGrid { apps: grp.apps.slice(0, 12) }
+-                AppGrid { apps: grp.apps.slice(0, pg.it ? 6 : 12) }
 +                T { visible: grp.modelData.note !== ""; text: grp.modelData.note; color: theme.muted; font.pixelSize: 13 }
-+                AppGrid { visible: grp.apps.length > 0; apps: grp.apps.slice(0, 12) }
++                AppGrid { visible: grp.apps.length > 0; apps: grp.apps.slice(0, pg.it ? 6 : 12) }
 +                RowLayout {
 +                    visible: grp.loading && grp.apps.length === 0
 +                    Layout.fillWidth: true
@@ -698,13 +657,13 @@ diff -ruN a/usr/lib/quantum-store/quantum_store/qml/SearchPage.qml b/usr/lib/qua
              }
          }
 -        T {
--            visible: (store?.busy ?? []).length === 0 && ["flathub", "arch", "aur"].every(s => !(pg.r[s] || []).length)
--            text: tr.t("No encontré nada. Prueba con otra palabra.")
+-            visible: !pg.it && (store?.busy ?? []).length === 0 && ["flathub", "arch", "aur"].every(s => !(pg.r[s] || []).length)
+-            text: tr.t("No encontré nada. Prueba con otra palabra o con lo que quieres hacer, por ejemplo «editar fotos».")
 -            color: theme.muted
 -            font.pixelSize: 16
 +        // vacío / sin conexión
 +        Rectangle {
-+            visible: !pg.searching && !pg.anyResults
++            visible: !pg.it && !pg.searching && !pg.anyResults
 +            Layout.fillWidth: true
 +            Layout.preferredHeight: 250
 +            radius: theme.radiusLarge
@@ -741,10 +700,10 @@ diff -ruN a/usr/lib/quantum-store/quantum_store/qml/SearchPage.qml b/usr/lib/qua
 +            }
          }
      }
- }
+ 
 diff -ruN a/usr/lib/quantum-store/quantum_store/qml/Skeleton.qml b/usr/lib/quantum-store/quantum_store/qml/Skeleton.qml
 --- a/usr/lib/quantum-store/quantum_store/qml/Skeleton.qml	1969-12-31 16:00:00.000000000 -0800
-+++ b/usr/lib/quantum-store/quantum_store/qml/Skeleton.qml	2026-12-26 14:24:32.028120500 -0800
++++ b/usr/lib/quantum-store/quantum_store/qml/Skeleton.qml	2027-01-01 16:41:13.469865768 -0800
 @@ -0,0 +1,34 @@
 +import QtQuick
 +
@@ -781,8 +740,8 @@ diff -ruN a/usr/lib/quantum-store/quantum_store/qml/Skeleton.qml b/usr/lib/quant
 +    }
 +}
 diff -ruN a/usr/lib/quantum-store/quantum_store/qml/SourceChip.qml b/usr/lib/quantum-store/quantum_store/qml/SourceChip.qml
---- a/usr/lib/quantum-store/quantum_store/qml/SourceChip.qml	2026-12-13 08:43:20.000000000 -0800
-+++ b/usr/lib/quantum-store/quantum_store/qml/SourceChip.qml	2026-12-26 14:26:51.464555300 -0800
+--- a/usr/lib/quantum-store/quantum_store/qml/SourceChip.qml	2026-12-25 15:20:52.000000000 -0800
++++ b/usr/lib/quantum-store/quantum_store/qml/SourceChip.qml	2027-01-01 16:41:13.470034615 -0800
 @@ -11,7 +11,7 @@
          id: lbl
          anchors.centerIn: parent
@@ -793,8 +752,8 @@ diff -ruN a/usr/lib/quantum-store/quantum_store/qml/SourceChip.qml b/usr/lib/qua
          color: theme.sourceColor(parent.source)
      }
 diff -ruN a/usr/lib/quantum-store/quantum_store/qml/Theme.qml b/usr/lib/quantum-store/quantum_store/qml/Theme.qml
---- a/usr/lib/quantum-store/quantum_store/qml/Theme.qml	2026-12-13 08:43:20.000000000 -0800
-+++ b/usr/lib/quantum-store/quantum_store/qml/Theme.qml	2026-12-26 14:24:32.028120500 -0800
+--- a/usr/lib/quantum-store/quantum_store/qml/Theme.qml	2026-12-25 15:20:52.000000000 -0800
++++ b/usr/lib/quantum-store/quantum_store/qml/Theme.qml	2027-01-01 16:41:13.470199675 -0800
 @@ -29,6 +29,16 @@
      readonly property string icons: "Material Symbols Rounded"
      readonly property int anim: 260
@@ -813,8 +772,8 @@ diff -ruN a/usr/lib/quantum-store/quantum_store/qml/Theme.qml b/usr/lib/quantum-
      function iconSource(icon) {
          if (!icon) return "image://icon/package-x-generic";
 diff -ruN a/usr/lib/quantum-store/quantum_store/quarki.py b/usr/lib/quantum-store/quantum_store/quarki.py
---- a/usr/lib/quantum-store/quantum_store/quarki.py	2026-12-13 08:43:20.000000000 -0800
-+++ b/usr/lib/quantum-store/quantum_store/quarki.py	2026-12-26 13:50:58.190249500 -0800
+--- a/usr/lib/quantum-store/quantum_store/quarki.py	2026-12-25 15:20:52.000000000 -0800
++++ b/usr/lib/quantum-store/quantum_store/quarki.py	2027-01-01 16:41:13.641862572 -0800
 @@ -159,10 +159,12 @@
  
  

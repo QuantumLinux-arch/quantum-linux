@@ -22,11 +22,11 @@ Item {
     Behavior on opacity { NumberAnimation { duration: 1400; easing.type: Easing.InOutQuad } }
     visible: opacity > 0.001
 
-    // 30 cuadros por segundo bastan para la nieve (la mitad de trabajo que a 60)
+    // 20 cuadros por segundo bastan para copos lentos (cada cuadro obliga a Wayfire a recomponer la pantalla entera)
     property real t: 0
     property double last: 0
     Timer {
-        interval: 33; repeat: true
+        interval: 50; repeat: true
         running: root.visible
         onRunningChanged: root.last = Date.now()
         onTriggered: {

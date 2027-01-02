@@ -3,7 +3,6 @@ import Quickshell
 import Quickshell.Wayland
 import Quickshell.Widgets
 import Quickshell.Services.Mpris
-import Quickshell.Services.UPower
 import qs.services
 import qs.components
 import "../bar"
@@ -15,8 +14,6 @@ Scope {
     id: root
 
     readonly property var player: Mpris.players.values.find(p => p.isPlaying) ?? Mpris.players.values[0] ?? null
-    readonly property var battery: UPower.displayDevice
-    readonly property bool hasBattery: battery?.isLaptopBattery ?? false
 
     // Píldora: fondo oscuro, borde finito y resalte rosado si su panel está abierto
     component Pill: Rectangle {
@@ -58,10 +55,15 @@ Scope {
     PanelWindow {
         id: bar
         screen: Wm.screen
+        readonly property bool fsHidden: Wm.fullscreenOn(screen)
+        contentItem.opacity: fsHidden ? 0 : 1
+        mask: Region { item: bar.fsHidden ? null : bar.contentItem }
         WlrLayershell.namespace: "quantum-bar"
         WlrLayershell.layer: WlrLayer.Top
         anchors { top: true; left: true; right: true }
         implicitHeight: 42
+        // La reserva NO cambia con la pantalla completa: si se soltaba, el área de trabajo cambiaba y Wayfire le
+        // quitaba la pantalla completa a la ventana maximizada (F11 o videos que no volvían a pantalla completa).
         exclusiveZone: implicitHeight
         color: "transparent"
 
@@ -77,21 +79,23 @@ Scope {
                 id: quarkiPill
                 visible: Settings.dock.showQuarki
                 onClicked: Shell.toggleAi()
-                Mascot {
+                Image {
                     anchors.verticalCenter: parent.verticalCenter
-                    width: 32; height: 32
-                    showZ: false
-                    mood: Quarki.mood === "sleep" && quarkiPill.hovered ? "peek" : Quarki.mood
+                    width: 22; height: 22
+                    sourceSize: Qt.size(44, 44)
+                    source: Quickshell.shellDir + "/assets/" + (Theme.dark ? "shade-oscuro.svg" : "shade-claro.svg")
+                    rotation: quarkiPill.hovered ? 45 : 0
+                    Behavior on rotation { NumberAnimation { duration: 420; easing.type: Easing.OutBack } }
                 }
             }
 
             // apps abiertas y fijadas, como cuadritos (clic: enfocar / minimizar)
             Pill {
-                visible: Wm.groups.length > 0 && Settings.ui.serpApps !== "dock"
+                visible: Wm.groups.length > 0 && Parts.dock !== "quantum"   // si hay dock abajo, las apps van ahí
                 implicitWidth: Wm.groups.length * 24 + (Wm.groups.length - 1) * 7 + 14
                 Repeater {
                     id: apps
-                    model: Wm.groups
+                    model: ScriptModel { values: Wm.groups }
                     MouseArea {
                         id: app
                         required property var modelData
@@ -113,7 +117,7 @@ Scope {
                         IconImage {
                             anchors.centerIn: parent
                             implicitSize: 16
-                            source: Quickshell.iconPath(app.modelData.icon, "application-x-executable")
+                            source: Icons.src(app.modelData.icon, "application-x-executable")
                             opacity: app.running ? 1 : 0.5
                         }
                     }
@@ -134,7 +138,7 @@ Scope {
                 }
                 Column {
                     anchors.verticalCenter: parent.verticalCenter
-                    SText { anchors.verticalCenter: undefined; width: Math.min(150, implicitWidth); text: root.player?.trackTitle || "Sin título"; font.pixelSize: 11 }
+                    SText { anchors.verticalCenter: undefined; width: Math.min(150, implicitWidth); text: root.player?.trackTitle || I18n.t("Sin título"); font.pixelSize: 11 }
                     SText { anchors.verticalCenter: undefined; width: Math.min(150, implicitWidth); text: root.player?.trackArtist || ""; font.pixelSize: 9; color: Serp.muted; visible: text !== "" }
                 }
                 Repeater {
@@ -161,8 +165,8 @@ Scope {
                 panel: "clock"
                 Column {
                     anchors.verticalCenter: parent.verticalCenter
-                    SText { anchors.horizontalCenter: parent.horizontalCenter; anchors.verticalCenter: undefined; text: Qt.formatTime(clock.date, "HH:mm:ss"); font.pixelSize: 12; font.weight: Font.Bold }
-                    SText { anchors.horizontalCenter: parent.horizontalCenter; anchors.verticalCenter: undefined; text: Serp.cap(Qt.locale("es_ES").toString(clock.date, "dddd d 'de' MMM")); font.pixelSize: 9; color: Serp.muted }
+                    SText { anchors.horizontalCenter: parent.horizontalCenter; anchors.verticalCenter: undefined; text: Qt.formatTime(clock.date, (Settings.clock.format24h ? "HH:mm" : "h:mm") + (Settings.clock.showSeconds ? ":ss" : "") + (Settings.clock.format24h ? "" : " AP")); font.pixelSize: 12; font.weight: Font.Bold }
+                    SText { anchors.horizontalCenter: parent.horizontalCenter; anchors.verticalCenter: undefined; visible: Settings.clock.showDate; text: Serp.cap(I18n.qlocale.toString(clock.date, I18n.t("dddd d 'de' MMM"))); font.pixelSize: 9; color: Serp.muted }
                 }
             }
             Pill {
@@ -187,7 +191,7 @@ Scope {
             Pill {
                 panel: "control"
                 SIcon { text: Net.icon; fill: 1; color: Net.online ? Serp.pink : Serp.muted }
-                SText { width: Math.min(110, implicitWidth); text: Net.online ? Net.label : "Sin red" }
+                SText { width: Math.min(110, implicitWidth); text: Net.online ? Net.label : I18n.t("Sin red") }
             }
             Pill {
                 panel: "control"
@@ -202,16 +206,16 @@ Scope {
             }
             Pill {
                 panel: "control"
-                visible: root.hasBattery
-                color: active ? Serp.cardHi : (root.battery?.percentage ?? 1) < 0.2 ? Qt.rgba(0.9, 0.3, 0.35, 0.35) : hovered ? Serp.cardHi : Serp.pill
-                SIcon { text: root.battery?.state === UPowerDeviceState.Charging ? "battery_charging_full" : "battery_full"; fill: 1 }
-                SText { text: Math.round((root.battery?.percentage ?? 0) * 100) + "%" }
+                visible: Battery.present
+                color: active ? Serp.cardHi : Battery.discharging && Battery.percent < 20 ? Qt.rgba(0.9, 0.3, 0.35, 0.35) : hovered ? Serp.cardHi : Serp.pill
+                SIcon { text: Battery.icon; fill: 1 }
+                SText { text: Battery.label }
             }
             Pill {
                 visible: Updates.rebootNeeded && !Updates.rebootAsk
                 onClicked: Updates.rebootAsk = true
                 SIcon { text: "restart_alt"; color: Serp.pink }
-                SText { text: "Reiniciar"; color: Serp.pink }
+                SText { text: I18n.t("Reiniciar"); color: Serp.pink }
             }
             Pill {
                 implicitWidth: 30
@@ -221,5 +225,5 @@ Scope {
         }
     }
 
-    SystemClock { id: clock; precision: SystemClock.Seconds }
+    SystemClock { id: clock; precision: Settings.clock.showSeconds ? SystemClock.Seconds : SystemClock.Minutes }
 }

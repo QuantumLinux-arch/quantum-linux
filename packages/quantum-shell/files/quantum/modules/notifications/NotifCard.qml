@@ -126,6 +126,7 @@ Rectangle {
                 Layout.preferredHeight: visible ? 140 : 0
                 visible: root.bigImage && status === Image.Ready
                 source: root.imageSource
+                sourceSize: Qt.size(480, 280)
                 fillMode: Image.PreserveAspectCrop
                 asynchronous: true
             }

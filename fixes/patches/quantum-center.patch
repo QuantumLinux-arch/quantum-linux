@@ -1,0 +1,66 @@
+diff -ruN --no-dereference a/usr/lib/quantum/antivirus b/usr/lib/quantum/antivirus
+--- a/usr/lib/quantum/antivirus	2026-12-31 17:50:11.000000000 -0800
++++ b/usr/lib/quantum/antivirus	2027-01-01 17:41:10.641909276 -0800
+@@ -4,7 +4,7 @@
+ c() { echo -e "\e[1;38;2;79;216;255m$*\e[0m"; }
+ if ! command -v clamscan >/dev/null; then
+     c "Instalando el antivirus (ClamAV)…"
+-    sudo pacman -S --needed --noconfirm clamav || exit 1
++    sudo pacman -Syu --needed --noconfirm clamav || exit 1
+ fi
+ c "Actualizando la lista de virus conocidos…"
+ sudo freshclam --quiet || echo "No se pudo actualizar (¿sin internet?). Se usa la lista que había."
+@@ -13,7 +13,7 @@
+     p=$(xdg-user-dir "$d" 2>/dev/null)
+     [ -n "$p" ] && [ -d "$p" ] && [ "$p" != "$HOME" ] && dirs+=("$p")
+ done
+-[ "$1" = "--todo" ] && dirs=("$HOME")
++[ "${1:-}" = "--todo" ] && dirs=("$HOME")
+ [ ${#dirs[@]} -eq 0 ] && dirs=("$HOME")
+ echo
+ c "Analizando: ${dirs[*]}"
+diff -ruN --no-dereference a/usr/lib/quantum/performance b/usr/lib/quantum/performance
+--- a/usr/lib/quantum/performance	2026-12-31 17:50:11.000000000 -0800
++++ b/usr/lib/quantum/performance	2027-01-01 17:41:10.641808131 -0800
+@@ -7,6 +7,7 @@
+ 
+ STATE=/var/lib/quantum/performance
+ REPO_URL=https://mirror.cachyos.org/cachyos-repo.tar.xz
++REPO_SHA256=5b3ba76080b570d9935e10ace5ef16f43667289b08752b03333a6546f0910020
+ 
+ cpu_level() {
+     local out
+@@ -26,11 +27,19 @@
+ with_cachyos_script() {
+     local tmp
+     tmp=$(mktemp -d)
+-    trap 'rm -rf "$tmp"' RETURN
+-    echo "==> Descargando el instalador oficial de los repos de CachyOS…"
+-    curl -fL --progress-bar -o "$tmp/repo.tar.xz" "$REPO_URL"
+-    tar -xf "$tmp/repo.tar.xz" -C "$tmp"
+-    (cd "$tmp/cachyos-repo" && ./cachyos-repo.sh "$1")
++    trap 'rm -rf -- "$tmp"' RETURN EXIT INT TERM
++    echo "==> Descargando y verificando el instalador oficial de los repos de CachyOS…"
++    curl -fL --proto '=https' --tlsv1.2 --max-redirs 3 --max-filesize 1048576 --progress-bar -o "$tmp/repo.tar.xz" "$REPO_URL"
++    printf '%s  %s\n' "$REPO_SHA256" "$tmp/repo.tar.xz" | sha256sum -c --status - || {
++        echo "ERROR: la firma SHA-256 de cachyos-repo.tar.xz no coincide; se cancela por seguridad." >&2
++        return 1
++    }
++    if tar -tf "$tmp/repo.tar.xz" | grep -qE '(^/|(^|/)\.\.(/|$))'; then
++        echo "ERROR: archivo tar inválido." >&2
++        return 1
++    fi
++    tar --no-same-owner --no-same-permissions -xf "$tmp/repo.tar.xz" -C "$tmp"
++    (cd "$tmp/cachyos-repo" && bash ./cachyos-repo.sh "$1")
+ }
+ 
+ enable() {
+@@ -43,7 +52,7 @@
+         with_cachyos_script --install
+     fi
+     echo "==> Activando el planificador para juegos (scx_lavd)…"
+-    pacman -S --needed --noconfirm scx-scheds scx-tools
++    pacman -Syu --needed --noconfirm scx-scheds scx-tools
+     cat > /etc/scx_loader.toml <<'EOF'
+ # Quantum Linux: planificador para juegos (modo rendimiento)
+ default_sched = "scx_lavd"

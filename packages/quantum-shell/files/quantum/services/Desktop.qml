@@ -85,6 +85,7 @@ Singleton {
     function move(name: string, col: int, row: int, current: var): void {
         const s = Object.assign({}, current);
         const other = Object.keys(s).find(n => n !== name && s[n][0] === col && s[n][1] === row);
+        if (other === "\u0001papelera") return;            // la Papelera no se corre (soltar encima la usa)
         if (other) s[other] = s[name];
         s[name] = [col, row];
         pos.slots = s;
@@ -111,15 +112,101 @@ Singleton {
     // Ordenar: todos vuelven a su lugar automático (columna por columna)
     function resetPositions(): void { pos.slots = ({}); }
 
+    // Mover varios a la vez (la selección): todos se corren lo mismo. Los íconos que estaban en esas casillas
+    // pierden su lugar guardado y se acomodan solos en la siguiente libre.
+    function moveMany(names: var, dc: int, dr: int, current: var, cols: int, rows: int): void {
+        const s = Object.assign({}, current);
+        const moving = {};
+        for (const n of names) moving[n] = true;
+        const targets = {};
+        const tr = s["\u0001papelera"];
+        for (const n of names) {
+            const c = Math.max(0, Math.min(cols - 1, s[n][0] + dc)), r = Math.max(0, Math.min(rows - 1, s[n][1] + dr));
+            if (n !== "\u0001papelera" && tr && tr[0] === c && tr[1] === r) { targets[s[n][0] + "," + s[n][1]] = true; continue; }   // no pisa la Papelera
+            targets[c + "," + r] = true;
+            s[n] = [c, r];
+        }
+        for (const n of Object.keys(s)) if (!moving[n] && targets[s[n][0] + "," + s[n][1]]) delete s[n];
+        pos.slots = s;
+    }
+
+    // Ordenar por nombre, tamaño, tipo o fecha (como «Ordenar por» de Windows): la Papelera primero
+    function sortBy(field: string): void {
+        const items = [];
+        for (let i = 0; i < folder.count; i++)
+            items.push({ n: folder.get(i, "fileName"), dir: folder.get(i, "fileIsDir"), size: folder.get(i, "fileSize") ?? 0,
+                         mod: folder.get(i, "fileModified") ?? 0, ext: (folder.get(i, "fileName").split(".").pop() || "").toLowerCase() });
+        const cmp = {
+            name: (a, b) => a.n.localeCompare(b.n, I18n.lang),
+            size: (a, b) => (b.size - a.size) || a.n.localeCompare(b.n),
+            type: (a, b) => (b.dir - a.dir) || a.ext.localeCompare(b.ext) || a.n.localeCompare(b.n),
+            date: (a, b) => (new Date(b.mod) - new Date(a.mod)) || a.n.localeCompare(b.n)
+        }[field] ?? ((a, b) => a.n.localeCompare(b.n));
+        items.sort((a, b) => (field === "name" ? (b.dir - a.dir) : 0) || cmp(a, b));
+        sortRows = Math.max(1, sortRows);
+        const s = { "\u0001papelera": [0, 0] };
+        items.forEach((it, k) => { const j = k + 1; s[it.n] = [Math.floor(j / sortRows), j % sortRows]; });
+        pos.slots = s;
+    }
+    property int sortRows: 8                 // filas que caben (lo actualiza la ventana del escritorio)
+
+    // ------------------------------------------------------------ recibir archivos (arrastrar y soltar)
+    // Copia o mueve `paths` a `dest` (el Escritorio o una carpeta). Si ya hay uno con ese nombre, se llama
+    // «nombre (2).ext», como en Windows. Si `dest` es el Escritorio, quedan en la casilla donde se soltaron.
+    function receive(paths: var, dest: string, copy: bool, col: int, row: int, current: var, cols: int, rows: int): void {
+        const taken = {};
+        for (let i = 0; i < folder.count; i++) taken[folder.get(i, "fileName")] = true;
+        const pairs = [], names = [];
+        for (const src of paths) {
+            const base = src.substring(src.lastIndexOf("/") + 1);
+            if (!base || src === dest || dest.startsWith(src + "/")) continue;      // ni una carpeta dentro de sí misma
+            const from = src.substring(0, src.lastIndexOf("/"));
+            if (from === dest && !copy) continue;                                    // ya está aquí
+            let name = base;
+            if (dest === root.dir) {
+                const dot = base.lastIndexOf(".") > 0 ? base.lastIndexOf(".") : base.length;
+                for (let n = 2; taken[name]; n++) name = base.substring(0, dot) + " (" + n + ")" + base.substring(dot);
+                taken[name] = true; names.push(name);
+            }
+            pairs.push(src, dest + "/" + name);
+        }
+        if (!pairs.length) return;
+        // en otra carpeta no se sobrescribe nada: si existe, se agrega « (2)» igual que aquí (lo resuelve el script)
+        Quickshell.execDetached(["sh", "-c",
+            "op=\"$1\"; shift; while [ $# -ge 2 ]; do s=\"$1\"; d=\"$2\"; shift 2; " +
+            "if [ -e \"$d\" ]; then p=\"${d%/*}\"; f=\"${d##*/}\"; b=\"${f%.*}\"; e=\"\"; " +
+            "if [ -n \"$b\" ] && [ \"$b\" != \"$f\" ]; then e=\".${f##*.}\"; else b=\"$f\"; fi; n=2; " +
+            "while [ -e \"$p/$b ($n)$e\" ]; do n=$((n+1)); done; d=\"$p/$b ($n)$e\"; fi; " +
+            "if [ \"$op\" = cp ]; then cp -a -- \"$s\" \"$d\"; else mv -- \"$s\" \"$d\"; fi; done",
+            "sh", copy ? "cp" : "mv"].concat(pairs));
+        if (dest === root.dir && col >= 0) placeAt(names, col, row, current, cols, rows);
+    }
+    // Deja `names` desde la casilla (col, fila) hacia abajo y luego a la derecha, saltando las ocupadas
+    function placeAt(names: var, col: int, row: int, current: var, cols: int, rows: int): void {
+        const s = Object.assign({}, current), used = {};
+        for (const n of Object.keys(s)) if (!names.includes(n)) used[s[n][0] + "," + s[n][1]] = true;
+        let k = Math.max(0, col) * rows + Math.max(0, Math.min(rows - 1, row));
+        for (const n of names) {
+            while (used[Math.floor(k / rows) + "," + (k % rows)] && k < cols * rows * 4) k++;
+            s[n] = [Math.floor(k / rows), k % rows]; used[s[n][0] + "," + s[n][1]] = true; k++;
+        }
+        pos.slots = s;
+    }
+
     // ------------------------------------------------------------ acciones
     function open(path: string, isDesktopFile: bool): void {
         if (path === "trash") Quickshell.execDetached(["quantum-files", "quantum:trash"]);
+        else if (isDesktopFile && Apps.ghostRelaunch(path.split("/").pop())) return;
         else if (isDesktopFile) Quickshell.execDetached(["gio", "launch", path]);
         else Quickshell.execDetached(["xdg-open", path]);
     }
     function showInFiles(path: string): void { Quickshell.execDetached(["quantum-files", path.substring(0, path.lastIndexOf("/"))]); }
     function toTrash(path: string): void { Quickshell.execDetached(["gio", "trash", path]); }
     function emptyTrash(): void { Quickshell.execDetached(["gio", "trash", "--empty"]); }
+    function newTextFile(): void {
+        Quickshell.execDetached(["sh", "-c", "b=\"$2\"; d=\"$1/$b.txt\"; n=2; while [ -e \"$d\" ]; do d=\"$1/$b ($n).txt\"; n=$((n+1)); done; : > \"$d\"", "sh", root.dir, I18n.t("Nuevo documento de texto")]);
+    }
+    function openTerminal(): void { Quickshell.execDetached(["kitty", "--directory", root.dir]); }
     function newFolder(): void {
         Quickshell.execDetached(["sh", "-c", "d=\"$1/Nueva carpeta\"; n=2; while [ -e \"$d\" ]; do d=\"$1/Nueva carpeta ($n)\"; n=$((n+1)); done; mkdir \"$d\"", "sh", root.dir]);
     }
@@ -129,8 +216,10 @@ Singleton {
             "id=\"$1\"; dest=\"$2\"; mkdir -p \"$dest\"; " +
             "for d in \"$HOME/.local/share/applications\" \"$HOME/.local/share/flatpak/exports/share/applications\" " +
             "/var/lib/flatpak/exports/share/applications /usr/local/share/applications /usr/share/applications; do " +
-            "f=\"$d/${id%.desktop}.desktop\"; if [ -f \"$f\" ]; then cp \"$f\" \"$dest/\" && chmod +x \"$dest/$(basename \"$f\")\"; " +
-            "gio set \"$dest/$(basename \"$f\")\" metadata::trusted true 2>/dev/null; exit 0; fi; done; exit 1",
+            "f=\"$d/${id%.desktop}.desktop\"; if [ -f \"$f\" ]; then b=\"$(basename \"$f\")\"; " +
+            // se copia a un archivo oculto y se renombra: así aparece completo de una vez
+            "cp -L \"$f\" \"$dest/.$b.tmp\" && chmod +x \"$dest/.$b.tmp\" && mv -f \"$dest/.$b.tmp\" \"$dest/$b\"; " +
+            "gio set \"$dest/$b\" metadata::trusted true 2>/dev/null; exit 0; fi; done; exit 1",
             "sh", id, root.dir]);
     }
 }

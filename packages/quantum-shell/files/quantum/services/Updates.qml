@@ -26,6 +26,10 @@ Singleton {
     // del medio y molestaba en partidas o trabajos largos. Aparece al salir de la pantalla completa.
     readonly property bool busy: (Wm.active?.fullscreen ?? false) || Shell.gameMode
     property double snoozedUntil: 0
+    // La app Actualizaciones pide silencio mientras actualiza (ella misma ofrece reiniciar al final).
+    // Vence solo a las 2 horas por si la app se cerró de golpe.
+    property double heldUntil: 0
+    function quiet(): bool { return busy || Date.now() < heldUntil; }
     signal rebootPrompt()
 
     function checkReboot(): void { rebootFile.reload(); }
@@ -41,7 +45,7 @@ Singleton {
 
     // Nombres que entiende cualquiera, para el aviso
     function friendly(): string {
-        const names = { "linux-zen": I18n.t("el kernel"), "linux": I18n.t("el kernel"), "mesa": I18n.t("los drivers de video"), "nvidia-open-dkms": I18n.t("el driver de NVIDIA"),
+        const names = { "linux-cachyos": I18n.t("el kernel"), "linux-zen": I18n.t("el kernel"), "linux": I18n.t("el kernel"), "mesa": I18n.t("los drivers de video"), "nvidia-open-dkms": I18n.t("el driver de NVIDIA"),
                         "quantum-shell": I18n.t("el escritorio"), "wayfire": I18n.t("el gestor de ventanas"), "systemd": I18n.t("el sistema base"),
                         "glibc": I18n.t("el sistema base"), "firefox": I18n.t("Firefox"), "steam": I18n.t("Steam") };
         const out = [];
@@ -57,7 +61,7 @@ Singleton {
     Timer { interval: 30000; running: true; repeat: true; triggeredOnStart: true; onTriggered: root.checkReboot() }
     Timer {     // «Más tarde»: vuelve a preguntar a las 2 horas
         interval: 60000; running: root.rebootNeeded && !root.rebootAsk; repeat: true
-        onTriggered: if (Date.now() >= root.snoozedUntil && !root.busy) root.rebootAsk = true
+        onTriggered: if (Date.now() >= root.snoozedUntil && !root.quiet()) root.rebootAsk = true
     }
     FileView {
         id: rebootFile
@@ -90,6 +94,9 @@ Singleton {
         target: "updates"
         function check(): void { root.check(); root.checkReboot(); }
         function rebootPrompt(): void { root.rebootAsk = true; }
+        // la app Actualizaciones: «hold» al empezar; «release» al terminar (el aviso vuelve en 2 horas si falta reiniciar)
+        function hold(): void { root.heldUntil = Date.now() + 2 * 3600 * 1000; root.rebootAsk = false; }
+        function release(): void { root.heldUntil = 0; root.snoozeReboot(); root.check(); root.checkReboot(); }
     }
 
     Process {

@@ -27,13 +27,14 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parent
 DEFAULT_LOG = REPO.parent / "Quantum Linux - Log"
 LOG_DIR = Path(os.environ.get("QUANTUM_LOG_DIR", str(DEFAULT_LOG)))
-BASE_DIR = Path(os.environ.get("QUANTUM_BASE_DIR", str(LOG_DIR / "repo-real")))
-OUT_DIR = Path(os.environ.get("QUANTUM_FIX_OUT", str(LOG_DIR / "fixes-out")))
+MANIFEST_FILE = HERE / "phases.json"
+_MANIFEST_DIRS = json.loads(MANIFEST_FILE.read_text(encoding="utf-8")) if MANIFEST_FILE.is_file() else {}
+BASE_DIR = Path(os.environ.get("QUANTUM_BASE_DIR", str(LOG_DIR / _MANIFEST_DIRS.get("base_dir", "repo-real"))))
+OUT_DIR = Path(os.environ.get("QUANTUM_FIX_OUT", str(LOG_DIR / _MANIFEST_DIRS.get("output_dir", "fixes-out"))))
 WORK_DIR = Path(os.environ.get("QUANTUM_FIX_WORK", "/home/builder/qfix"))
 PKGS_DIR = OUT_DIR / "pkgs"
 LOGS_DIR = OUT_DIR / "logs"
 STATE_FILE = OUT_DIR / "state.json"
-MANIFEST_FILE = HERE / "phases.json"
 BUILDER_NAME = os.environ.get("QUANTUM_BUILDER", "builder")
 ORDER = ["baseline", "patch", "build", "verify", "vm"]
 

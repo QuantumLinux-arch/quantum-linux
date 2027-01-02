@@ -1,18 +1,18 @@
 {
-  "name": "Quantum Linux 2.7 — sistema de corrección por fases",
+  "name": "Quantum Linux 3.0 — sistema de corrección por fases",
   "version": 1,
-  "description": "Reproduce los fallos confirmados en los paquetes oficiales 2.7, aplica parches, compila paquetes corregidos y los verifica en WSL y en la VM real con el ISO oficial.",
-  "base_dir": "repo-real",
-  "output_dir": "fixes-out",
+  "description": "Reproduce los fallos confirmados en los paquetes oficiales 3.0, aplica parches, compila paquetes corregidos y los verifica en WSL y en la VM real con el ISO oficial 3.0.",
+  "base_dir": "repo-real-3.0",
+  "output_dir": "fixes-out-3.0",
   "packages": [
     {
       "name": "quantum-store",
       "title": "Quantum Store: inyección de shell al abrir apps y endurecimiento de http_json",
       "severity": "crítica",
       "kind": "overlay",
-      "base_dir": "quantum-store-1.0.0-16-any",
-      "base_version": "1.0.0-16",
-      "target_version": "1.0.0-17",
+      "base_dir": "quantum-store-1.0.0-20-any",
+      "base_version": "1.0.0-20",
+      "target_version": "1.0.0-21",
       "arch": "any",
       "patch": "patches/quantum-store.patch",
       "tests": [
@@ -28,12 +28,12 @@
     },
     {
       "name": "quantum-desktop",
-      "title": "Quantum Cursors: límites contra zip bombs y rutas hostiles",
+      "title": "Quantum Cursors, tema, Wayfire lazy y optimización RAM de sesión",
       "severity": "alta",
       "kind": "overlay",
-      "base_dir": "quantum-desktop-1.0.0-59-any",
-      "base_version": "1.0.0-59",
-      "target_version": "1.0.0-60",
+      "base_dir": "quantum-desktop-1.0.0-64-any",
+      "base_version": "1.0.0-64",
+      "target_version": "1.0.0-65",
       "arch": "any",
       "patch": "patches/quantum-desktop.patch",
       "tests": [
@@ -49,18 +49,17 @@
     },
     {
       "name": "quantum-shell",
-      "title": "Quantum Shell: correcciones 109 + Quarki BYOK/LFM2.5-230M, herramientas y carga perezosa",
+      "title": "Quantum Shell 3.0: seguridad zero-click, carga perezosa, RAM e IU",
       "severity": "media",
       "kind": "overlay",
-      "base_dir": "quantum-shell-1.0.0-108-any",
-      "base_version": "1.0.0-108",
-      "target_version": "1.0.0-110",
+      "base_dir": "quantum-shell-1.0.0-117-any",
+      "base_version": "1.0.0-117",
+      "target_version": "1.0.0-118",
       "arch": "any",
       "patch": "patches/quantum-shell.patch",
       "tests": [
         "about_info",
         "macdock_ids",
-        "ai_byok",
         "shell_lazy"
       ],
       "fixes": [
@@ -141,9 +140,9 @@
       "title": "Fotón: catálogo y caché de portadas robustos (tamaño, JSON corrupto, escritura atómica)",
       "severity": "media",
       "kind": "overlay",
-      "base_dir": "quantum-foton-1.0.0-12-any",
-      "base_version": "1.0.0-12",
-      "target_version": "1.0.0-13",
+      "base_dir": "quantum-foton-1.0.0-14-any",
+      "base_version": "1.0.0-14",
+      "target_version": "1.0.0-15",
       "arch": "any",
       "patch": "patches/quantum-foton.patch",
       "tests": [
@@ -198,6 +197,209 @@
         "compila sin depender de wlroots-full/vulkan (usa wlr/util/edges.h y wlr/xcursor.h); PKGBUILD local 0.11.0-6",
         "coordenadas locales corregidas (offset restado en handle_pointer_enter/motion, no dos veces): esquina y borde inferior redimensionan de verdad; verificado con ratón virtual en X11 tras reiniciar SDDM para cargar el plugin nuevo",
         "Reevalúa la decoración cuando cambia el app_id de una vista (las superficies de Waydroid se mapean antes de recibirlo y el matcher forced_views no llegaba a aplicar)"
+      ]
+    },
+    {
+      "name": "quantum-shade",
+      "title": "Shade 3.0: Ollama bajo demanda + seguridad (confirmación abrir/web, SSRF, PRIVADO, brillo y Markdown)",
+      "severity": "alta",
+      "kind": "overlay",
+      "base_dir": "quantum-shade-1.0.0-5-any",
+      "base_version": "1.0.0-5",
+      "target_version": "1.0.0-6",
+      "arch": "any",
+      "patch": "patches/quantum-shade.patch",
+      "tests": [
+        "shade_ondemand"
+      ],
+      "fixes": [
+        "Regla polkit 50-quantum-ollama.rules limitada a ollama.service + start + sesión local activa",
+        "shade_app.py arranca ollama.service bajo demanda, exige confirmación para abrir/buscar_web, elimina shell=True en nombreUsuario y guarda chats con modo 0600",
+        "orion.py bloquea SSRF IPv4/IPv6 y redirecciones a redes locales, excluye PRIVADO en listar/buscar_texto y añade intérpretes a SIN_SIEMPRE",
+        "acciones.py corrige sintaxis brightnessctl (10%+) y endurece bloqueo de comandos peligrosos; Main.qml filtra esquemas de enlaces Markdown y escapa StyledText"
+      ]
+    },
+    {
+      "name": "quantum-beer",
+      "title": "Beer 3.0: inyección en .desktop, path traversal en botellas/LNK, bucles infinitos y PlainText",
+      "severity": "crítica",
+      "kind": "overlay",
+      "base_dir": "quantum-beer-1.0.0-9-any",
+      "base_version": "1.0.0-9",
+      "target_version": "1.0.0-10",
+      "arch": "any",
+      "patch": "patches/quantum-beer.patch",
+      "tests": [
+        "beer_security"
+      ],
+      "fixes": [
+        "Botella() valida el nombre y prohíbe traversal fuera de ~/.local/share/beer/botellas",
+        "Botella.unix() e integrar() confinan destinos .lnk estrictamente dentro de drive_c (sin escape por Z: ni ..)",
+        "crear_desktop() sanea saltos de línea/control y cita/escapa Exec= (% → %%) y el nombre del archivo en Escritorio",
+        "Corrige bucle infinito en leer_lnk(), bloqueo infinito en precargar_proton() con pid=0 y limita iteraciones en pe.py; T.qml en PlainText"
+      ]
+    },
+    {
+      "name": "quantum-migrate",
+      "title": "Quantum Migrate 3.0: path traversal desde USB manifest.json, symlinks, inyección VDF y PlainText",
+      "severity": "crítica",
+      "kind": "overlay",
+      "base_dir": "quantum-migrate-1.0.0-5-any",
+      "base_version": "1.0.0-5",
+      "target_version": "1.0.0-6",
+      "arch": "any",
+      "patch": "patches/quantum-migrate.patch",
+      "tests": [
+        "migrate_security"
+      ],
+      "fixes": [
+        "_safe_subpath() valida todas las rutas de manifest.json dentro de la carpeta exportada y omite symlinks en Copier.tree",
+        "_safe_name() sanea títulos de navegadores/juegos al escribir archivos y valida extensiones de fondo",
+        "vdf_dump() escapa comillas/barras/saltos de línea y steam_use_proton() exige appid numérico; do_wifi() rechaza SSID con guion inicial o caracteres de control",
+        "Copier._target() tolera symlinks rotos y T.qml fija Text.PlainText"
+      ]
+    },
+    {
+      "name": "quantum-actualizaciones",
+      "title": "Actualizaciones 3.0: respaldo seguro de mirrorlist, bloqueo pacman, quantum-keyring y límite en novedades.json",
+      "severity": "media",
+      "kind": "overlay",
+      "base_dir": "quantum-actualizaciones-1.0.0-3-any",
+      "base_version": "1.0.0-3",
+      "target_version": "1.0.0-4",
+      "arch": "any",
+      "patch": "patches/quantum-actualizaciones.patch",
+      "tests": [
+        "actualizaciones_hardening"
+      ],
+      "fixes": [
+        "actualizar aborta si pacman sigue ocupado tras la espera, verifica fuser antes de borrar db.lck, respalda mirrorlist antes de reflector con fallback y actualiza quantum-keyring",
+        "app.py limita lectura de novedades.json a 2 MiB y valida esquema; T.qml fija Text.PlainText"
+      ]
+    },
+    {
+      "name": "quantum-salud",
+      "title": "Quantum Salud 3.0: limpieza segura de /var/tmp, helper pkexec fijo, crash en DupeScan y PlainText",
+      "severity": "media",
+      "kind": "overlay",
+      "base_dir": "quantum-salud-1.0.0-2-any",
+      "base_version": "1.0.0-2",
+      "target_version": "1.0.0-3",
+      "arch": "any",
+      "patch": "patches/quantum-salud.patch",
+      "tests": [
+        "salud_hardening"
+      ],
+      "fixes": [
+        "repair reemplaza rm -rf /var/tmp/* por limpieza segura (>7 días, preservando systemd-private-*) y maneja error de smartmontools",
+        "app.py fija PRIV_HELPER para pkexec, captura OSError en DupeScan, evita sh -c en userunits, corrige reemplazo de ~ y T.qml fija Text.PlainText"
+      ]
+    },
+    {
+      "name": "quantum-link",
+      "title": "Quantum Link 3.0: validación de rutas D-Bus, montaje SFTP asíncrono y PlainText",
+      "severity": "media",
+      "kind": "overlay",
+      "base_dir": "quantum-link-1.0.0-1-any",
+      "base_version": "1.0.0-1",
+      "target_version": "1.0.0-2",
+      "arch": "any",
+      "patch": "patches/quantum-link.patch",
+      "tests": [
+        "link_hardening"
+      ],
+      "fixes": [
+        "Valida segmentos de ruta D-Bus (did/nid) contra ^[A-Za-z0-9_]+$",
+        "browse() ejecuta mountAndWait en hilo secundario para no congelar la interfaz 20 s; T.qml fija Text.PlainText"
+      ]
+    },
+    {
+      "name": "quantum-center",
+      "title": "Centro Quantum 3.0: verificación SHA-256 en performance y evitar actualización parcial en antivirus/performance",
+      "severity": "alta",
+      "kind": "overlay",
+      "base_dir": "quantum-center-1.0.0-48-any",
+      "base_version": "1.0.0-48",
+      "target_version": "1.0.0-49",
+      "arch": "any",
+      "patch": "patches/quantum-center.patch",
+      "tests": [
+        "center_hardening"
+      ],
+      "fixes": [
+        "performance exige HTTPS/TLS 1.2, verifica SHA-256 de cachyos-repo.tar.xz, valida tar antes de extraer, limpia temp en EXIT/INT/TERM y usa pacman -Syu",
+        "antivirus cita ${1:-} y usa pacman -Syu"
+      ]
+    },
+    {
+      "name": "quantum-calamares-config",
+      "title": "Calamares Config 3.0: punto de montaje temporal seguro en quantum-windows-check",
+      "severity": "alta",
+      "kind": "overlay",
+      "base_dir": "quantum-calamares-config-1.0.0-30-any",
+      "base_version": "1.0.0-30",
+      "target_version": "1.0.0-31",
+      "arch": "any",
+      "patch": "patches/quantum-calamares-config.patch",
+      "tests": [
+        "calamares_wincheck"
+      ],
+      "fixes": [
+        "quantum-windows-check reemplaza /tmp/quantum-win fijo por tempfile.mkdtemp() con limpieza en finally"
+      ]
+    },
+    {
+      "name": "quantum-settings",
+      "title": "Quantum Settings 3.0: huella PGP completa de 160 bits para CachyOS y validación de nombre de impresora",
+      "severity": "alta",
+      "kind": "overlay",
+      "base_dir": "quantum-settings-1.0.0-49-any",
+      "base_version": "1.0.0-49",
+      "target_version": "1.0.0-50",
+      "arch": "any",
+      "patch": "patches/quantum-settings.patch",
+      "tests": [
+        "settings_hardening"
+      ],
+      "fixes": [
+        "cachyos-kernel-repo usa la huella completa de 160 bits (882DCFE48E2051D48E2562ABF3B607488DB35A47) en vez de ID corto de 64 bits",
+        "quantum-printers rechaza nombres de impresora con guion inicial"
+      ]
+    },
+    {
+      "name": "quantum-ayuda",
+      "title": "Ayuda 3.0: redacción IPv6/tokens, openUrl solo HTTP(S), señales thread-safe y PlainText",
+      "severity": "media",
+      "kind": "overlay",
+      "base_dir": "quantum-ayuda-1.0.0-7-any",
+      "base_version": "1.0.0-7",
+      "target_version": "1.0.0-8",
+      "arch": "any",
+      "patch": "patches/quantum-ayuda.patch",
+      "tests": [
+        "ayuda_hardening"
+      ],
+      "fixes": [
+        "sanitize() redacta IPv6, usuario/host sin distinguir mayúsculas y tokens/Bearer; openUrl() exige http(s)://",
+        "Envía resultados de hilos al hilo principal de Qt por señales, protege stat() de crashes y T.qml fija Text.PlainText"
+      ]
+    },
+    {
+      "name": "quantum-drivers",
+      "title": "Drivers 3.0: evitar actualización parcial en install-nvidia, validar paquetes en sh -c y PlainText",
+      "severity": "media",
+      "kind": "overlay",
+      "base_dir": "quantum-drivers-1.0.0-5-any",
+      "base_version": "1.0.0-5",
+      "target_version": "1.0.0-6",
+      "arch": "any",
+      "patch": "patches/quantum-drivers.patch",
+      "tests": [
+        "drivers_hardening"
+      ],
+      "fixes": [
+        "install-nvidia actualiza quantum-keyring y usa pacman -Su en vez de actualización parcial -S",
+        "app.py valida nombres de headers/paquetes y usa shlex.quote + yay -Syu; T.qml fija Text.PlainText"
       ]
     }
   ],

@@ -15,7 +15,6 @@ import "modules/dashboard"
 import "modules/wallpapers"
 import "modules/notifications"
 import "modules/personalize"
-import "modules/assistant"
 import "modules/snap"
 import "modules/island"
 import "modules/gamemode"
@@ -60,8 +59,11 @@ ShellRoot {
         }
     }
     Splash {
+        id: splash
         desktopReady: desktop.item?.active ?? false
         onSessionStarted: {
+            // respaldo: si quedó la cortina de Wayfire (swaybg), se quita
+            Quickshell.execDetached(["pkill", "-f", "swaybg -m fit -c 000000 -i /usr/share/quantum/arranque.png"]);
             Sounds.play("startup");
             // apps de inicio que no deben competir con la carga del escritorio
             Quickshell.execDetached(["quantum-center", "--autostart"]);
@@ -86,16 +88,25 @@ ShellRoot {
 
     LazyLoader {
         id: desktop
-        active: Wm.firstScreen !== null
+        // espera a saber si va la cortina del inicio: así la cortina aparece antes que el fondo y la barra
+        active: Wm.firstScreen !== null && splash.initialized
         LazyLoader {
             id: desktopRoot
             activeAsync: true
             Scope {
                 Background {}
-                // íconos del escritorio: los de Quantum, o los de Aurora (ver Parts: se pueden mezclar)
-                LazyLoader { active: Parts.desk !== "aurora"; DesktopIcons {} }   // (los íconos se ocultan con appearance.desktopIcons; el clic derecho sigue)
-                // La barra de arriba y el dock salen de Parts: los del estilo, o mezclados (Personalizar → Estilos → Mezclar)
-                LazyLoader { active: Parts.top === "caelestial"; Scope { Bar {} DashboardZone {} } }
+                // La barra de arriba y el dock salen de Parts: los del estilo, o mezclados (Personalizar → Estilos → Mezclar).
+                // DesktopIcons vive dentro del PanelWindow de Background para ahorrar un framebuffer a pantalla completa.
+                LazyLoader {
+                    active: Parts.top === "caelestial"
+                    Scope {
+                        Bar {}
+                        LazyLoader {
+                            active: Settings.layout.style === "single" || Settings.dock.position === "top" || (Settings.layout.topBar.autohide ?? false)
+                            DashboardZone {}
+                        }
+                    }
+                }
                 // Nimbus: píldoras arriba (la del centro se vuelve el panel)
                 LazyLoader { active: Parts.top === "nimbus"; NimbusBar {} }
                 LazyLoader { active: Parts.top === "serpantium"; Scope { SerpBar {} SerpPanels {} SerpLauncher {} } }
@@ -109,18 +120,20 @@ ShellRoot {
                 LazyLoader { active: Shell.controlCenterLoaded; ControlCenter {} }
                 LazyLoader { active: Shell.dashboardLoaded; Dashboard {} }
                 LazyLoader { active: Shell.wallpapersLoaded; WallpaperPicker {} }
-                Assistant {}
                 LazyLoader { active: Shell.sessionLoaded; SessionMenu {} }
                 SnapLayouts {}
                 LazyLoader { active: !Aurora.bar && !Serp.on && !Nimbus.on && (Settings.layout.topBar.island ?? true); Island {} }   // con la barra de Aurora no hay isla
                 GameModeFx {}
                 LazyLoader { active: Settings.appearance.cursorTrail ?? false; CursorTrail {} }
                 LazyLoader { active: Shell.editMode; EditMode {} }   // «Editar escritorio» (clic derecho)
-                // Novedades: una vez, después de actualizar a una versión nueva y reiniciar
-                LazyLoader { active: Settings.ui.welcomed; WhatsNew {} }
+                // Novedades: solo se monta si hay una versión sin ver o si alguien la pide por IPC
+                LazyLoader {
+                    active: Settings.ui.welcomed && (Shell.whatsNewRequested || ((Settings.ui.lastVersion ?? "") !== "3.0" && (Settings.ui.lastVersion ?? "") !== "fresh"))
+                    WhatsNew {}
+                }
                 IpcHandler {
                     target: "whatsnew"
-                    function open(): void { if (Shell.whatsNew) Shell.whatsNew.show(); }
+                    function open(): void { if (Shell.whatsNew) Shell.whatsNew.show(); else Shell.whatsNewRequested = true; }
                     function unwrap(): void { if (Shell.whatsNew) Shell.whatsNew.unwrap(); }
                 }
                 // el aviso de reinicio solo existe cuando hace falta reiniciar

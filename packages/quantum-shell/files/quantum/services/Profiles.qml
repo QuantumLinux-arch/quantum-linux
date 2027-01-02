@@ -28,7 +28,7 @@ Singleton {
         { id: "full", name: I18n.t("Completo"), tag: I18n.t("Recomendado"), icon: "auto_awesome",
           desc: I18n.t("Efectos, widgets y todas las opciones."),
           items: [I18n.t("Efectos y widgets"), I18n.t("Juegos y oficina listos"), I18n.t("Todo para personalizar")],
-          look: "quantum", shell: "caelestial", wallpaper: wallDir + "/pulsar.jpg", perf: false, pin: "", widgets: true,
+          look: "quantum", shell: "caelestial", wallpaper: wallDir + "/quasar.jpg", perf: false, pin: "", widgets: true,
           animations: "" },
     ]
     function get(id: string): var { return list.find(p => p.id === id) ?? null; }

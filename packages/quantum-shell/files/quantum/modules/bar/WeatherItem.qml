@@ -6,7 +6,7 @@ import qs.components
 // Clima en la barra: ícono y temperatura. Clic: actualizar.
 DockButton {
     id: root
-    tip: Weather.ready ? Weather.text + " · sensación " + Math.round(Weather.feels) + "°" : "Clima"
+    tip: Weather.ready ? Weather.text + I18n.t(" · sensación ") + Math.round(Weather.feels) + "°" : I18n.t("Clima")
     implicitWidth: row.implicitWidth + 18
     Component.onCompleted: Weather.refresh()
     Timer { interval: 30 * 60 * 1000; repeat: true; running: true; onTriggered: Weather.refresh() }

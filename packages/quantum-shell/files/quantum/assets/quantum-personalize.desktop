@@ -1,7 +1,10 @@
 [Desktop Entry]
 Name=Personalizar
+Name[en]=Personalize
 GenericName=Apariencia del escritorio
+GenericName[en]=Desktop appearance
 Comment=Estilos, colores, fondo, barra de tareas y ventanas
+Comment[en]=Styles, colors, wallpaper, taskbar and windows
 Exec=qs -c quantum ipc call shell personalize
 Icon=quantum-personalize
 Terminal=false

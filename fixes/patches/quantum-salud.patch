@@ -1,0 +1,95 @@
+diff -ruN --no-dereference a/usr/lib/quantum/repair b/usr/lib/quantum/repair
+--- a/usr/lib/quantum/repair	2026-12-04 16:38:26.000000000 -0800
++++ b/usr/lib/quantum/repair	2027-01-01 17:41:08.600262249 -0800
+@@ -179,7 +179,7 @@
+     paccache -rk1 >/dev/null 2>&1; paccache -ruk0 >/dev/null 2>&1
+     journalctl --vacuum-size=200M >/dev/null 2>&1
+     command -v flatpak >/dev/null && flatpak uninstall --unused -y --noninteractive >/dev/null 2>&1
+-    rm -rf /var/tmp/* 2>/dev/null
++    find /var/tmp -mindepth 1 -maxdepth 1 -mtime +7 ! -name 'systemd-private-*' -exec rm -rf -- {} + 2>/dev/null || true
+     after=$(df -P -BM / | awk 'NR==2{gsub("M","",$4); print $4}')
+     echo "Se liberaron $(( (after - before) )) MB en el sistema."
+ }
+@@ -193,7 +193,9 @@
+ }
+ fix_smart() {
+     h "Revisando la salud de los discos"
+-    command -v smartctl >/dev/null || pacman -S --needed --noconfirm smartmontools >/dev/null
++    if ! command -v smartctl >/dev/null; then
++        pacman -S --needed --noconfirm smartmontools >/dev/null 2>&1 || { echo "No se pudo instalar smartmontools (actualiza el sistema primero)."; return 1; }
++    fi
+     local d r st="unknown" all=""
+     for d in $(lsblk -dno NAME,TYPE | awk '$2=="disk"{print "/dev/"$1}'); do
+         r=$(smartctl -H "$d" 2>/dev/null)
+Binary files a/usr/lib/quantum-salud/quantum_salud/__pycache__/app.cpython-314.pyc and b/usr/lib/quantum-salud/quantum_salud/__pycache__/app.cpython-314.pyc differ
+diff -ruN --no-dereference a/usr/lib/quantum-salud/quantum_salud/app.py b/usr/lib/quantum-salud/quantum_salud/app.py
+--- a/usr/lib/quantum-salud/quantum_salud/app.py	2026-12-04 16:38:26.000000000 -0800
++++ b/usr/lib/quantum-salud/quantum_salud/app.py	2027-01-01 17:41:08.600905384 -0800
+@@ -37,6 +37,7 @@
+ 
+ HERE = Path(__file__).resolve().parent
+ HELPER = os.environ.get("QUANTUM_REPAIR", "/usr/lib/quantum/repair")
++PRIV_HELPER = "/usr/lib/quantum/repair"
+ CONFIG = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
+ STATE = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local" / "state")) / "quantum"
+ LIVE = Path("/run/archiso").exists()
+@@ -127,9 +128,14 @@
+                 if not ps:
+                     break
+             if ps:
++                def _safe_mtime(path):
++                    try:
++                        return os.path.getmtime(path)
++                    except OSError:
++                        return 0.0
+                 for g in buckets.values():
+                     if len(g) > 1:
+-                        groups.append([n, sorted(g, key=os.path.getmtime)])
++                        groups.append([n, sorted(g, key=_safe_mtime)])
+         groups.sort(key=lambda g: -g[0] * (len(g[1]) - 1))
+         self.found.emit(groups)
+ 
+@@ -282,8 +288,12 @@
+                 subprocess.Popen(["quantum-theme", "set", "keyboard.layout", ""], start_new_session=True)
+                 subprocess.Popen(["quantum-theme", "set", "keyboard.variant", ""], start_new_session=True)
+             elif i == "userunits":
+-                subprocess.Popen(["sh", "-c", "for u in $(systemctl --user --failed --no-legend --plain | awk '{print $1}'); "
+-                                  "do systemctl --user restart \"$u\"; done; systemctl --user reset-failed"])
++                r = subprocess.run(["systemctl", "--user", "--failed", "--no-legend", "--plain"], capture_output=True, text=True)
++                for line in r.stdout.splitlines():
++                    unit = (line.split() or [""])[0]
++                    if unit:
++                        subprocess.run(["systemctl", "--user", "restart", "--", unit], capture_output=True)
++                subprocess.run(["systemctl", "--user", "reset-failed"], capture_output=True)
+         root = [i for i in ids if i in ROOT_FIXES]
+         if not root:
+             self.toast.emit(_("Listo"))
+@@ -341,7 +351,7 @@
+             p.readyRead.connect(read)
+         p.finished.connect(done)
+         p.errorOccurred.connect(lambda error: done(127, None) if error == QProcess.ProcessError.FailedToStart else None)
+-        p.start("pkexec", [HELPER, "disk-scrub"] if scrub else [HELPER, "fix"] + list(args))
++        p.start("pkexec", [PRIV_HELPER, "disk-scrub"] if scrub else [PRIV_HELPER, "fix"] + list(args))
+ 
+     @pyqtSlot()
+     def closeWork(self):
+@@ -378,7 +388,7 @@
+         g = self._dupes
+         home = str(Path.home())
+         return {"count": sum(len(x[1]) - 1 for x in g), "wasted": human(sum(n * (len(x) - 1) for n, x in g)),
+-                "groups": [{"size": human(n), "files": [p.replace(home, "~") for p in x[:3]], "more": max(0, len(x) - 3)} for n, x in g[:5]]}
++                "groups": [{"size": human(n), "files": [("~" + p[len(home):]) if p.startswith(home + "/") else p for p in x[:3]], "more": max(0, len(x) - 3)} for n, x in g[:5]]}
+ 
+     @pyqtSlot()
+     def measure(self):
+diff -ruN --no-dereference a/usr/lib/quantum-salud/quantum_salud/qml/T.qml b/usr/lib/quantum-salud/quantum_salud/qml/T.qml
+--- a/usr/lib/quantum-salud/quantum_salud/qml/T.qml	2026-12-04 16:38:26.000000000 -0800
++++ b/usr/lib/quantum-salud/quantum_salud/qml/T.qml	2027-01-01 17:41:08.600981812 -0800
+@@ -1,6 +1,7 @@
+ import QtQuick
+ 
+ Text {
++    textFormat: Text.PlainText
+     font.family: theme.font
+     font.pixelSize: 14
+     color: theme.fg
