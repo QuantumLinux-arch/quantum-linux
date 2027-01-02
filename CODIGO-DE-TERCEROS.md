@@ -4,6 +4,7 @@ Este archivo reúne las partes de este repositorio que vienen de otros proyectos
 
 - **Revisado:** commit `a1019b0967` de esta rama, el 1 de enero de 2027.
 - **Cómo:** se comparó línea por línea con el código público de cada proyecto, sin contar espacios ni líneas muy cortas. Los números de línea son de ese commit.
+- **Después de la revisión:** se quitaron el fondo `beako.jpg` y los logos de ejemplo, y se agregaron las licencias que faltaban.
 - **No cubre** los programas que se instalan como paquetes de Arch, CachyOS o Flathub: cada uno trae su licencia.
 
 ## Resumen
@@ -18,10 +19,10 @@ Este archivo reúne las partes de este repositorio que vienen de otros proyectos
 | [Perfil de la ISO](#5-perfil-de-la-iso-archiso) | archiso (`releng`) | GPL-3.0-or-later | Sin mención |
 | [Arranque seguro](#6-otros-componentes) | shim, de Fedora | BSD-2-Clause | Aviso incluido |
 | [Recetas del AUR](#6-otros-componentes) | AUR | La de cada proyecto | Mencionadas en el README |
-| [Programa para Windows](#7-pasar-a-quantumexe) | Librerías de Rust | MIT, Apache-2.0 y otras | **Faltan los avisos** |
-| [Fuentes](#8-fuentes) | Open Runde, Inter, Material Symbols | OFL-1.1 y Apache-2.0 | **Falta la licencia de Open Runde** |
+| [Programa para Windows](#7-pasar-a-quantumexe) | Librerías de Rust | MIT, Apache-2.0 y otras | Avisos incluidos |
+| [Fuentes](#8-fuentes) | Open Runde, Inter, Material Symbols | OFL-1.1 y Apache-2.0 | Licencias incluidas |
 | [Imágenes](#9-imágenes) | Varios autores | Sin licencia indicada | **Por aclarar** |
-| [Coincidencias con AnuraOS](#10-coincidencias-con-anuraos) | Sin determinar | AnuraOS es GPL-3.0-or-later | **Por aclarar** |
+| [Coincidencias con AnuraOS](#10-coincidencias-con-anuraos) | Origen común, falta saber la dirección | GPL-3.0-or-later en los dos | Crédito incluido, **dirección por aclarar** |
 
 ## 1. Aurora (MacShell)
 
@@ -225,7 +226,7 @@ Este archivo reúne las partes de este repositorio que vienen de otros proyectos
 
 ## 7. Pasar a Quantum.exe
 
-El código es propio, pero el `.exe` lleva dentro librerías de Rust. Estas licencias piden conservar sus avisos, y no aparecen en el programa ni en el paquete.
+El código es propio, pero el `.exe` lleva dentro librerías de Rust. Estas licencias piden conservar sus avisos, que están en [`Pasar a Quantum - licencias.txt`](packages/quantum-migrate/files/Pasar%20a%20Quantum%20-%20licencias.txt). Ese archivo se instala con el paquete y se copia al pendrive junto al programa.
 
 | Librería | Licencia |
 |---|---|
@@ -235,7 +236,7 @@ El código es propio, pero el `.exe` lleva dentro librerías de Rust. Estas lice
 | winreg 0.55 | MIT |
 | epaint_default_fonts 0.31.1 (fuentes de egui) | MIT o Apache-2.0, y además OFL-1.1 y Ubuntu-font-1.0 |
 
-Son las librerías que pide `Cargo.toml`. `Cargo.lock` tiene 363 en total, contando las de otras plataformas. `cargo about` puede generar la lista completa con sus textos.
+Son las librerías que pide `Cargo.toml`. Con las que ellas usan a su vez, la versión de Windows suma 186, todas en ese archivo. Hay que rehacerlo si cambia `Cargo.lock`.
 
 ## 8. Fuentes
 
@@ -245,26 +246,30 @@ Son las librerías que pide `Cargo.toml`. `Cargo.lock` tiene 363 en total, conta
 | `packages/quantum-migrate/windows/assets/Inter-*.ttf` | [Inter](https://github.com/rsms/inter), © 2016 The Inter Project Authors | OFL-1.1 |
 | `packages/quantum-migrate/windows/assets/Icons.ttf` | Material Symbols Rounded (recorte), © 2026 Google LLC | Apache-2.0 |
 
-La OFL pide que el aviso y la licencia acompañen a la fuente. Inter los menciona dentro del propio archivo, pero **Open Runde no los trae**, y MacShell tampoco los incluye. El texto está al final de este archivo y también debería instalarse con `quantum-shell`.
+La OFL pide que el aviso y la licencia acompañen a la fuente. Inter los menciona dentro del propio archivo, pero **Open Runde no los trae**, y MacShell tampoco los incluye. Por eso se agregó [`OpenRunde-LICENSE.txt`](packages/quantum-shell/files/aurora/assets/fonts/OpenRunde-LICENSE.txt), que se instala con `quantum-shell`.
 
 ## 9. Imágenes
 
 | Archivos | Origen | Estado |
 |---|---|---|
-| `packages/quantum-branding/files/wallpapers/beako.jpg` | Dibujo de **ryota (ry_o_ta)**, Pixiv 59187847 (2016, ya no disponible). Recortado y ampliado | Sin crédito ni permiso a la vista |
-| Foto de usuario por defecto (`beako.png`, en `quantum-branding` de la ISO 3.0) | Dibujo de **kanmimi (かんみみ)**, [Pixiv 56833463](https://www.pixiv.net/artworks/56833463) (2016) | Sin crédito ni permiso a la vista |
+| Fondo `beako.jpg`, de `quantum-branding` | Dibujo de **ryota (ry_o_ta)**, Pixiv 59187847 (2016, ya no disponible). Recortado y ampliado | **Retirado.** Lo reemplaza «Biblioteca», hecho por Quantum |
+| Foto de usuario por defecto (`beako.png`, en `quantum-branding` de la ISO 3.0) | Dibujo de **kanmimi (かんみみ)**, [Pixiv 56833463](https://www.pixiv.net/artworks/56833463) (2016) | No está en este repositorio. **Falta cambiarla en la próxima ISO** |
 | 10 de las 18 imágenes de `packages/quantum-calamares-config/files/branding/quantum/games/` | Portadas oficiales de Steam: CS2, Dota 2, TF2, Overwatch, Marvel Rivals, Warframe, eFootball, Brawlhalla, Stumble Guys y Master Duel | De sus empresas. Sin aviso |
 | Las otras 8 de esa carpeta | Hechas con capturas e íconos de Flathub | De cada proyecto. Sin aviso |
 | `packages/quantum-foton/files/catalog/art/` | Steam y Flathub, con [`make-art.py`](packages/quantum-foton/files/catalog/make-art.py) | Igual que las anteriores |
 | Íconos de apps en `quantum-calamares-config` y `quantum-center` | Logos de cada app | Marcas de sus dueños |
 
-Los dos dibujos son de Beatrice, personaje de *Re:Zero*, obra publicada por KADOKAWA. El paquete `quantum-branding` declara GPL-3.0-or-later y CC-BY-SA-4.0 sin excluirlos. Que no haya crédito no prueba que falte el permiso: si existe, basta con anotarlo aquí.
+Los dos dibujos son de Beatrice, personaje de *Re:Zero*, obra publicada por KADOKAWA. No tenían crédito ni permiso a la vista. Siguen en el historial de Git y en las ISO ya publicadas.
 
 ## 10. Coincidencias con AnuraOS
 
 [AnuraOS](https://web.anuraos.workers.dev) es otra distro basada en Arch y CachyOS, con licencia GPL-3.0-or-later. Al comparar su código con el de este repositorio aparecen partes que coinciden. Las rutas y líneas de AnuraOS son de la copia revisada el 1 de enero de 2027.
 
-> **Qué significa.** Que dos códigos coincidan no dice cuál se escribió primero, quién usó el de quién, ni si había permiso. También pueden venir de una misma fuente. Esta sección muestra las coincidencias para que los dos proyectos puedan aclararlas.
+> **Qué está comprobado.** Las coincidencias fuertes incluyen funciones, mensajes y comentarios casi iguales. Son demasiado específicas para ser casualidad: esas partes tienen un origen común.
+>
+> **Qué no se sabe.** La comparación no dice en qué dirección pasó el código: de AnuraOS a Quantum, de Quantum a AnuraOS, o a los dos desde una misma fuente. Para eso hace falta el historial de ambos proyectos.
+>
+> **Licencia.** Los dos proyectos usan GPL-3.0-or-later, que permite compartir código si se conservan los avisos de autor, se indican los cambios y se publica el código fuente. AnuraOS figura en [`CREDITOS.md`](CREDITOS.md#anuraos).
 
 | Parte | Nivel | Qué coincide |
 |---|---|---|
@@ -669,11 +674,13 @@ Estos archivos del modo en vivo se llaman igual en los dos. Quantum los borra en
 
 ## 11. Por aclarar
 
-- [ ] **Imágenes:** anotar el permiso de los dos dibujos o reemplazarlos.
+- [x] **Fondo `beako.jpg`:** retirado.
+- [ ] **Foto de usuario por defecto:** cambiarla en la próxima ISO.
 - [ ] **Juegos:** agregar un aviso de a quién pertenecen las portadas.
-- [ ] **Fuentes:** instalar la licencia de Open Runde con `quantum-shell`.
-- [ ] **Programa para Windows:** incluir los avisos de sus librerías.
-- [ ] **AnuraOS:** confirmar el origen de las partes de la sección 10 y, si corresponde, agregar el crédito.
+- [x] **Fuentes:** instalar la licencia de Open Runde con `quantum-shell`.
+- [x] **Programa para Windows:** incluir los avisos de sus librerías.
+- [x] **AnuraOS:** agregar el crédito.
+- [ ] **AnuraOS:** aclarar la dirección con el historial de los dos proyectos.
 
 ## 12. Límites de esta revisión
 

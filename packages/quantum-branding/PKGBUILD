@@ -4,7 +4,7 @@
 
 pkgname=quantum-branding
 pkgver=1.0.0
-pkgrel=10
+pkgrel=11
 pkgdesc="Identidad visual de Quantum Linux"
 arch=('any')
 url="https://github.com/quantum-linux"
@@ -39,12 +39,12 @@ package() {
   install -d "$share/backgrounds/quantum/thumbs"
   install -m644 "$a/wallpapers/"*.png "$share/backgrounds/quantum/"
   install -m644 "$a/wallpapers/thumbs/"*.jpg "$share/backgrounds/quantum/thumbs/"
-  # fondo del estilo «Quantum» del primer inicio
-  install -m644 "$_files/wallpapers/beako.jpg" "$share/backgrounds/quantum/beako.jpg"
-  install -m644 "$_files/wallpapers/beako-thumb.jpg" "$share/backgrounds/quantum/thumbs/beako.jpg"
   # «Biblioteca» (branding/wallpapers/biblioteca.py): pasillo de biblioteca rosado y dorado
   install -m644 "$_files/wallpapers/biblioteca.jpg" "$share/backgrounds/quantum/biblioteca.jpg"
   install -m644 "$_files/wallpapers/biblioteca-thumb.jpg" "$share/backgrounds/quantum/thumbs/biblioteca.jpg"
+  # «beako.jpg» se retiró (dibujo de terceros): quien lo tenía puesto ve «Biblioteca»
+  ln -s biblioteca.jpg "$share/backgrounds/quantum/beako.jpg"
+  ln -s biblioteca.jpg "$share/backgrounds/quantum/thumbs/beako.jpg"
   # fondos animados de Quantum (branding/wallpapers-animados/make.py): bucles de 12 s
   install -d "$share/backgrounds/quantum/animados/thumbs"
   install -m644 "$_files/wallpapers/animados/"*.mp4 "$share/backgrounds/quantum/animados/"

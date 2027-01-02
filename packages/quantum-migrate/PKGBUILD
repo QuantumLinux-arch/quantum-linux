@@ -2,7 +2,7 @@
 
 pkgname=quantum-migrate
 pkgver=1.0.0
-pkgrel=3
+pkgrel=4
 pkgdesc="Pasar desde Windows: trae tus archivos, tu cuenta, tus redes y tus juegos desde un pendrive"
 arch=('any')
 url="https://quantumlinux-arch.github.io"
@@ -25,4 +25,8 @@ package() {
   # la app de Windows (para «Preparar un pendrive»); se compila con windows/build-exe.sh
   install -Dm644 "$startdir/files/Pasar a Quantum.exe" "$pkgdir/usr/share/quantum/migrate/Pasar a Quantum.exe"
   install -Dm644 "$startdir/files/LEEME.txt" "$pkgdir/usr/share/quantum/migrate/LÉEME.txt"
+  # avisos de las librerías que lleva dentro el .exe
+  install -Dm644 "$startdir/files/Pasar a Quantum - licencias.txt" "$pkgdir/usr/share/quantum/migrate/Pasar a Quantum - licencias.txt"
+  install -d "$pkgdir/usr/share/licenses/$pkgname"
+  ln -s "../../quantum/migrate/Pasar a Quantum - licencias.txt" "$pkgdir/usr/share/licenses/$pkgname/"
 }

@@ -8,7 +8,7 @@ pkgrel=55
 pkgdesc="El shell de escritorio de Quantum Linux (Quickshell)"
 arch=('any')
 url="https://github.com/quantum-linux"
-license=('GPL-3.0-or-later' 'Apache-2.0')
+license=('GPL-3.0-or-later' 'Apache-2.0' 'MIT' 'OFL-1.1')
 depends=('quickshell' 'pacman-contrib' 'libnotify' 'qt6-declarative' 'qt6-svg' 'qt6-multimedia' 'qt6-multimedia-ffmpeg' 'inter-font' 'ttf-jetbrains-mono'
          'networkmanager' 'bluez' 'upower' 'power-profiles-daemon' 'pipewire' 'pipewire-audio'
          'brightnessctl' 'cliphist' 'wl-clipboard' 'pam')
@@ -40,4 +40,5 @@ package() {
   install -Dm644 "$srcdir/MaterialSymbolsRounded.ttf" "$pkgdir/usr/share/fonts/quantum/MaterialSymbolsRounded.ttf"
   install -Dm644 "$srcdir/MaterialSymbols-LICENSE" "$pkgdir/usr/share/licenses/$pkgname/MaterialSymbols-LICENSE"
   install -Dm644 "$startdir/files/aurora/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/MacShell-LICENSE"
+  install -Dm644 "$startdir/files/aurora/assets/fonts/OpenRunde-LICENSE.txt" "$pkgdir/usr/share/licenses/$pkgname/OpenRunde-LICENSE"
 }

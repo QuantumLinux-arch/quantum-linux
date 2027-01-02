@@ -283,6 +283,9 @@ class Migrate(QObject):
             try:
                 dst = Path(mount) / EXE.name
                 shutil.copyfile(EXE, dst)
+                avisos = EXE.with_name(f"{EXE.stem} - licencias.txt")   # van siempre junto al programa
+                if avisos.is_file():
+                    shutil.copyfile(avisos, Path(mount) / avisos.name)
                 os.sync()
                 res = {"done": mount, "error": ""}
             except OSError as e:

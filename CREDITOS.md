@@ -29,7 +29,7 @@ Hay código de Quantum que coincide con el de AnuraOS en estas partes:
 - el medidor de procesador y memoria, y el estado de la red;
 - los íconos del escritorio y los diseños de ventanas.
 
-Se nombra aquí para dejar constancia de esa coincidencia. **Todavía no está aclarado cuál de los dos lo escribió primero** ni si ambos partieron de una misma fuente. Cuando se aclare, hay que actualizar este texto. El código está en la [sección 10](CODIGO-DE-TERCEROS.md#10-coincidencias-con-anuraos) del otro archivo.
+Coinciden funciones, mensajes y comentarios, así que no es casualidad: esas partes tienen un origen común. **Lo que falta saber es la dirección**, es decir, cuál de los dos lo escribió primero o si ambos partieron de una misma fuente. El crédito queda puesto mientras se aclara. El código está en la [sección 10](CODIGO-DE-TERCEROS.md#10-coincidencias-con-anuraos) del otro archivo.
 
 ## Inspiración
 
@@ -44,12 +44,12 @@ Estos proyectos inspiraron estilos de Quantum. En la comparación no apareció c
 
 | Artista | Obra | Dónde se usa |
 |---|---|---|
-| **ryota (ry_o_ta)** | Dibujo de Beatrice, 2016 (Pixiv 59187847, ya no disponible) | Fondo `beako.jpg`, recortado y ampliado |
-| **kanmimi (かんみみ)** | [«ベアトリスちゃんのおでこ»](https://www.pixiv.net/artworks/56833463), 2016 | Foto de usuario por defecto, recortada |
+| **ryota (ry_o_ta)** | Dibujo de Beatrice, 2016 (Pixiv 59187847, ya no disponible) | Fondo `beako.jpg` hasta la ISO 3.0. Ya se retiró |
+| **kanmimi (かんみみ)** | [«ベアトリスちゃんのおでこ»](https://www.pixiv.net/artworks/56833463), 2016 | Foto de usuario por defecto de la ISO 3.0. Falta reemplazarla |
 
 Beatrice es un personaje de *Re:Zero*, de **Tappei Nagatsuki**, publicado por **KADOKAWA**.
 
-> Nombrar a los artistas no reemplaza su permiso. Si no se tiene, hay que pedirlo o cambiar las imágenes.
+> Nombrar a los artistas no reemplaza su permiso. Por eso estas imágenes se están retirando.
 
 ## Fuentes
 
@@ -97,7 +97,7 @@ Beatrice es un personaje de *Re:Zero*, de **Tappei Nagatsuki**, publicado por **
 | [Microsoft](https://github.com/microsoft/windows-rs) | windows-sys |
 | [nabijaczleweli](https://github.com/nabijaczleweli/rust-embed-resource) | embed-resource (solo al compilar) |
 
-Estas librerías usan otras a su vez. La lista completa está en `packages/quantum-migrate/windows/Cargo.lock`.
+Estas librerías usan otras a su vez. La lista completa, con sus licencias, está en [`Pasar a Quantum - licencias.txt`](packages/quantum-migrate/files/Pasar%20a%20Quantum%20-%20licencias.txt).
 
 ## Juegos
 

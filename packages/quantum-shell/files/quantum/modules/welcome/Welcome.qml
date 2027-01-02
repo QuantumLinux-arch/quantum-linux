@@ -153,7 +153,7 @@ PanelWindow {
         Settings.applyStyle(o.style, o.values);     // se ve al instante detrás
     }
 
-    readonly property var walls: [wallDir + "/quasar.jpg", wallDir + "/pulsar.jpg", wallDir + "/animados/onda.mp4", "quantum:live", wallDir + "/animados/montanas.mp4", wallDir + "/beako.jpg",
+    readonly property var walls: [wallDir + "/quasar.jpg", wallDir + "/pulsar.jpg", wallDir + "/animados/onda.mp4", "quantum:live", wallDir + "/animados/montanas.mp4", wallDir + "/biblioteca.jpg",
                                   wallDir + "/orbita.png", wallDir + "/animados/aurora.mp4"]
     readonly property var accents: ["#6A5CFF", "#2F7BFF", "#14B8A6", "#22C55E", "#F59E0B", "#FF6B8B", "#E5484D"]
     function stepShell(d: int): void {
