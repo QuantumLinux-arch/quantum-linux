@@ -18,6 +18,14 @@ Rectangle {
     implicitHeight: 40
     radius: height / 2
     opacity: enabled_ ? 1 : 0.45
+    activeFocusOnTab: enabled_
+    border.width: activeFocus ? 2 : 0
+    border.color: Theme.primary
+    Accessible.role: Accessible.Button
+    Accessible.name: text !== "" ? text : (icon !== "" ? icon : "Botón")
+    Accessible.onPressAction: if (root.enabled_) root.clicked()
+    Keys.onReturnPressed: if (root.enabled_) root.clicked()
+    Keys.onSpacePressed: if (root.enabled_) root.clicked()
     color: primary ? (area.containsMouse ? Qt.lighter(Theme.primaryContainer, 1.12) : Theme.primaryContainer)
          : danger && area.containsMouse ? Theme.alpha(Theme.error, 0.18)
          : area.containsMouse ? Theme.surfaceHighest : Theme.surfaceHigh

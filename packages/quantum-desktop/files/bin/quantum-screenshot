@@ -6,16 +6,60 @@ set -euo pipefail
 
 dir="$(xdg-user-dir PICTURES 2>/dev/null || echo "$HOME/Pictures")/Capturas"
 mkdir -p "$dir"
-file="$dir/Captura $(date '+%Y-%m-%d %H.%M.%S').png"
+file="$dir/Captura $(date '+%Y-%m-%d %H.%M.%S.%3N').png"
+
+# El selector y el editor pertenecen a esta sesión de Wayland.
+runtime="${XDG_RUNTIME_DIR:?}/quantum-screenshot-${WAYLAND_DISPLAY##*/}"
+mkdir -m 700 -p "$runtime"
+exec {lock}>"$runtime/lock"
+flock -n "$lock" || exit 0
+
+process_start() {
+    local stat
+    read -r stat < "/proc/$1/stat" || return 1
+    # Después del nombre entre paréntesis, el inicio es el campo 20.
+    set -- ${stat##*) }
+    printf '%s\n' "${20}"
+}
+
+terminate_editor() {
+    /usr/bin/kill --timeout 500 KILL --signal TERM "$1" 2>/dev/null || true
+}
+
+close_editor() {
+    local pid start
+    if [[ -r "$runtime/editor" ]] && read -r pid start < "$runtime/editor" &&
+       [[ $pid =~ ^[1-9][0-9]*$ && $start = "$(process_start "$pid" 2>/dev/null)" ]]; then
+        terminate_editor "$pid"
+    fi
+    rm -f "$runtime/editor"
+}
 
 case "${1:-region}" in
     region)
-        geom="$(slurp -d)" || exit 0
-        qs -c quantum ipc call shell sound screenshot >/dev/null 2>&1 &
-        grim -g "$geom" - | swappy -f - -o "$file"
+        geom="$(slurp -d {lock}>&-)" || exit 0
+        close_editor
+        raw="$(mktemp "$runtime/region.XXXXXXXX.png")"
+        trap 'rm -f -- "$raw"' EXIT
+        grim -g "$geom" "$raw"
+        qs -c quantum ipc call shell sound screenshot {lock}>&- >/dev/null 2>&1 &
+        swappy -f "$raw" -o "$file" {lock}>&- &
+        editor=$!
+        trap 'terminate_editor "$editor"; exit 1' HUP INT TERM
+        if start="$(process_start "$editor" 2>/dev/null)"; then
+            printf '%s %s\n' "$editor" "$start" > "$runtime/editor"
+        fi
+        exec {lock}>&-
+        # Un editor reemplazado termina por señal. Su captura temporal se limpia igual.
+        wait "$editor" || {
+            status=$?
+            [[ $status = 143 || $status = 137 ]] || exit "$status"
+        }
         ;;
     screen)
+        close_editor
         grim "$file"
+        exec {lock}>&-
         qs -c quantum ipc call shell sound screenshot >/dev/null 2>&1 &
         wl-copy < "$file"
         notify-send -a "Capturas" -i "$file" "Captura guardada" "Se copió al portapapeles y está en Imágenes/Capturas"

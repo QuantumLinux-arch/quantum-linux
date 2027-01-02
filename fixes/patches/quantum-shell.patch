@@ -1,0 +1,1676 @@
+diff -ruN a/etc/xdg/quickshell/aurora/ExtraWidgets.qml b/etc/xdg/quickshell/aurora/ExtraWidgets.qml
+--- a/etc/xdg/quickshell/aurora/ExtraWidgets.qml	2027-01-01 06:27:40.000000000 -0800
++++ b/etc/xdg/quickshell/aurora/ExtraWidgets.qml	2027-01-01 17:37:50.302583863 -0800
+@@ -22,6 +22,10 @@
+     readonly property string cfgDir: host ? host.configDir : Quickshell.env("HOME") + "/.config/macwidgets"
+     readonly property bool asleep: false
+     property var stockSymbols: ["AAPL", "NVDA", "^GSPC", "BTC-USD"]
++    // Solo simbolos bursatiles validos de Yahoo Finance (sin &, ?, /, comillas ni ..).
++    readonly property var safeStockSymbols: (Array.isArray(stockSymbols) ? stockSymbols : []).filter(function(s) {
++        return typeof s === "string" && /^(?!.*\.\.)[A-Za-z0-9^][A-Za-z0-9.^=\-]{0,15}$/.test(s);
++    })
+     // data is only fetched for widgets that are on the desktop
+     function wants(type) { return host ? (host.rev >= 0 && host.count(type) > 0) : false; }
+     function comp(type) {
+@@ -34,8 +38,8 @@
+     Process {
+         id: stockProc
+         running: root.wantsStocks
+-        command: ["sh", "-c", "for s in \"$@\"; do curl -s --max-time 8 -A 'Mozilla/5.0' -G \"https://query1.finance.yahoo.com/v8/finance/chart/$s\" -d range=1d -d interval=15m "
+-            + "| jq -c --arg s \"$s\" '{s: $s, name: (.chart.result[0].meta.shortName // $s), p: .chart.result[0].meta.regularMarketPrice, pc: .chart.result[0].meta.chartPreviousClose, c: [.chart.result[0].indicators.quote[0].close[] | select(. != null)]}' 2>/dev/null; sleep 0.3; done", "sh"].concat(root.stockSymbols)
++        command: ["sh", "-c", "for s in \"$@\"; do curl -s --max-time 8 --max-filesize 500000 -A 'Mozilla/5.0' -G \"https://query1.finance.yahoo.com/v8/finance/chart/$s\" -d range=1d -d interval=15m "
++            + "| jq -c --arg s \"$s\" '{s: $s, name: (.chart.result[0].meta.shortName // $s), p: .chart.result[0].meta.regularMarketPrice, pc: .chart.result[0].meta.chartPreviousClose, c: [.chart.result[0].indicators.quote[0].close[] | select(. != null)]}' 2>/dev/null; sleep 0.3; done", "sh"].concat(root.safeStockSymbols)
+         stdout: StdioCollector {
+             onStreamFinished: {
+                 var m = {}, l = text.split("\n");
+@@ -694,7 +698,7 @@
+         Item {
+             readonly property var ctx: parent ? parent.ctx : null
+             readonly property bool med: ctx && ctx.size !== "s"
+-            readonly property var syms: root.stockSymbols
++            readonly property var syms: root.safeStockSymbols
+             function chg(q) { return q && q.pc ? (q.p - q.pc) / q.pc * 100 : 0; }
+             function col(q) { return ctx && ctx.mono ? ctx.fg : (chg(q) >= 0 ? "#30D158" : "#FF453A"); }
+             // small: first symbol, big
+@@ -704,7 +708,7 @@
+                 spacing: 2
+                 readonly property var q: root.stocks[syms[0]]
+                 Text { text: syms[0]; color: ctx ? ctx.fg : "white"; font.family: Fonts.forWeight(Font.Bold, root.fam); font.pixelSize: 16; font.weight: Font.Bold }
+-                Text { width: parent.width; elide: Text.ElideRight; text: parent.q ? parent.q.name : I18n.tr("Loading…"); color: ctx ? ctx.fg2 : "white"; font.family: root.fam; font.pixelSize: 11 }
++                Text { width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; text: parent.q ? parent.q.name : I18n.tr("Loading…"); color: ctx ? ctx.fg2 : "white"; font.family: root.fam; font.pixelSize: 11 }
+                 Spark { width: parent.width; height: 52; values: parent.q ? parent.q.c : []; base: parent.q ? parent.q.pc : 0; color: parent.parent.col(parent.q) }
+                 Text { text: parent.q ? parent.q.p.toFixed(2) : "--"; color: ctx ? ctx.fg : "white"; font.family: Fonts.forWeight(Font.DemiBold, root.fam); font.pixelSize: 18; font.weight: Font.DemiBold }
+                 Text { text: parent.q ? (parent.parent.chg(parent.q) >= 0 ? "+" : "") + parent.parent.chg(parent.q).toFixed(2) + "%" : ""; color: parent.parent.col(parent.q); font.family: Fonts.forWeight(Font.DemiBold, root.fam); font.pixelSize: 12; font.weight: Font.DemiBold }
+@@ -723,7 +727,7 @@
+                         Column {
+                             width: 110; anchors.verticalCenter: parent.verticalCenter
+                             Text { text: syms[index]; color: ctx ? ctx.fg : "white"; font.family: Fonts.forWeight(Font.Bold, root.fam); font.pixelSize: 13; font.weight: Font.Bold }
+-                            Text { width: 110; elide: Text.ElideRight; text: q ? q.name : ""; color: ctx ? ctx.fg2 : "white"; font.family: root.fam; font.pixelSize: 10 }
++                            Text { width: 110; elide: Text.ElideRight; textFormat: Text.PlainText; text: q ? q.name : ""; color: ctx ? ctx.fg2 : "white"; font.family: root.fam; font.pixelSize: 10 }
+                         }
+                         Spark { x: 118; width: parent.width - 118 - 96; height: 24; anchors.verticalCenter: parent.verticalCenter; values: q ? q.c : []; base: q ? q.pc : 0; color: col(q) }
+                         Column {
+diff -ruN a/etc/xdg/quickshell/aurora/MacBar.qml b/etc/xdg/quickshell/aurora/MacBar.qml
+--- a/etc/xdg/quickshell/aurora/MacBar.qml	2027-01-01 06:27:40.000000000 -0800
++++ b/etc/xdg/quickshell/aurora/MacBar.qml	2027-01-01 17:37:50.304023060 -0800
+@@ -1795,6 +1795,7 @@
+             Text {
+                 width: parent.width
+                 text: nb.urgency === 2 ? I18n.tr("TIME SENSITIVE") : nb.app
++                textFormat: Text.PlainText
+                 horizontalAlignment: /[\u0590-\u08ff]/.test(text) ? Text.AlignRight : Text.AlignLeft
+                 visible: text !== ""
+                 color: nb.urgency === 2 ? nb.t.fg2 : nb.t.fg
+@@ -1806,6 +1807,7 @@
+             Text {
+                 width: parent.width
+                 text: nb.summary
++                textFormat: Text.PlainText
+                 horizontalAlignment: /[\u0590-\u08ff]/.test(text) ? Text.AlignRight : Text.AlignLeft
+                 visible: text !== ""
+                 color: nb.t.fg
+@@ -1815,6 +1817,7 @@
+             Text {
+                 width: parent.width
+                 text: nb.body
++                textFormat: Text.PlainText
+                 horizontalAlignment: /[\u0590-\u08ff]/.test(text) ? Text.AlignRight : Text.AlignLeft
+                 visible: text !== ""
+                 color: nb.t.fg
+@@ -3223,7 +3226,7 @@
+         const themed = source.startsWith("image://icon/");
+         const icon = themed ? source.slice(13).trim() : source;
+         if (icon.startsWith("/")) return root.fileUrl(icon);
+-        if (!themed && /^(?:file:\/\/\/|qrc:\/|https?:\/\/|image:\/\/[^/]+\/)[^\s?#]/.test(icon)) return icon;
++        if (!themed && /^(?:file:\/\/\/|qrc:\/|image:\/\/[^/]+\/)[^\s?#]/.test(icon)) return icon;
+         const key = themed ? icon.split("?")[0].trim() : icon;
+         if (key && !/[/\\:\x00-\x1f]/.test(key)) {
+             if (themed) return source;
+@@ -4232,7 +4235,8 @@
+         if (n.urgency === NotificationUrgency.Critical) urg = 2;
+         else if (n.urgency === NotificationUrgency.Low) urg = 0;
+         var rec = {
+-            nid: id, app: n.appName || "", summary: n.summary || "", body: n.body || "",
++            nid: id, app: String(n.appName || "").slice(0, 200), summary: String(n.summary || "").slice(0, 1000),
++            body: String(n.body || "").slice(0, 4000),
+             icon: ic || "", urgency: urg, time: Date.now(),
+             timeout: n.expireTimeout > 0 ? Math.round(n.expireTimeout * 1000) : 0
+         };
+@@ -4253,8 +4257,10 @@
+         // apps that update a notification in place (progress, now playing…): push the new text into the popup and
+         // the history, the popup then blur-morphs to it
+         function upd(role, val) {
+-            var i = notifIndex(notifToasts, id); if (i >= 0) notifToasts.setProperty(i, role, val || "");
+-            var j = notifIndex(notifHist, id); if (j >= 0) notifHist.setProperty(j, role, val || "");
++            var lim = role === "body" ? 4000 : (role === "summary" ? 1000 : 200);
++            var v = String(val || "").slice(0, lim);
++            var i = notifIndex(notifToasts, id); if (i >= 0) notifToasts.setProperty(i, role, v);
++            var j = notifIndex(notifHist, id); if (j >= 0) notifHist.setProperty(j, role, v);
+         }
+         try { n.summaryChanged.connect(function () { upd("summary", n.summary); }); } catch (e) {}
+         try { n.bodyChanged.connect(function () { upd("body", n.body); }); } catch (e) {}
+@@ -7047,7 +7053,7 @@
+                                     width: parent.width; height: 30
+                                     Rectangle { anchors.fill:parent; radius:8; color:connMa.containsMouse?pp.hover:"transparent" }
+                                     Glyph { x:8; anchors.verticalCenter:parent.verticalCenter; width:14; height:14; kind:modelData.type==="vpn"?"lock":"wifi"; color:pp.fg }
+-                                    Text { x:30; anchors.verticalCenter:parent.verticalCenter; width:parent.width-42; elide:Text.ElideRight; text:modelData.name+(modelData.active?I18n.tr(" · Connected"):""); color:pp.fg; font.family: root.fontForWeight(Font.Normal, pp.fam); font.weight: (pp === ccPal ? Font.DemiBold : Font.Normal); font.pixelSize:12 }
++                                    Text { x:30; anchors.verticalCenter:parent.verticalCenter; width:parent.width-42; elide:Text.ElideRight; textFormat: Text.PlainText; text:modelData.name+(modelData.active?I18n.tr(" · Connected"):""); color:pp.fg; font.family: root.fontForWeight(Font.Normal, pp.fam); font.weight: (pp === ccPal ? Font.DemiBold : Font.Normal); font.pixelSize:12 }
+                                     MouseArea { id:connMa; anchors.fill:parent; hoverEnabled:true; onClicked:root.toggleConnection(modelData) }
+                                 }
+                             }
+@@ -7120,6 +7126,7 @@
+                                                 anchors.verticalCenter: parent.verticalCenter
+                                                 width: parent.width - 30 - 96
+                                                 elide: Text.ElideRight
++                                                textFormat: Text.PlainText
+                                                 text: nr.modelData.ssid
+                                                 color: wma.containsMouse ? "white" : pp.fg
+                                                 font.family: root.fontForWeight((nr.modelData.inUse ? Font.DemiBold : Font.Normal), pp.fam); font.pixelSize: 13
+@@ -7469,6 +7476,7 @@
+                                             anchors.verticalCenter: parent.verticalCenter
+                                             width: parent.width - 30 - 100
+                                             elide: Text.ElideRight
++                                            textFormat: Text.PlainText
+                                             text: devRow.modelData.name || devRow.modelData.mac
+                                             color: bma.containsMouse ? "white" : pp.fg
+                                             font.family: root.fontForWeight((devRow.modelData.connected ? Font.DemiBold : Font.Normal), pp.fam); font.pixelSize: 13
+@@ -8189,6 +8197,7 @@
+                                 spacing: 1
+                                 Text {
+                                     width: parent.width; elide: Text.ElideRight
++                                    textFormat: Text.PlainText
+                                     text: np.pl && np.pl.trackTitle ? np.pl.trackTitle : I18n.tr("Now Playing")
+                                     color: np.pl ? ccPal.fg : ccPal.fg2
+                                     font.family: Fonts.forWeight(Font.DemiBold, root.boldFontFamily); font.pixelSize: 13; font.weight: Font.DemiBold
+@@ -8196,6 +8205,7 @@
+                                 Text {
+                                     visible: np.pl !== null && np.pl !== undefined
+                                     width: parent.width; elide: Text.ElideRight
++                                    textFormat: Text.PlainText
+                                     text: np.pl && np.pl.trackArtist ? np.pl.trackArtist : ""
+                                     color: ccPal.fg2; font.family: Fonts.forWeight(Font.DemiBold, root.boldFontFamily); font.weight: Font.DemiBold; font.pixelSize: 12
+                                 }
+diff -ruN a/etc/xdg/quickshell/aurora/MacDock.qml b/etc/xdg/quickshell/aurora/MacDock.qml
+--- a/etc/xdg/quickshell/aurora/MacDock.qml	2027-01-01 06:27:40.000000000 -0800
++++ b/etc/xdg/quickshell/aurora/MacDock.qml	2027-01-01 17:37:50.306461221 -0800
+@@ -983,7 +983,7 @@
+                     sourceComponent: Item {
+                         id: sbg
+                         readonly property real m: sbLd.pillM
+-                        readonly property var pillSrc: pillSes          // exposed for the back / forward pill (ids inside don't escape)
++                        readonly property var pillSrc: sbPillSes          // exposed for the back / forward pill (ids inside don't escape)
+                         Item {
+                             id: prefsBackdrop
+                             parent: frame
+@@ -1011,7 +1011,7 @@
+                             }
+                         }
+                         ShaderEffectSource {
+-                            id: pillSes
++                            id: sbPillSes
+                             sourceItem: prefsBackdrop
+                             hideSource: true
+                             live: true
+@@ -1252,7 +1252,7 @@
+                             height: 34
+                             radius: 8
+                             color: sel ? (prefsWindow.active ? pal.accent : pal.selInactive)
+-                                       : (navMa.containsMouse ? pal.hover : "transparent")
++                                       : (navRowMa.containsMouse ? pal.hover : "transparent")
+ 
+                             SGlyph {
+ 
+@@ -1273,7 +1273,7 @@
+                                 font.pixelSize: 14
+                             }
+                             MouseArea {
+-                                id: navMa
++                                id: navRowMa
+                                 anchors.fill: parent
+                                 hoverEnabled: true
+                                 onClicked: prefsWindow.go(navRow.modelData)
+diff -ruN a/etc/xdg/quickshell/aurora/MacWidgets.qml b/etc/xdg/quickshell/aurora/MacWidgets.qml
+--- a/etc/xdg/quickshell/aurora/MacWidgets.qml	2027-01-01 06:27:40.000000000 -0800
++++ b/etc/xdg/quickshell/aurora/MacWidgets.qml	2027-01-01 17:37:50.309023073 -0800
+@@ -36,6 +36,8 @@
+     readonly property string fontFamily: dock ? dock.fontFamily : "Open Runde"
+     readonly property string boldFontFamily: hub && hub.boldFontFamily ? hub.boldFontFamily : "Open Runde Semibold"
+     readonly property string configDir: Quickshell.env("HOME") + "/.config/macwidgets"
++    // Ruta real del script de letras (junto a este QML en /etc/xdg/quickshell/aurora)
++    readonly property string lyricsScript: decodeURIComponent(String(Qt.resolvedUrl("genius-lyrics.py")).replace(/^file:\/\//, ""))
+ 
+     // Liquid Glass look = the Appearance sliders (Translucency / Blur / Liquid strength) of the Dock + Menu Bar
+     readonly property real glassOpacity: dock ? dock.glassOpacity : 0.42
+@@ -385,9 +387,10 @@
+         lrcProc.running = true;
+     }
+     function parseLrc(txt) {
+-        var out = [], lines = String(txt).split(/\r?\n/);
+-        for (var i = 0; i < lines.length; i++) {
+-            var line = lines[i], re = /\[(\d+):(\d+(?:\.\d+)?)\]/g, times = [], m;
++        var out = [], lines = String(txt).slice(0, 600000).split(/\r?\n/);
++        var total = Math.min(lines.length, 5000);
++        for (var i = 0; i < total; i++) {
++            var line = lines[i].slice(0, 1000), re = /\[(\d+):(\d+(?:\.\d+)?)\]/g, times = [], m;
+             while ((m = re.exec(line)) !== null) times.push(parseInt(m[1]) * 60 + parseFloat(m[2]));
+             if (times.length === 0) continue;
+             var text = line.replace(/\[[^\]]*\]/g, "").trim();
+@@ -423,15 +426,15 @@
+         id: lrcProc
+         command: ["sh", "-c",
+             "UA='macshell-widgets (quickshell)'; "
+-            + "r=$(curl -fsS --max-time 8 -A \"$UA\" -G https://lrclib.net/api/get --data-urlencode \"track_name=$1\" --data-urlencode \"artist_name=$2\" "
++            + "r=$(curl -fsS --max-time 8 --max-filesize 1048576 -A \"$UA\" -G https://lrclib.net/api/get --data-urlencode \"track_name=$1\" --data-urlencode \"artist_name=$2\" "
+             + "--data-urlencode \"album_name=$3\" -d \"duration=$4\" 2>/dev/null "
+-            + "|| curl -fsS --max-time 8 -A \"$UA\" -G https://lrclib.net/api/search --data-urlencode \"q=$2 $1\" 2>/dev/null || true); "
++            + "|| curl -fsS --max-time 8 --max-filesize 1048576 -A \"$UA\" -G https://lrclib.net/api/search --data-urlencode \"q=$2 $1\" 2>/dev/null || true); "
+             + "if printf '%s' \"$r\" | jq -e 'if type == \"array\" then any(.[]; (.syncedLyrics // \"\") != \"\") else (.syncedLyrics // \"\") != \"\" end' >/dev/null 2>&1; then printf '%s' \"$r\"; exit 0; fi; "
+-            + "g=$(python3 \"$HOME/.config/quickshell/MacShell/genius-lyrics.py\" \"$2\" \"$1\" \"$HOME/.cache/macshell/lyrics\" 2>/dev/null || true); "
++            + "g=$(python3 \"$5\" \"$2\" \"$1\" \"$HOME/.cache/macshell/lyrics\" 2>/dev/null || true); "
+             + "gp=$(printf '%s' \"$g\" | jq -r '.plain // empty' 2>/dev/null); "
+             + "if [ -n \"$gp\" ]; then jq -nc --arg p \"$gp\" '{plainLyrics:$p}'; "
+             + "elif [ -n \"$r\" ]; then printf '%s' \"$r\"; else printf '{}'; fi",
+-            "sh", root.lrcTitle, root.lrcArtist, root.lrcAlbum, root.lrcDur]
++            "sh", root.lrcTitle, root.lrcArtist, root.lrcAlbum, root.lrcDur, root.lyricsScript]
+         stdout: StdioCollector {
+             onStreamFinished: {
+                 if (root.lyricsReqKey !== root.trackKey) {            // the song changed while we were asking
+@@ -439,6 +442,7 @@
+                     Qt.callLater(root.fetchLyrics);
+                     return;
+                 }
++                if (text.length > 600_000) { root.lyricsState = "none"; return; }
+                 root.applyLyrics(text);
+             }
+         }
+@@ -515,8 +519,8 @@
+     Process {
+         id: locProc
+         command: ["sh", "-c",
+-            "o=$(curl -fsS --max-time 8 https://ipwho.is/ 2>/dev/null); "
+-            + "case \"$o\" in *'\"latitude\"'*) printf '%s' \"$o\";; *) curl -fsS --max-time 8 https://ipapi.co/json/;; esac"]
++            "o=$(curl -fsS --max-time 8 --max-filesize 300000 https://ipwho.is/ 2>/dev/null); "
++            + "case \"$o\" in *'\"latitude\"'*) printf '%s' \"$o\";; *) curl -fsS --max-time 8 --max-filesize 300000 https://ipapi.co/json/;; esac"]
+         stdout: StdioCollector {
+             onStreamFinished: {
+                 try {
+@@ -533,7 +537,7 @@
+     // a city typed in Settings
+     Process {
+         id: geoProc
+-        command: ["curl", "-fsS", "--max-time", "8", "-G", "https://geocoding-api.open-meteo.com/v1/search",
++        command: ["curl", "-fsS", "--max-time", "8", "--max-filesize", "300000", "-G", "https://geocoding-api.open-meteo.com/v1/search",
+                   "--data-urlencode", "name=" + root.cityName.trim(), "-d", "count=1", "-d", "language=en", "-d", "format=json"]
+         stdout: StdioCollector {
+             onStreamFinished: {
+@@ -549,7 +553,7 @@
+     }
+     Process {
+         id: wxProc
+-        command: ["curl", "-fsS", "--max-time", "10", "-G", "https://api.open-meteo.com/v1/forecast",
++        command: ["curl", "-fsS", "--max-time", "10", "--max-filesize", "500000", "-G", "https://api.open-meteo.com/v1/forecast",
+                   "-d", "latitude=" + root.wxLat, "-d", "longitude=" + root.wxLon,
+                   "-d", "current=temperature_2m,weather_code,is_day",
+                   "-d", "hourly=temperature_2m,weather_code,is_day",
+diff -ruN a/etc/xdg/quickshell/aurora/MarqueeText.qml b/etc/xdg/quickshell/aurora/MarqueeText.qml
+--- a/etc/xdg/quickshell/aurora/MarqueeText.qml	2027-01-01 06:27:40.000000000 -0800
++++ b/etc/xdg/quickshell/aurora/MarqueeText.qml	2027-01-01 17:37:50.309652322 -0800
+@@ -24,6 +24,7 @@
+     Text {
+         id: probe
+         visible: false
++        textFormat: Text.PlainText
+         text: m.text
+         font.family: m.fam
+         font.pixelSize: m.pixelSize
+@@ -40,6 +41,7 @@
+             spacing: m.gap
+             Text {
+                 text: m.text
++                textFormat: Text.PlainText
+                 color: m.color
+                 height: strip.height
+                 verticalAlignment: Text.AlignVCenter
+@@ -50,6 +52,7 @@
+             Text {
+                 visible: m.overflow
+                 text: m.text
++                textFormat: Text.PlainText
+                 color: m.color
+                 height: strip.height
+                 verticalAlignment: Text.AlignVCenter
+diff -ruN a/etc/xdg/quickshell/aurora/PlayerWidget.qml b/etc/xdg/quickshell/aurora/PlayerWidget.qml
+--- a/etc/xdg/quickshell/aurora/PlayerWidget.qml	2027-01-01 06:27:40.000000000 -0800
++++ b/etc/xdg/quickshell/aurora/PlayerWidget.qml	2027-01-01 17:37:50.309775611 -0800
+@@ -427,6 +427,7 @@
+             layer.effect: MultiEffect { blurEnabled: true; blurMax: 24; blur: Math.min(1, (1 - titleItem.opacity) * 0.9) }
+             verticalAlignment: Text.AlignVCenter
+             text: w.shownTitle
++            textFormat: Text.PlainText
+             elide: Text.ElideRight
+             color: w.fg
+             font.family: Fonts.forWeight(Font.DemiBold, w.fam)
+@@ -542,6 +543,7 @@
+                         width: parent.width
+                         anchors.verticalCenter: parent.verticalCenter
+                         text: ln.modelData.text !== "" ? ln.modelData.text : "\u266A"
++                        textFormat: Text.PlainText
+                         wrapMode: Text.Wrap
+                         color: w.fg
+                         font.family: Fonts.forWeight(Font.Bold, w.fam)
+diff -ruN a/etc/xdg/quickshell/aurora/WeatherWidget.qml b/etc/xdg/quickshell/aurora/WeatherWidget.qml
+--- a/etc/xdg/quickshell/aurora/WeatherWidget.qml	2027-01-01 06:27:40.000000000 -0800
++++ b/etc/xdg/quickshell/aurora/WeatherWidget.qml	2027-01-01 17:37:50.309931122 -0800
+@@ -263,6 +263,7 @@
+         spacing: 4 * w.s
+         Text {
+             id: cityText
++            textFormat: Text.PlainText
+             text: w.city
+             width: Math.min(implicitWidth, 158 * w.s - 2 * w.pad - (w.located ? 14 * w.s : 0))
+             elide: Text.ElideRight
+diff -ruN a/etc/xdg/quickshell/aurora/assets/about-info.sh b/etc/xdg/quickshell/aurora/assets/about-info.sh
+--- a/etc/xdg/quickshell/aurora/assets/about-info.sh	2027-01-01 06:27:40.000000000 -0800
++++ b/etc/xdg/quickshell/aurora/assets/about-info.sh	2027-01-01 17:37:50.310066845 -0800
+@@ -96,7 +96,7 @@
+ printf 'osid=%s\n' "${ID:-linux}"
+ home_url="${HOME_URL:-https://www.kernel.org}"
+ case "$home_url" in
+-    https://github.com/quantum-linux|https://github.com/Quantum Shell-Linux)
++    https://github.com/quantum-linux|https://github.com/QuantumLinux-arch/quantum-shell)
+         home_url="https://quantumlinux-arch.github.io/"
+         ;;
+ esac
+diff -ruN a/etc/xdg/quickshell/aurora/assets/check-update.sh b/etc/xdg/quickshell/aurora/assets/check-update.sh
+--- a/etc/xdg/quickshell/aurora/assets/check-update.sh	2027-01-01 06:27:40.000000000 -0800
++++ b/etc/xdg/quickshell/aurora/assets/check-update.sh	2027-01-01 17:37:50.310186266 -0800
+@@ -26,7 +26,7 @@
+ # así que no se pregunta al GitHub de MacShell.
+ if [ "$QUANTUM_AURORA" = 1 ]; then v=$(cat "$ROOT/VERSION" 2>/dev/null); out uptodate "$v" "$v" "https://quantumlinux-arch.github.io"; fi
+ command -v curl >/dev/null 2>&1 || out error "" "" "https://github.com/$REPO"
+-CURL="curl -fsSL --retry 2 --retry-delay 1 --max-time 15"
++CURL="curl -fsSL --retry 2 --retry-delay 1 --max-time 15 --max-filesize 1048576"
+ 
+ # installed version: the VERSION file of the running shell, else what the installer remembered
+ cur=""
+diff -ruN a/etc/xdg/quickshell/aurora/genius-lyrics.py b/etc/xdg/quickshell/aurora/genius-lyrics.py
+--- a/etc/xdg/quickshell/aurora/genius-lyrics.py	2027-01-01 06:27:40.000000000 -0800
++++ b/etc/xdg/quickshell/aurora/genius-lyrics.py	2027-01-01 17:37:50.310453754 -0800
+@@ -64,6 +64,19 @@
+     t = re.sub(r' - .*$', '', t)
+     return t.strip()
+ 
++def _song_url(song_path):
++    """URL de la cancion solo si apunta de verdad a genius.com (evita saltos de host)."""
++    if not isinstance(song_path, str) or not song_path.startswith("/") or song_path.startswith("//"):
++        return ""
++    if "\\" in song_path or any(ord(c) < 0x20 for c in song_path):
++        return ""
++    url = "https://genius.com" + song_path
++    parts = urllib.parse.urlsplit(url)
++    if parts.scheme != "https" or parts.hostname != "genius.com" or parts.username or parts.password:
++        return ""
++    return url
++
++
+ def fetch_genius_lyrics(artist, title, cache_dir):
+     os.makedirs(cache_dir, exist_ok=True)
+     cache_key = re.sub(r'[^a-zA-Z0-9]', '_', f"{artist}_{title}".lower())[:32]
+@@ -86,7 +99,10 @@
+     try:
+         req = urllib.request.Request(search_url, headers=headers)
+         with urllib.request.urlopen(req, timeout=7) as resp:
+-            data = json.loads(resp.read().decode("utf-8", "ignore"))
++            raw_json = resp.read(1024 * 1024 + 1)
++            if len(raw_json) > 1024 * 1024:
++                return None
++            data = json.loads(raw_json.decode("utf-8", "ignore"))
+ 
+         song_path = None
+         sections = data.get("response", {}).get("sections", [])
+@@ -100,10 +116,15 @@
+         if not song_path:
+             return None
+ 
+-        song_url = f"https://genius.com{song_path}"
++        song_url = _song_url(song_path)
++        if not song_url:
++            return None
+         req_page = urllib.request.Request(song_url, headers=headers)
+         with urllib.request.urlopen(req_page, timeout=8) as page_resp:
+-            html = page_resp.read().decode("utf-8", "ignore")
++            raw_html = page_resp.read(2 * 1024 * 1024 + 1)
++            if len(raw_html) > 2 * 1024 * 1024:
++                return None
++            html = raw_html.decode("utf-8", "ignore")
+ 
+         parser = GeniusLyricsParser()
+         parser.feed(html)
+@@ -115,7 +136,7 @@
+             if containers:
+                 raw = "\n".join(containers)
+                 raw = re.sub(r'<br\s*/?>', '\n', raw)
+-                raw = re.sub(r'<[^>]+>', '', raw)
++                raw = re.sub(r'<[^>]{0,512}>', '', raw[:200000])
+                 lyrics_text = raw.strip()
+ 
+         if lyrics_text and len(lyrics_text) >= 20:
+diff -ruN a/etc/xdg/quickshell/quantum/components/IconButton.qml b/etc/xdg/quickshell/quantum/components/IconButton.qml
+--- a/etc/xdg/quickshell/quantum/components/IconButton.qml	2027-01-01 06:27:40.000000000 -0800
++++ b/etc/xdg/quickshell/quantum/components/IconButton.qml	2027-01-01 17:37:50.310576241 -0800
+@@ -17,6 +17,15 @@
+     implicitHeight: 36
+     radius: height / 2
+     color: active ? Theme.primary : area.containsMouse ? Theme.alpha(Theme.fg, 0.10) : "transparent"
++    border.width: activeFocus ? 2 : 0
++    border.color: Theme.primary
++    activeFocusOnTab: true
++    Accessible.role: Accessible.Button
++    Accessible.name: tooltip !== "" ? tooltip : (icon !== "" ? icon : "Botón")
++    Accessible.description: tooltip
++    Accessible.onPressAction: root.clicked()
++    Keys.onReturnPressed: root.clicked()
++    Keys.onSpacePressed: root.clicked()
+ 
+     Behavior on color { ColorAnimation { duration: Theme.animFast } }
+ 
+diff -ruN a/etc/xdg/quickshell/quantum/components/PillButton.qml b/etc/xdg/quickshell/quantum/components/PillButton.qml
+--- a/etc/xdg/quickshell/quantum/components/PillButton.qml	2027-01-01 06:27:40.000000000 -0800
++++ b/etc/xdg/quickshell/quantum/components/PillButton.qml	2027-01-01 17:37:50.310880921 -0800
+@@ -18,6 +18,14 @@
+     implicitHeight: 40
+     radius: height / 2
+     opacity: enabled_ ? 1 : 0.45
++    activeFocusOnTab: enabled_
++    border.width: activeFocus ? 2 : 0
++    border.color: Theme.primary
++    Accessible.role: Accessible.Button
++    Accessible.name: text !== "" ? text : (icon !== "" ? icon : "Botón")
++    Accessible.onPressAction: if (root.enabled_) root.clicked()
++    Keys.onReturnPressed: if (root.enabled_) root.clicked()
++    Keys.onSpacePressed: if (root.enabled_) root.clicked()
+     color: primary ? (area.containsMouse ? Qt.lighter(Theme.primaryContainer, 1.12) : Theme.primaryContainer)
+          : danger && area.containsMouse ? Theme.alpha(Theme.error, 0.18)
+          : area.containsMouse ? Theme.surfaceHighest : Theme.surfaceHigh
+diff -ruN a/etc/xdg/quickshell/quantum/components/Txt.qml b/etc/xdg/quickshell/quantum/components/Txt.qml
+--- a/etc/xdg/quickshell/quantum/components/Txt.qml	2027-01-01 06:27:40.000000000 -0800
++++ b/etc/xdg/quickshell/quantum/components/Txt.qml	2027-01-01 17:37:50.311043375 -0800
+@@ -2,6 +2,9 @@
+ import qs.services
+ 
+ Text {
++    // Texto plano: los nombres remotos (SSID, Bluetooth, MPRIS, notificaciones)
++    // no deben interpretarse como HTML enriquecido (evita <img> y suplantacion).
++    textFormat: Text.PlainText
+     font.family: Theme.font
+     font.pixelSize: Theme.textNormal
+     color: Theme.fg
+diff -ruN a/etc/xdg/quickshell/quantum/modules/Background.qml b/etc/xdg/quickshell/quantum/modules/Background.qml
+--- a/etc/xdg/quickshell/quantum/modules/Background.qml	2027-01-01 06:27:40.000000000 -0800
++++ b/etc/xdg/quickshell/quantum/modules/Background.qml	2027-01-01 17:18:04.752110500 -0800
+@@ -1,11 +1,11 @@
+ import QtQuick
+ import QtQuick.Effects
+-import QtMultimedia
+ import Quickshell
+ import Quickshell.Services.UPower
+ import Quickshell.Wayland
+ import qs.services
+ import qs.components
++import "desktop"
+ 
+ // Fondo de pantalla en cada monitor. Al cambiarlo, el nuevo se revela con un
+ // círculo que crece desde el centro, con un anillo de luz en el borde.
+@@ -47,8 +47,26 @@
+         readonly property bool hasOutput: Wm.screens.includes(modelData)
+         screen: hasOutput ? modelData : null
+         visible: hasOutput
++        readonly property bool isPrimary: modelData === Wm.firstScreen
++        readonly property bool deskActive: hasOutput && isPrimary && Parts.desk !== "aurora"
++        readonly property bool deskNeedsKbd: deskActive && !Wm.fullscreenOn(modelData)
++                                             && (Settings.appearance.desktopWidgets ?? []).some(x => x.type === "notes")
++        // Reserva de barra superior y dock para que los íconos del escritorio respeten exactamente el área útil.
++        readonly property bool topBarOn: Parts.top === "caelestial" && Settings.layout.style !== "single"
++                                         && Settings.dock.position !== "top" && !(Settings.layout.topBar.autohide ?? false)
++        readonly property int topBarH: topBarOn ? (Settings.layout.topBar.floating ? 54 : 46)
++                                     : (Parts.top === "nimbus" || Parts.top === "serpantium") ? 48 : 0
++        readonly property bool dockShown: Parts.dock === "quantum" && !Settings.dock.autohide
++        readonly property int dockBarH: Math.round(56 * Theme.dockScale)
++        readonly property bool dockFloat: Settings.dock.shape === "attached" ? false
++                                        : (Settings.dock.shape === "floating" || Settings.dock.shape === "dock" || Settings.dock.floating)
++        readonly property int dockReserve: dockShown ? (dockBarH + (dockFloat ? 14 : 0)) : 0
++        readonly property int topReserve: topBarH + (Settings.dock.position === "top" ? dockReserve : 0)
++        readonly property int bottomReserve: Settings.dock.position === "top" ? 0 : dockReserve
++
+         WlrLayershell.layer: WlrLayer.Background
+         WlrLayershell.namespace: "quantum-background"
++        WlrLayershell.keyboardFocus: deskNeedsKbd ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+         exclusionMode: ExclusionMode.Ignore
+         anchors { top: true; bottom: true; left: true; right: true }
+         color: Theme.surface
+@@ -76,14 +94,17 @@
+         // Se crea un reproductor NUEVO por cada fondo (Repeater con la ruta como modelo): antes se reutilizaba
+         // el mismo y, si el anterior estaba en pausa (ventana maximizada, Modo juego…) o el cambio de archivo
+         // lo detenía, el nuevo nunca arrancaba y solo se veía la imagen fija.
++        // El video se carga desde BackgroundVideo.qml para no importar QtMultimedia con fondos fijos.
+         Repeater {
+             id: animRep
+             model: win.anim && !win.live ? [win.wall] : []
+             Loader {
+                 id: animLayer
+                 required property string modelData
++                readonly property bool isVid: Settings.isVideo(modelData)
+                 anchors.fill: parent
+-                sourceComponent: Settings.isVideo(modelData) ? videoC : gifC
++                source: isVid ? Qt.resolvedUrl("BackgroundVideo.qml") : ""
++                sourceComponent: isVid ? null : gifC
+                 property bool ready: false
+                 property int tries: 0
+                 opacity: ready && !win.revealing ? 1 : 0
+@@ -94,6 +115,25 @@
+                     tries++; ready = false; active = false; retryT.restart();
+                 }
+                 Timer { id: retryT; interval: 1200; onTriggered: animLayer.active = true }
++                Binding {
++                    target: animLayer.item
++                    property: "sourceUrl"
++                    value: win.fileUrl(animLayer.modelData)
++                    when: animLayer.isVid && animLayer.status === Loader.Ready
++                }
++                Binding {
++                    target: animLayer.item
++                    property: "hold"
++                    value: win.paused
++                    when: animLayer.isVid && animLayer.status === Loader.Ready
++                }
++                Connections {
++                    target: animLayer.isVid ? animLayer.item : null
++                    function onReadyChanged(): void {
++                        if (animLayer.item && animLayer.item.ready) animLayer.ready = true;
++                    }
++                    function onFailed(): void { animLayer.retry(); }
++                }
+             }
+         }
+         // ruta → URL de archivo (los nombres con #, % o ? rompían «file://» + ruta)
+@@ -101,24 +141,6 @@
+             return "file://" + p.replace(/%/g, "%25").replace(/#/g, "%23").replace(/\?/g, "%3F");
+         }
+         Component {
+-            id: videoC
+-            Video {
+-                id: vid
+-                readonly property var host: parent
+-                source: win.fileUrl(host.modelData)
+-                fillMode: VideoOutput.PreserveAspectCrop
+-                loops: MediaPlayer.Infinite
+-                muted: true
+-                autoPlay: false
+-                readonly property bool hold: win.paused
+-                onHoldChanged: hold ? pause() : play()
+-                // arranca explícitamente al crearse (y se pausa enseguida si no se ve: así queda el primer cuadro listo)
+-                Component.onCompleted: { play(); if (hold) Qt.callLater(pause); }
+-                onPlaybackStateChanged: if (playbackState === MediaPlayer.PlayingState) host.ready = true
+-                onErrorOccurred: if (host && typeof host.retry === "function") host.retry()
+-            }
+-        }
+-        Component {
+             id: gifC
+             AnimatedImage {
+                 readonly property var host: parent
+@@ -282,5 +304,25 @@
+                          && Settings.windows.animations !== "none" && !win.onBattery && !Shell.locked
+             }
+         }
++
++        // Íconos y widgets del escritorio dentro del mismo PanelWindow de fondo
++        // (evita duplicar una segunda superficie/FBO fullscreen de ~60 MiB).
++        Loader {
++            id: deskLoader
++            active: win.deskActive
++            z: 10
++            anchors.left: parent.left
++            anchors.right: parent.right
++            anchors.top: parent.top
++            anchors.bottom: parent.bottom
++            anchors.topMargin: win.topReserve
++            anchors.bottomMargin: win.bottomReserve
++            sourceComponent: Component {
++                DesktopIcons {
++                    anchors.fill: parent
++                    screen: win.modelData
++                }
++            }
++        }
+     }
+ }
+diff -ruN a/etc/xdg/quickshell/quantum/modules/BackgroundVideo.qml b/etc/xdg/quickshell/quantum/modules/BackgroundVideo.qml
+--- a/etc/xdg/quickshell/quantum/modules/BackgroundVideo.qml	1969-12-31 16:00:00.000000000 -0800
++++ b/etc/xdg/quickshell/quantum/modules/BackgroundVideo.qml	2027-01-01 17:37:50.311923139 -0800
+@@ -0,0 +1,24 @@
++import QtQuick
++import QtMultimedia
++
++// Cargado bajo demanda desde Background.qml solo cuando el fondo es un video,
++// para no mapear QtMultimedia/FFmpeg en sesiones con fondo estático.
++Video {
++    id: vid
++
++    property string sourceUrl: ""
++    property bool hold: false
++    readonly property bool ready: playbackState === MediaPlayer.PlayingState
++    signal failed()
++
++    anchors.fill: parent
++    source: sourceUrl
++    fillMode: VideoOutput.PreserveAspectCrop
++    loops: MediaPlayer.Infinite
++    muted: true
++    autoPlay: false
++    onHoldChanged: hold ? pause() : play()
++    // arranca explícitamente al crearse (y se pausa enseguida si no se ve: así queda el primer cuadro listo)
++    Component.onCompleted: { play(); if (hold) Qt.callLater(pause); }
++    onErrorOccurred: failed()
++}
+diff -ruN a/etc/xdg/quickshell/quantum/modules/bar/Bar.qml b/etc/xdg/quickshell/quantum/modules/bar/Bar.qml
+--- a/etc/xdg/quickshell/quantum/modules/bar/Bar.qml	2027-01-01 06:27:40.000000000 -0800
++++ b/etc/xdg/quickshell/quantum/modules/bar/Bar.qml	2027-01-01 16:57:46.889018400 -0800
+@@ -47,6 +47,25 @@
+             height: 3
+             HoverHandler { enabled: !bar.fsHidden; onHoveredChanged: if (hovered) { bar.hovering = true; hideTimer.interval = 1500; hideTimer.restart(); } }
+         }
++        // franja invisible de 4 px al centro arriba: sustituye el PanelWindow de DashboardZone cuando la barra está visible
++        Item {
++            anchors.horizontalCenter: parent.horizontalCenter
++            anchors.top: parent.top
++            width: Math.min(700, bar.width - 40)
++            height: 4
++            HoverHandler {
++                enabled: !bar.fsHidden && !bar.autohide
++                onHoveredChanged: {
++                    Shell.dashboardZoneHovered = hovered;
++                    if (hovered) dashHoverDelay.restart(); else dashHoverDelay.stop();
++                }
++            }
++            Timer {
++                id: dashHoverDelay
++                interval: 250
++                onTriggered: if (!bar.fsHidden) Shell.hoverDashboard()
++            }
++        }
+         Timer { id: hideTimer; interval: 700; onTriggered: bar.hovering = false }
+ 
+         Item {
+@@ -85,18 +104,35 @@
+             }
+         }
+ 
+-        // Izquierda: la app activa (o el logo si no hay ninguna)
+-        Section {
++        // Izquierda: botón compacto de panel/ventanas (solo icono; el nombre de la app
++        // ya está en la barra de título y en la barra de tareas, no se repite aquí).
++        Rectangle {
+             id: activeApp
+             readonly property var win: Wm.active && !Wm.active.minimized ? Wm.active : null
++            readonly property string appLabel: win ? Wm.nameFor(win.appId) : I18n.t("Quantum")
+             visible: Settings.layout.topBar.showApp
+             anchors.left: parent.left
+             anchors.leftMargin: bar.floating ? 10 : 6
+             anchors.verticalCenter: parent.verticalCenter
+             anchors.verticalCenterOffset: bar.floating ? 3 : 0
++            implicitWidth: 42
++            implicitHeight: 42
++            radius: width / 2
++            color: bar.floating ? Theme.alpha(Theme.panelBase, bar.bgOpacity) : "transparent"
++            border.width: activeFocus ? 2 : (bar.floating && bar.bgOpacity > 0.05 ? 1 : 0)
++            border.color: activeFocus ? Theme.primary
++                        : appArea.containsMouse ? Theme.alpha(Theme.primary, 0.55) : Theme.alpha(Theme.fg, 0.08)
++            activeFocusOnTab: true
++            Accessible.role: Accessible.Button
++            Accessible.name: activeApp.win
++                ? I18n.t("Ventana activa: ") + activeApp.appLabel + I18n.t(". Abrir panel de ventanas")
++                : I18n.t("Quantum: abrir panel")
++            Keys.onReturnPressed: Shell.toggleDashboard()
++            Keys.onSpacePressed: Shell.toggleDashboard()
+             Item {
+-                implicitWidth: 26
+-                implicitHeight: 26
++                anchors.centerIn: parent
++                width: 26
++                height: 26
+                 Image {
+                     anchors.fill: parent
+                     visible: !activeApp.win
+@@ -110,13 +146,12 @@
+                     name: activeApp.win ? Wm.iconFor(activeApp.win.appId) : ""
+                 }
+             }
+-            Txt {
+-                Layout.leftMargin: 4
+-                Layout.rightMargin: 6
+-                Layout.maximumWidth: bar.width * 0.3 - 40
+-                text: activeApp.win ? Wm.nameFor(activeApp.win.appId) : I18n.t("Quantum")
+-                font.weight: Font.Bold
+-                elide: Text.ElideRight
++            MouseArea {
++                id: appArea
++                anchors.fill: parent
++                hoverEnabled: true
++                cursorShape: Qt.PointingHandCursor
++                onClicked: Shell.toggleDashboard()
+             }
+         }
+ 
+diff -ruN a/etc/xdg/quickshell/quantum/modules/bar/Clock.qml b/etc/xdg/quickshell/quantum/modules/bar/Clock.qml
+--- a/etc/xdg/quickshell/quantum/modules/bar/Clock.qml	2027-01-01 06:27:40.000000000 -0800
++++ b/etc/xdg/quickshell/quantum/modules/bar/Clock.qml	2027-01-01 17:37:50.312577927 -0800
+@@ -5,6 +5,7 @@
+ import qs.components
+ 
+ Item {
++    id: root
+     property bool compact: false
+     implicitWidth: row.implicitWidth + 20
+     implicitHeight: 34
+@@ -14,20 +15,40 @@
+         precision: Settings.clock.showSeconds ? SystemClock.Seconds : SystemClock.Minutes
+     }
+ 
++    readonly property string timeText: Qt.formatDateTime(clock.date, (Settings.clock.format24h ? "HH:mm" : "h:mm")
++        + (Settings.clock.showSeconds ? ":ss" : "") + (Settings.clock.format24h ? "" : " AP"))
++    readonly property string dateText: clock.date.toLocaleDateString(I18n.qlocale, "ddd d MMM")
++
++    activeFocusOnTab: true
++    Accessible.role: Accessible.Button
++    Accessible.name: I18n.t("Hora: ") + timeText + (Settings.clock.showDate ? ", " + dateText : "") + I18n.t(". Abrir el panel")
++    Accessible.onPressAction: Shell.toggleDashboard()
++    Keys.onReturnPressed: Shell.toggleDashboard()
++    Keys.onSpacePressed: Shell.toggleDashboard()
++
++    Rectangle {
++        anchors.fill: parent
++        radius: height / 2
++        color: "transparent"
++        border.width: root.activeFocus ? 2 : 0
++        border.color: Theme.primary
++        visible: root.activeFocus
++        z: 2
++    }
++
+     RowLayout {
+         id: row
+         anchors.centerIn: parent
+         spacing: 10
+ 
+         Txt {
+-            text: Qt.formatDateTime(clock.date, (Settings.clock.format24h ? "HH:mm" : "h:mm") + (Settings.clock.showSeconds ? ":ss" : "")
+-                + (Settings.clock.format24h ? "" : " AP"))
++            text: root.timeText
+             font.pixelSize: Theme.textNormal + 1
+             font.weight: Font.Bold
+         }
+         Txt {
+             visible: !parent.parent.compact && Settings.clock.showDate
+-            text: clock.date.toLocaleDateString(I18n.qlocale, "ddd d MMM")
++            text: root.dateText
+             color: Theme.fgMuted
+         }
+     }
+@@ -35,6 +56,6 @@
+     MouseArea {
+         anchors.fill: parent
+         cursorShape: Qt.PointingHandCursor
+-        onClicked: Shell.toggleDashboard()
++        onClicked: { root.forceActiveFocus(); Shell.toggleDashboard(); }
+     }
+ }
+diff -ruN a/etc/xdg/quickshell/quantum/modules/bar/DockButton.qml b/etc/xdg/quickshell/quantum/modules/bar/DockButton.qml
+--- a/etc/xdg/quickshell/quantum/modules/bar/DockButton.qml	2027-01-01 06:27:40.000000000 -0800
++++ b/etc/xdg/quickshell/quantum/modules/bar/DockButton.qml	2027-01-01 17:37:50.312938337 -0800
+@@ -23,6 +23,14 @@
+     implicitHeight: Math.round(44 * Theme.dockScale)
+     radius: Math.max(6, Theme.radiusSmall + 2)
+     color: active ? Theme.alpha(Theme.fg, 0.12) : area.containsMouse ? Theme.alpha(Theme.fg, 0.07) : "transparent"
++    border.width: activeFocus ? 2 : 0
++    border.color: Theme.primary
++    activeFocusOnTab: true
++    Accessible.role: Accessible.Button
++    Accessible.name: tip !== "" ? tip : "Aplicación"
++    Accessible.onPressAction: root.clicked()
++    Keys.onReturnPressed: root.clicked()
++    Keys.onSpacePressed: root.clicked()
+     Behavior on color { ColorAnimation { duration: Theme.animFast } }
+ 
+     Item {
+diff -ruN a/etc/xdg/quickshell/quantum/modules/bar/Status.qml b/etc/xdg/quickshell/quantum/modules/bar/Status.qml
+--- a/etc/xdg/quickshell/quantum/modules/bar/Status.qml	2027-01-01 06:27:40.000000000 -0800
++++ b/etc/xdg/quickshell/quantum/modules/bar/Status.qml	2027-01-01 17:37:50.313068368 -0800
+@@ -10,6 +10,14 @@
+     implicitWidth: row.implicitWidth + 20
+     implicitHeight: 34
+     radius: height / 2
++    activeFocusOnTab: true
++    border.width: activeFocus ? 2 : 0
++    border.color: Theme.primary
++    Accessible.role: Accessible.Button
++    Accessible.name: I18n.t("Red, Bluetooth, volumen y batería. Abrir el centro de control")
++    Accessible.onPressAction: Shell.toggleControlCenter()
++    Keys.onReturnPressed: Shell.toggleControlCenter()
++    Keys.onSpacePressed: Shell.toggleControlCenter()
+     color: area.containsMouse || Shell.controlCenterOpen ? Theme.alpha(Theme.fg, 0.10) : "transparent"
+     Behavior on color { ColorAnimation { duration: Theme.animFast } }
+ 
+diff -ruN a/etc/xdg/quickshell/quantum/modules/bar/SystemArea.qml b/etc/xdg/quickshell/quantum/modules/bar/SystemArea.qml
+--- a/etc/xdg/quickshell/quantum/modules/bar/SystemArea.qml	2027-01-01 06:27:40.000000000 -0800
++++ b/etc/xdg/quickshell/quantum/modules/bar/SystemArea.qml	2027-01-01 17:37:50.313389810 -0800
+@@ -20,6 +20,8 @@
+         implicitWidth: updRow.implicitWidth + 18
+         implicitHeight: 34
+         radius: 17
++        border.width: updArea.activeFocus ? 2 : 0
++        border.color: Theme.primary
+         color: updArea.containsMouse ? Theme.alpha(Theme.primary, 0.28) : Theme.alpha(Theme.primary, 0.16)
+         Behavior on color { ColorAnimation { duration: Theme.animFast } }
+         RowLayout {
+@@ -27,6 +29,12 @@
+             anchors.centerIn: parent
+             spacing: 6
+             Icon { text: "system_update_alt"; size: 18; fill: 1; color: Theme.primary }
++            Txt {
++                visible: !!root.window && root.window.width >= 1060
++                text: I18n.t("Actualizar")
++                font.weight: Font.DemiBold
++                color: Theme.primary
++            }
+             Txt { text: Updates.count; font.weight: Font.Bold; color: Theme.primary }
+         }
+         MouseArea {
+@@ -34,6 +42,11 @@
+             anchors.fill: parent
+             hoverEnabled: true
+             cursorShape: Qt.PointingHandCursor
++            activeFocusOnTab: true
++            Accessible.role: Accessible.Button
++            Accessible.name: I18n.t("Actualizaciones disponibles: ") + Updates.count + I18n.t(". Clic para actualizar")
++            Keys.onReturnPressed: Updates.update()
++            Keys.onSpacePressed: Updates.update()
+             onClicked: Updates.update()
+         }
+     }
+@@ -43,6 +56,8 @@
+         implicitWidth: rbRow.implicitWidth + 22
+         implicitHeight: 34
+         radius: 17
++        border.width: rbArea.activeFocus ? 2 : 0
++        border.color: Theme.primary
+         color: rbArea.containsMouse ? Theme.alpha(Theme.primary, 0.28) : Theme.alpha(Theme.primary, 0.16)
+         Behavior on color { ColorAnimation { duration: Theme.animFast } }
+         RowLayout {
+@@ -57,6 +72,12 @@
+             anchors.fill: parent
+             hoverEnabled: true
+             cursorShape: Qt.PointingHandCursor
++            activeFocusOnTab: true
++            Accessible.role: Accessible.Button
++            Accessible.name: I18n.t("Reiniciar el equipo")
++            Accessible.onPressAction: Updates.rebootAsk = true
++            Keys.onReturnPressed: Updates.rebootAsk = true
++            Keys.onSpacePressed: Updates.rebootAsk = true
+             onClicked: Updates.rebootAsk = true
+         }
+     }
+@@ -64,10 +85,12 @@
+     Clock { compact: root.compact; visible: root.showClock }
+     IconButton {
+         icon: Notifs.count > 0 ? "notifications_unread" : Settings.notifications.dnd ? "notifications_off" : "notifications"
++        tooltip: Notifs.count > 0 ? I18n.t("Notificaciones: ") + Notifs.count : I18n.t("Notificaciones")
+         onClicked: Shell.toggleNotifications()
+     }
+     IconButton {
+         icon: "power_settings_new"
++        tooltip: I18n.t("Apagar o cerrar sesión")
+         onClicked: Shell.toggleSession()
+     }
+ }
+diff -ruN a/etc/xdg/quickshell/quantum/modules/controlcenter/ControlCenter.qml b/etc/xdg/quickshell/quantum/modules/controlcenter/ControlCenter.qml
+--- a/etc/xdg/quickshell/quantum/modules/controlcenter/ControlCenter.qml	2027-01-01 06:27:40.000000000 -0800
++++ b/etc/xdg/quickshell/quantum/modules/controlcenter/ControlCenter.qml	2027-01-01 17:37:50.313529510 -0800
+@@ -267,6 +267,7 @@
+                             Image {
+                                 anchors.fill: parent
+                                 source: win.player?.trackArtUrl ?? ""
++                                sourceSize: Qt.size(160, 160)
+                                 fillMode: Image.PreserveAspectCrop
+                                 asynchronous: true
+                             }
+diff -ruN a/etc/xdg/quickshell/quantum/modules/dashboard/Dashboard.qml b/etc/xdg/quickshell/quantum/modules/dashboard/Dashboard.qml
+--- a/etc/xdg/quickshell/quantum/modules/dashboard/Dashboard.qml	2027-01-01 06:27:40.000000000 -0800
++++ b/etc/xdg/quickshell/quantum/modules/dashboard/Dashboard.qml	2027-01-01 17:37:50.313727003 -0800
+@@ -287,6 +287,7 @@
+                             Image {
+                                 anchors.fill: parent
+                                 source: win.player?.trackArtUrl ?? ""
++                                sourceSize: Qt.size(256, 256)
+                                 fillMode: Image.PreserveAspectCrop
+                                 opacity: 0.25
+                                 visible: status === Image.Ready
+@@ -300,7 +301,7 @@
+                                     implicitWidth: 120; implicitHeight: 120; radius: 22
+                                     color: Theme.surfaceHigh
+                                     clip: true
+-                                    Image { id: art; anchors.fill: parent; source: win.player?.trackArtUrl ?? ""; fillMode: Image.PreserveAspectCrop }
++                                    Image { id: art; anchors.fill: parent; source: win.player?.trackArtUrl ?? ""; sourceSize: Qt.size(240, 240); fillMode: Image.PreserveAspectCrop }
+                                     Icon { anchors.centerIn: parent; visible: art.status !== Image.Ready; text: "music_note"; size: 48; color: Theme.fgMuted }
+                                     // gira suave mientras suena
+                                     rotation: win.player?.isPlaying ? Math.sin(clock.date.getSeconds() / 9.5) * 2 : 0
+diff -ruN a/etc/xdg/quickshell/quantum/modules/desktop/DesktopIcons.qml b/etc/xdg/quickshell/quantum/modules/desktop/DesktopIcons.qml
+--- a/etc/xdg/quickshell/quantum/modules/desktop/DesktopIcons.qml	2027-01-01 06:27:40.000000000 -0800
++++ b/etc/xdg/quickshell/quantum/modules/desktop/DesktopIcons.qml	2027-01-01 17:37:37.573715200 -0800
+@@ -9,14 +9,16 @@
+ 
+ // Escritorio como en Windows: íconos (clic selecciona, Ctrl+clic suma, doble clic abre), cuadro de selección celeste
+ // al arrastrar sobre el escritorio vacío, mover varios íconos a la vez y el menú del clic derecho (Ver, Ordenar por,
+-// Actualizar, Nuevo…). También los widgets. Va encima del fondo y debajo de las ventanas.
+-PanelWindow {
++// Actualizar, Nuevo…). También los widgets. Vive dentro del PanelWindow de Background.qml para no duplicar un
++// segundo framebuffer a pantalla completa (~60 MiB menos de RAM).
++Item {
+     id: win
+ 
+-    screen: Wm.firstScreen
++    property var screen: Wm.firstScreen
++    readonly property Item contentItem: win
+     readonly property bool fsHidden: Wm.fullscreenOn(screen)
+-    contentItem.opacity: fsHidden ? 0 : 1
+-    mask: Region { item: win.fsHidden ? null : win.contentItem }
++    opacity: fsHidden ? 0 : 1
++    enabled: !fsHidden
+     readonly property var widgets: Settings.appearance.desktopWidgets ?? []
+     readonly property var widgetsById: {
+         const byId = Object.create(null);
+@@ -26,17 +28,10 @@
+     }
+     // aunque los íconos estén ocultos, el escritorio sigue recibiendo el clic derecho (para volver a mostrarlos)
+     visible: Desktop.dir !== "" || widgets.length > 0
+-    WlrLayershell.namespace: "quantum-desktop-icons"
+-    WlrLayershell.layer: WlrLayer.Bottom
+-    // las notas necesitan teclado: se le da al escritorio solo al hacer clic en él
+-    WlrLayershell.keyboardFocus: !fsHidden && widgets.some(x => x.type === "notes") ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+-    exclusionMode: ExclusionMode.Normal          // respeta la barra y el dock
+-    anchors { top: true; bottom: true; left: true; right: true }
+-    color: "transparent"
+ 
+     // tamaño de los íconos (Ver › grandes / medianos / pequeños)
+     readonly property string iconSize: Settings.appearance.desktopIconSize ?? "medium"
+-    readonly property var sizes: ({ small: [78, 92, 32], medium: [96, 108, 48], large: [124, 142, 72] })
++    readonly property var sizes: ({ small: [82, 92, 32], medium: [106, 108, 48], large: [128, 142, 72] })
+     readonly property int cellW: (sizes[iconSize] ?? sizes.medium)[0]
+     readonly property int cellH: (sizes[iconSize] ?? sizes.medium)[1]
+     readonly property int iconPx: (sizes[iconSize] ?? sizes.medium)[2]
+@@ -729,8 +724,8 @@
+     // ------------------------------------------------------------ cristal (3.0)
+     // El fondo de pantalla desenfocado detrás del menú: el mismo fondo (su imagen fija, también para los animados),
+     // corrido para que calce con lo que hay detrás, con desenfoque, tinte oscuro, borde de luz y sombra.
+-    // La ventana del escritorio empieza debajo de la barra si la barra va arriba: offY corrige eso.
+-    readonly property real offY: (Settings.bar?.position ?? "bottom") === "top" && screen ? screen.height - height : 0
++    // El contenedor de escritorio empieza debajo de la barra superior (win.y): offY alinea el desenfoque del menú.
++    readonly property real offY: y
+     component GlassPanel: Item {
+         id: gp
+         property real radius: 16
+@@ -752,7 +747,7 @@
+                 fillMode: Image.PreserveAspectCrop
+                 sourceSize.width: 960
+                 asynchronous: true
+-                layer.enabled: true
++                layer.enabled: gp.visible
+                 layer.effect: MultiEffect { blurEnabled: true; blur: 1.0; blurMax: 48; saturation: 0.3 }
+             }
+             Rectangle {
+diff -ruN a/etc/xdg/quickshell/quantum/modules/emoji/EmojiPanel.qml b/etc/xdg/quickshell/quantum/modules/emoji/EmojiPanel.qml
+--- a/etc/xdg/quickshell/quantum/modules/emoji/EmojiPanel.qml	2027-01-01 06:27:40.000000000 -0800
++++ b/etc/xdg/quickshell/quantum/modules/emoji/EmojiPanel.qml	2027-01-01 17:37:50.314426347 -0800
+@@ -12,7 +12,7 @@
+ PanelWindow {
+     id: win
+ 
+-    signal closed
++    signal panelClosed
+ 
+     property ShellScreen openingScreen: null
+     property var previousWindow: null
+@@ -46,7 +46,7 @@
+         presented = false;
+         if (chosen)
+             Shell.sendEmoji(chosen, previousWindow);
+-        closed();
++        panelClosed();
+     }
+ 
+     onOpenChanged: {
+diff -ruN a/etc/xdg/quickshell/quantum/modules/island/Island.qml b/etc/xdg/quickshell/quantum/modules/island/Island.qml
+--- a/etc/xdg/quickshell/quantum/modules/island/Island.qml	2027-01-01 06:27:40.000000000 -0800
++++ b/etc/xdg/quickshell/quantum/modules/island/Island.qml	2027-01-01 16:57:46.712370700 -0800
+@@ -120,7 +120,7 @@
+             : "idle"
+         // tamaño de cada forma
+         readonly property size target: ({
+-            idle: Qt.size(118, 34), music: Qt.size(250, 38), musicBig: Qt.size(430, 112),
++            idle: Qt.size(50, 34), music: Qt.size(250, 38), musicBig: Qt.size(430, 112),
+             volume: Qt.size(320, 46), brightness: Qt.size(320, 46), game: Qt.size(300, 46), job: Qt.size(340, 46),
+             notif: Qt.size(440, (notif?.actions ?? []).filter(a => a.identifier !== "default").length ? 118 : 78)
+         })[mode] ?? Qt.size(118, 34)
+@@ -157,35 +157,48 @@
+         }
+         readonly property bool rich: mode === "musicBig" || mode === "game"
+ 
+-        // resplandor con los colores de Quantum, detrás de la píldora
+-        Item {
+-            id: glowSrc
+-            anchors.centerIn: pill
+-            width: pill.width + 10; height: pill.height + 10
+-            visible: false
+-            layer.enabled: glow.visible            // sin brillo (isla en reposo) no se guarda la capa ni el desenfoque
+-            Rectangle {
++        // resplandor con los colores de Quantum, detrás de la píldora (solo montado cuando la isla no está en reposo)
++        readonly property bool glowActive: win.mode !== "idle" || win.energy > 0.005
++        Component {
++            id: glowComp
++            Item {
+                 anchors.fill: parent
+-                radius: Math.min(height / 2, 34)
+-                gradient: Gradient {
+-                    orientation: Gradient.Horizontal
+-                    GradientStop { position: 0; color: Shell.tint(0, Theme.brandCyan); Behavior on color { ColorAnimation { duration: 900 } } }
+-                    GradientStop { position: 0.5; color: Shell.tint(1, Theme.brandIndigo); Behavior on color { ColorAnimation { duration: 900 } } }
+-                    GradientStop { position: 1; color: Shell.tint(2, Theme.brandViolet); Behavior on color { ColorAnimation { duration: 900 } } }
++                Item {
++                    id: glowSrc
++                    anchors.centerIn: parent
++                    width: pill.width + 10; height: pill.height + 10
++                    visible: false
++                    layer.enabled: glow.visible
++                    Rectangle {
++                        anchors.fill: parent
++                        radius: Math.min(height / 2, 34)
++                        gradient: Gradient {
++                            orientation: Gradient.Horizontal
++                            GradientStop { position: 0; color: Shell.tint(0, Theme.brandCyan); Behavior on color { ColorAnimation { duration: 900 } } }
++                            GradientStop { position: 0.5; color: Shell.tint(1, Theme.brandIndigo); Behavior on color { ColorAnimation { duration: 900 } } }
++                            GradientStop { position: 1; color: Shell.tint(2, Theme.brandViolet); Behavior on color { ColorAnimation { duration: 900 } } }
++                        }
++                    }
++                }
++                MultiEffect {
++                    id: glow
++                    anchors.fill: glowSrc
++                    visible: opacity > 0.005
++                    source: glowSrc
++                    blurEnabled: true
++                    blurMax: 48
++                    blur: 1
++                    transform: Scale { origin.x: glowSrc.width / 2; origin.y: 0; xScale: 1 + win.squash * 0.35; yScale: 1 - win.squash }
++                    opacity: Math.min(0.9, (win.rich ? 0.42 : win.mode === "idle" ? 0 : win.mode === "music" ? 0.26 : 0.16) + win.energy * 0.75)
++                    Behavior on opacity { NumberAnimation { duration: 260 } }
+                 }
+             }
+         }
+-        MultiEffect {
+-            id: glow
+-            anchors.fill: glowSrc
+-            visible: opacity > 0.005
+-            source: glowSrc
+-            blurEnabled: true
+-            blurMax: 48
+-            blur: 1
+-            transform: Scale { origin.x: glowSrc.width / 2; origin.y: 0; xScale: 1 + win.squash * 0.35; yScale: 1 - win.squash }
+-            opacity: Math.min(0.9, (win.rich ? 0.42 : win.mode === "idle" ? 0 : win.mode === "music" ? 0.26 : 0.16) + win.energy * 0.75)
+-            Behavior on opacity { NumberAnimation { duration: 260 } }
++        Loader {
++            anchors.centerIn: pill
++            width: pill.width + 10; height: pill.height + 10
++            active: win.glowActive
++            sourceComponent: glowComp
+         }
+ 
+         Rectangle {
+@@ -232,6 +245,10 @@
+             MouseArea {
+                 anchors.fill: parent
+                 z: -1
++                hoverEnabled: true
++                cursorShape: Qt.PointingHandCursor
++                Accessible.role: Accessible.Button
++                Accessible.name: I18n.t("Abrir el panel de control")
+                 onClicked: if (win.mode === "idle") Shell.toggleDashboard()
+             }
+             // HoverHandler y no el MouseArea de abajo: este sigue viendo el mouse cuando pasa sobre los botones
+@@ -277,14 +294,12 @@
+                 when: "idle"
+                 Row {
+                     anchors.centerIn: parent
+-                    spacing: 8
+                     Image {
+                         anchors.verticalCenter: parent.verticalCenter
+                         width: 18; height: 18
+                         source: Quickshell.shellDir + "/assets/quantum-mark.svg"
+                         sourceSize: Qt.size(36, 36)
+                     }
+-                    Txt { anchors.verticalCenter: parent.verticalCenter; text: Qt.formatTime(clock.date, "HH:mm"); color: "white"; font.weight: Font.Bold; font.pixelSize: 13 }
+                 }
+             }
+ 
+@@ -366,7 +381,7 @@
+                             Txt {
+                                 Layout.fillWidth: true
+                                 visible: text !== ""
+-                                text: win.notif ? win.notif.body.replace(/<[^>]+>/g, "").replace(/\s+/g, " ") : ""
++                                text: win.notif ? String(win.notif.body || "").slice(0, 1000).replace(/<[^>]{0,200}>/g, "").replace(/\s+/g, " ") : ""
+                                 color: Qt.rgba(1, 1, 1, 0.65); font.pixelSize: 12; elide: Text.ElideRight
+                             }
+                         }
+@@ -414,27 +429,39 @@
+             component Art: Item {
+                 id: art
+                 property real radius: 9
++                readonly property bool hasArt: !!(win.player?.trackArtUrl)
+                 Rectangle { anchors.fill: parent; radius: art.radius; color: Qt.rgba(1, 1, 1, 0.08) }
+-                Image {
+-                    id: artImg
+-                    anchors.fill: parent
+-                    source: win.player?.trackArtUrl ?? ""
+-                    sourceSize: Qt.size(art.width * 2, art.height * 2)
+-                    fillMode: Image.PreserveAspectCrop
+-                    asynchronous: true
+-                    visible: false
+-                    layer.enabled: true
++                Component {
++                    id: artFx
++                    Item {
++                        anchors.fill: parent
++                        Image {
++                            id: artImg
++                            anchors.fill: parent
++                            source: win.player?.trackArtUrl ?? ""
++                            sourceSize: Qt.size(art.width * 2, art.height * 2)
++                            fillMode: Image.PreserveAspectCrop
++                            asynchronous: true
++                            visible: false
++                            layer.enabled: true
++                        }
++                        Rectangle { id: artMask; anchors.fill: parent; radius: art.radius; visible: false; layer.enabled: true; layer.smooth: true }
++                        MultiEffect {
++                            anchors.fill: parent
++                            source: artImg
++                            maskEnabled: true
++                            maskSource: artMask
++                            maskThresholdMin: 0.5
++                            maskSpreadAtMin: 1
++                        }
++                    }
+                 }
+-                Rectangle { id: artMask; anchors.fill: parent; radius: art.radius; visible: false; layer.enabled: true; layer.smooth: true }
+-                MultiEffect {
++                Loader {
+                     anchors.fill: parent
+-                    source: artImg
+-                    maskEnabled: true
+-                    maskSource: artMask
+-                    maskThresholdMin: 0.5
+-                    maskSpreadAtMin: 1
++                    active: art.hasArt
++                    sourceComponent: artFx
+                 }
+-                Icon { anchors.centerIn: parent; visible: !(win.player?.trackArtUrl); text: "music_note"; size: 16; color: "white" }
++                Icon { anchors.centerIn: parent; visible: !art.hasArt; text: "music_note"; size: 16; color: "white" }
+             }
+             component Bars: Row {
+                 spacing: 3
+@@ -508,7 +535,6 @@
+                 }
+             }
+         }
+-        SystemClock { id: clock; precision: SystemClock.Minutes }
+     }
+ }
+ }
+diff -ruN a/etc/xdg/quickshell/quantum/modules/lock/cards/MediaCard.qml b/etc/xdg/quickshell/quantum/modules/lock/cards/MediaCard.qml
+--- a/etc/xdg/quickshell/quantum/modules/lock/cards/MediaCard.qml	2027-01-01 06:27:40.000000000 -0800
++++ b/etc/xdg/quickshell/quantum/modules/lock/cards/MediaCard.qml	2027-01-01 17:37:50.315818553 -0800
+@@ -14,9 +14,10 @@
+         anchors.fill: parent
+         visible: !!card.player?.trackArtUrl
+         source: card.player?.trackArtUrl ?? ""
++        sourceSize: Qt.size(256, 256)
+         fillMode: Image.PreserveAspectCrop
+         opacity: 0.45
+-        layer.enabled: true
++        layer.enabled: visible
+         layer.effect: MultiEffect { blurEnabled: true; blur: 0.6; blurMax: 32 }
+     }
+     Column {
+diff -ruN a/etc/xdg/quickshell/quantum/modules/lock/cards/NotifsCard.qml b/etc/xdg/quickshell/quantum/modules/lock/cards/NotifsCard.qml
+--- a/etc/xdg/quickshell/quantum/modules/lock/cards/NotifsCard.qml	2027-01-01 06:27:40.000000000 -0800
++++ b/etc/xdg/quickshell/quantum/modules/lock/cards/NotifsCard.qml	2027-01-01 17:37:50.315987400 -0800
+@@ -60,7 +60,7 @@
+                         Txt {
+                             required property var modelData
+                             width: col.width
+-                            text: Settings.lock.showNotifContent ? (modelData.summary + "  " + (modelData.body || "")).replace(/<[^>]+>/g, "")
++                            text: Settings.lock.showNotifContent ? (String(modelData.summary || "") + "  " + String(modelData.body || "")).slice(0, 1000).replace(/<[^>]{0,200}>/g, "")
+                                                                  : (g.modelData.items.length === 1 ? I18n.t("Notificación nueva") : I18n.t("Notificaciones nuevas"))
+                             color: Theme.fgMuted; font.pixelSize: Theme.textSmall + 1
+                             elide: Text.ElideRight
+diff -ruN a/etc/xdg/quickshell/quantum/modules/notifications/NotifCard.qml b/etc/xdg/quickshell/quantum/modules/notifications/NotifCard.qml
+--- a/etc/xdg/quickshell/quantum/modules/notifications/NotifCard.qml	2027-01-01 06:27:40.000000000 -0800
++++ b/etc/xdg/quickshell/quantum/modules/notifications/NotifCard.qml	2027-01-01 17:37:50.316410931 -0800
+@@ -12,10 +12,27 @@
+ 
+     required property Notification notif
+     property bool popup: false
++    // Solo rutas/íconos locales: una notificación no puede hacer que el shell
++    // descargue una URL remota al mostrarse (SSRF cero-clic).
++    function localImage(p): string {
++        const s = String(p || "").trim();
++        if (!s) return "";
++        if (s.startsWith("/") || s.startsWith("file:///") || s.startsWith("qrc:/") || s.startsWith("image://")) return s;
++        return "";
++    }
++    function iconFor(icon, image): string {
++        const ic = String(icon || "").trim();
++        if (ic && !/^[a-z][a-z0-9+.-]*:/i.test(ic)) {
++            const p = Quickshell.iconPath(ic, true);
++            if (p) return p;
++        }
++        return localImage(ic) || localImage(image);
++    }
+     // Muchas apps (y notify-send -i) mandan el ícono como "imagen": entonces
+     // se usa como ícono y no como imagen grande.
+-    readonly property string iconSource: Icons.src(notif?.appIcon, notif?.image ?? "")
+-    readonly property bool bigImage: !!notif?.appIcon && !!notif?.image
++    readonly property string iconSource: iconFor(notif.appIcon, notif.image)
++    readonly property string imageSource: localImage(notif.image)
++    readonly property bool bigImage: notif.appIcon !== "" && imageSource !== ""
+ 
+     implicitHeight: content.implicitHeight + 24
+     radius: Theme.radius
+@@ -57,7 +74,6 @@
+                 implicitSize: 26
+                 visible: status === Image.Ready
+                 source: root.iconSource
+-                asynchronous: false
+             }
+             Icon {
+                 anchors.centerIn: parent
+@@ -76,11 +92,11 @@
+                 Layout.fillWidth: true
+                 Txt {
+                     Layout.fillWidth: true
+-                    text: root.notif.summary || root.notif.appName
++                    text: String(root.notif.summary || root.notif.appName || "").slice(0, 1000)
+                     font.weight: Font.DemiBold
+                 }
+                 Txt {
+-                    text: root.notif.appName
++                    text: String(root.notif.appName || "").slice(0, 200)
+                     visible: root.notif.summary !== "" && text !== ""
+                     font.pixelSize: Theme.textSmall
+                     color: Theme.fgMuted
+@@ -97,24 +113,22 @@
+             Txt {
+                 Layout.fillWidth: true
+                 visible: text !== ""
+-                text: root.notif.body
+-                textFormat: Text.StyledText
++                text: String(root.notif.body || "").slice(0, 4000)
++                textFormat: Text.PlainText
+                 wrapMode: Text.Wrap
+                 maximumLineCount: root.popup ? 3 : 5
+                 color: Theme.fgMuted
+                 font.pixelSize: Theme.textSmall + 1
+-                onLinkActivated: url => Qt.openUrlExternally(url)
+             }
+ 
+             Image {
+                 Layout.fillWidth: true
+                 Layout.preferredHeight: visible ? 140 : 0
+                 visible: root.bigImage && status === Image.Ready
+-                source: Icons.src(root.notif.image, "")
++                source: root.imageSource
++                sourceSize: Qt.size(480, 280)
+                 fillMode: Image.PreserveAspectCrop
+-                // Los proveedores de íconos pueden usar QIcon y QPixmap (#66, #68).
+-                asynchronous: !source.toString().startsWith("image:")
+-                cache: true
++                asynchronous: true
+             }
+ 
+             // Botones de acción
+@@ -136,7 +150,7 @@
+                         color: actArea.containsMouse ? Theme.primary : Theme.surfaceHighest
+                         Txt {
+                             anchors.centerIn: parent
+-                            text: parent.modelData.text
++                            text: String(parent.modelData.text || "").slice(0, 200)
+                             font.pixelSize: Theme.textSmall
+                             font.weight: Font.DemiBold
+                             color: actArea.containsMouse ? Theme.primaryFg : Theme.fg
+diff -ruN a/etc/xdg/quickshell/quantum/modules/personalize/Gallery.qml b/etc/xdg/quickshell/quantum/modules/personalize/Gallery.qml
+--- a/etc/xdg/quickshell/quantum/modules/personalize/Gallery.qml	2027-01-01 06:27:40.000000000 -0800
++++ b/etc/xdg/quickshell/quantum/modules/personalize/Gallery.qml	2027-01-01 17:37:50.316866243 -0800
+@@ -33,10 +33,10 @@
+     Process {
+         id: fetch
+         command: ["sh", "-c", "mkdir -p \"$1\" && cd \"$1\" && " +
+-            "if curl -fsSL --max-time 15 \"$2index.json\" -o index.new; then mv -f index.new index.json; fi; " +
++            "if curl -fsSL --max-time 15 --max-filesize 1048576 \"$2index.json\" -o index.new; then mv -f index.new index.json; fi; " +
+             "[ -f index.json ] || exit 1; " +
+-            "for c in $(grep -o '\"captura\": *\"[^\"]*\"' index.json | sed 's/.*\"\\(estilos\\/[^\"]*\\)\"/\\1/'); do " +
+-            "  f=\"$(echo \"$c\" | tr / _)\"; [ -s \"$f\" ] || curl -fsSL --max-time 20 \"$2$c\" -o \"$f\" || rm -f \"$f\"; done; cat index.json",
++            "for c in $(grep -o '\"captura\": *\"[^\"]*\"' index.json | sed 's/.*\"\\(estilos\\/[^\"]*\\)\"/\\1/' | grep -E '^estilos\\/[A-Za-z0-9._-]+(\\/[A-Za-z0-9._-]+)*$' | grep -v '\\.\\.' | head -n 40); do " +
++            "  f=\"$(echo \"$c\" | tr / _)\"; [ -s \"$f\" ] || curl -fsSL --max-time 20 --max-filesize 5242880 \"$2$c\" -o \"$f\" || rm -f \"$f\"; done; cat index.json",
+             "sh", g.cache, g.raw]
+         stdout: StdioCollector {
+             onStreamFinished: {
+@@ -63,9 +63,14 @@
+             }
+         }
+     }
++    function validStyle(p: var): bool {
++        if (typeof p !== "string" || p.indexOf("..") >= 0) return false;
++        return /^estilos\/[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*\.json$/.test(p);
++    }
+     function apply(it: var): void {
++        if (!it || !validStyle(it.estilo)) { g.page.say(I18n.t("No se pudo descargar el estilo")); return; }
+         busy = it.id; getter.item = it;
+-        getter.command = ["curl", "-fsSL", "--max-time", "15", raw + it.estilo];
++        getter.command = ["curl", "-fsSL", "--max-time", "15", "--max-filesize", "1048576", raw + it.estilo];
+         getter.running = true;
+     }
+ 
+diff -ruN a/etc/xdg/quickshell/quantum/modules/whatsnew/WhatsNew.qml b/etc/xdg/quickshell/quantum/modules/whatsnew/WhatsNew.qml
+--- a/etc/xdg/quickshell/quantum/modules/whatsnew/WhatsNew.qml	2027-01-01 06:27:40.000000000 -0800
++++ b/etc/xdg/quickshell/quantum/modules/whatsnew/WhatsNew.qml	2027-01-01 17:37:50.317099565 -0800
+@@ -189,10 +189,12 @@
+         if (gift) dropAnim.restart();
+     }
+     function done(): void { Settings.setUi("lastVersion", releases[0].id); open = false; }
++    onVisibleChanged: if (!visible && !open && Shell.whatsNewRequested) Shell.whatsNewRequested = false
+ 
+     // ¿hay novedades sin ver? (lastVersion = la última que se vio; «fresh» = recién instalado, sin novedades)
+     Component.onCompleted: {
+         Shell.whatsNew = win;
++        if (Shell.whatsNewRequested) { show(); return; }
+         const last = Settings.ui.lastVersion ?? "";
+         if (last === releases[0].id) return;
+         if (last === "fresh") { Settings.setUi("lastVersion", releases[0].id); return; }
+diff -ruN a/etc/xdg/quickshell/quantum/services/Notifs.qml b/etc/xdg/quickshell/quantum/services/Notifs.qml
+--- a/etc/xdg/quickshell/quantum/services/Notifs.qml	2027-01-01 06:27:40.000000000 -0800
++++ b/etc/xdg/quickshell/quantum/services/Notifs.qml	2027-01-01 17:37:50.317294893 -0800
+@@ -31,8 +31,8 @@
+         NotificationServer {
+             keepOnReload: false
+             actionsSupported: true
+-            bodyMarkupSupported: true
+-            bodyHyperlinksSupported: true
++            bodyMarkupSupported: false
++            bodyHyperlinksSupported: false
+             imageSupported: true
+             persistenceSupported: true
+ 
+diff -ruN a/etc/xdg/quickshell/quantum/services/Settings.qml b/etc/xdg/quickshell/quantum/services/Settings.qml
+--- a/etc/xdg/quickshell/quantum/services/Settings.qml	2027-01-01 06:27:40.000000000 -0800
++++ b/etc/xdg/quickshell/quantum/services/Settings.qml	2027-01-01 17:37:50.317448220 -0800
+@@ -169,11 +169,11 @@
+         if (adapter[section] === undefined)
+             return;
+         adapter[section][key] = value;
+-        if (key !== "wallpaper" && key !== "iconTheme" && key !== "customWallpapers" && key !== "desktopIcons" && key !== "desktopWidgets" && key !== "desktopIconSize" && !["display", "mouse", "touchpad", "sounds", "lock"].includes(section))   // no son parte de los estilos
++        if (key !== "wallpaper" && key !== "iconTheme" && key !== "customWallpapers" && key !== "desktopIcons" && key !== "desktopWidgets" && key !== "desktopIconSize" && !["display", "mouse", "touchpad", "sounds", "lock", "ai"].includes(section))   // no son parte de los estilos
+             adapter.ui.style = "custom";
+         changed = true;
+         file.writeAdapter();
+-        if (key !== "customWallpapers" && key !== "desktopIcons" && key !== "desktopWidgets" && key !== "desktopIconSize") applyTheme();     // la lista de fondos propios no cambia el tema
++        if (section !== "ai" && key !== "customWallpapers" && key !== "desktopIcons" && key !== "desktopWidgets" && key !== "desktopIconSize") applyTheme();     // la lista de fondos propios no cambia el tema
+     }
+ 
+     // Cambia una clave anidada: setPath("layout.topBar.floating", false)
+@@ -222,7 +222,19 @@
+     // Aplica un estilo (valores parciales) sobre los de fábrica; el fondo se conserva
+     // salvo que el estilo traiga uno.
+     function applyStyle(id: string, values: var, shell: string): void {
+-        const v = _deepMerge(defaults, values || {});
++        const merged = _deepMerge(defaults, values || {});
++        // Un estilo —incluso uno importado o descargado de otra persona— es solo
++        // aspecto visual: se descartan las secciones ajenas (ai, keyboard, mouse,
++        // display, sounds…) y las claves que no vienen de fábrica, para que un
++        // estilo no pueda redirigir el proveedor de IA ni inyectar en wayfire.ini.
++        const v = {};
++        for (const sec of visualSections) {
++            v[sec] = {};
++            const src = merged[sec] || {}, tpl = defaults[sec] || {};
++            for (const k of Object.keys(src)) {
++                if (k in tpl || (sec === "appearance" && k === "wallpaper")) v[sec][k] = src[k];
++            }
++        }
+         v.ui = { style: id };
+         // con forma del shell (estilos de la galería): todo en una sola escritura, y el color del estilo gana
+         if (shell && ["caelestial", "serpantium", "nimbus", "aurora"].includes(shell)) v.ui.shell = shell;
+@@ -452,9 +464,13 @@
+                 property int idleMinutes: 10           // bloquear tras N minutos sin usar el PC (0 = nunca)
+                 property int screenOffMinutes: 15      // apagar la pantalla tras N minutos (0 = nunca)
+             }
+-            // Asistente con IA local (Ollama): modelo elegido ("" = el primero instalado)
++            // Asistente de Quarki: IA local (Ollama) o BYOK (clave propia en la nube)
+             property JsonObject ai: JsonObject {
+-                property string model: ""
++                property string model: ""             // modelo local de Ollama ("" = el primero instalado)
++                property string provider: "local"     // local | openai | anthropic | gemini | groq | openrouter | custom
++                property string byokModel: ""         // modelo del proveedor en la nube
++                property string baseUrl: ""           // URL base para "custom" (compatible OpenAI)
++                property string systemPrompt: ""      // System Prompt propio ("" = el de fábrica)
+             }
+             // Sonidos del sistema
+             property JsonObject sounds: JsonObject {
+diff -ruN a/etc/xdg/quickshell/quantum/services/Shell.qml b/etc/xdg/quickshell/quantum/services/Shell.qml
+--- a/etc/xdg/quickshell/quantum/services/Shell.qml	2027-01-01 06:27:40.000000000 -0800
++++ b/etc/xdg/quickshell/quantum/services/Shell.qml	2027-01-01 17:37:50.318057550 -0800
+@@ -29,6 +29,13 @@
+     property bool editMode: false
+     function editDesktop(): void { closeAll(); editMode = true; }
+     property bool gameMode: false
++    // Paneles grandes cargados bajo demanda (ver shell.qml): true mientras están
++    // abiertos y unos ms después para terminar su animación de cierre.
++    property bool launcherLoaded: false
++    property bool controlCenterLoaded: false
++    property bool dashboardLoaded: false
++    property bool wallpapersLoaded: false
++    property bool sessionLoaded: false
+     // El centro de control mostrando la lista de redes Wi-Fi
+     property bool wifiPage: false
+     signal lockRequested
+@@ -36,6 +43,7 @@
+     // La bienvenida solo se carga si falta completarla o si alguien la pide (ahorra memoria)
+     property bool welcomeRequested: false
+     property var welcome: null              // la bienvenida cargada (para el IPC de shell.qml)
++    property bool whatsNewRequested: false
+     property var whatsNew: null             // la ventana de Novedades (después de actualizar y reiniciar)
+     // colores de la carátula de lo que suena (los pone la isla); vacío = los de Quantum
+     property var musicColors: []
+@@ -201,6 +209,39 @@
+     }
+     Process { id: gameModeProc }
+ 
++    Timer { id: gcTimer; interval: 800; onTriggered: gc() }
++    Timer { id: launcherOff; interval: 300; onTriggered: if (!root.launcherOpen) { root.launcherLoaded = false; gcTimer.restart(); } }
++    Timer { id: ccOff; interval: 300; onTriggered: if (!root.controlCenterOpen) { root.controlCenterLoaded = false; gcTimer.restart(); } }
++    Timer { id: dashboardOff; interval: 320; onTriggered: if (!root.dashboardOpen) { root.dashboardLoaded = false; gcTimer.restart(); } }
++    Timer { id: wallpapersOff; interval: 300; onTriggered: if (!root.wallpapersOpen) { root.wallpapersLoaded = false; gcTimer.restart(); } }
++    Timer { id: sessionOff; interval: 300; onTriggered: if (!root.sessionOpen) { root.sessionLoaded = false; gcTimer.restart(); } }
++    Connections {
++        target: root
++        function onLauncherOpenChanged() {
++            if (root.launcherOpen) { root.launcherLoaded = true; launcherOff.stop(); }
++            else if (root.launcherLoaded) launcherOff.restart();
++        }
++        function onControlCenterOpenChanged() {
++            if (root.controlCenterOpen) { root.controlCenterLoaded = true; ccOff.stop(); }
++            else if (root.controlCenterLoaded) ccOff.restart();
++        }
++        function onDashboardOpenChanged() {
++            if (root.dashboardOpen) { root.dashboardLoaded = true; dashboardOff.stop(); }
++            else if (root.dashboardLoaded) dashboardOff.restart();
++        }
++        function onWallpapersOpenChanged() {
++            if (root.wallpapersOpen) { root.wallpapersLoaded = true; wallpapersOff.stop(); }
++            else if (root.wallpapersLoaded) wallpapersOff.restart();
++        }
++        function onSessionOpenChanged() {
++            if (root.sessionOpen) { root.sessionLoaded = true; sessionOff.stop(); }
++            else if (root.sessionLoaded) sessionOff.restart();
++        }
++        function onAiOpenChanged() { if (!root.aiOpen) gcTimer.restart(); }
++        function onPersonalizeOpenChanged() { if (!root.personalizeOpen) gcTimer.restart(); }
++        function onEmojiOpenChanged() { if (!root.emojiOpen) gcTimer.restart(); }
++    }
++
+     IpcHandler {
+         target: "shell"
+ 
+diff -ruN a/etc/xdg/quickshell/quantum/services/Theme.qml b/etc/xdg/quickshell/quantum/services/Theme.qml
+--- a/etc/xdg/quickshell/quantum/services/Theme.qml	2027-01-01 06:27:40.000000000 -0800
++++ b/etc/xdg/quickshell/quantum/services/Theme.qml	2027-01-01 17:37:50.318222389 -0800
+@@ -52,7 +52,7 @@
+     readonly property string font: serp ? "JetBrains Mono" : "Inter"
+     readonly property string iconFont: "Material Symbols Rounded"
+     readonly property real textScale: Settings.appearance?.textScale ?? 1.0
+-    readonly property int textSmall: Math.round(12 * textScale)
++    readonly property int textSmall: Math.round(13 * textScale)
+     readonly property int textNormal: Math.round(14 * textScale)
+     readonly property int textLarge: Math.round(17 * textScale)
+     readonly property int textTitle: Math.round(22 * textScale)
+diff -ruN a/etc/xdg/quickshell/quantum/services/Updates.qml b/etc/xdg/quickshell/quantum/services/Updates.qml
+--- a/etc/xdg/quickshell/quantum/services/Updates.qml	2027-01-01 06:27:40.000000000 -0800
++++ b/etc/xdg/quickshell/quantum/services/Updates.qml	2027-01-01 17:37:50.318644236 -0800
+@@ -32,7 +32,14 @@
+     function quiet(): bool { return busy || Date.now() < heldUntil; }
+     signal rebootPrompt()
+ 
+-    function checkReboot(): void { if (!rebootProc.running) rebootProc.running = true; }
++    function checkReboot(): void { rebootFile.reload(); }
++    function _applyReboot(raw: string): void {
++        const pk = raw.split("\n").map(l => l.trim()).filter(l => l !== "");
++        const had = rebootPackages.length;
++        if (pk.length === had && pk.every((v, i) => v === rebootPackages[i])) return;
++        rebootPackages = pk;
++        if (pk.length > had && Date.now() >= snoozedUntil && !busy) rebootAsk = true;
++    }
+     function snoozeReboot(): void { rebootAsk = false; snoozedUntil = Date.now() + 2 * 3600 * 1000; }
+     function reboot(): void { Quickshell.execDetached(["systemctl", "reboot"]); }
+ 
+@@ -49,22 +56,21 @@
+         }
+         return out.length ? out.join(", ") : "";
+     }
+-    Timer { interval: 15000; running: true; repeat: true; triggeredOnStart: true; onTriggered: root.checkReboot() }
++    // Antes se lanzaba `cat` cada 15 s; ahora se vigila el archivo con FileView
++    // (sin procesos) y se recarga cada 30 s por si el archivo se crea después.
++    Timer { interval: 30000; running: true; repeat: true; triggeredOnStart: true; onTriggered: root.checkReboot() }
+     Timer {     // «Más tarde»: vuelve a preguntar a las 2 horas
+         interval: 60000; running: root.rebootNeeded && !root.rebootAsk; repeat: true
+         onTriggered: if (Date.now() >= root.snoozedUntil && !root.quiet()) root.rebootAsk = true
+     }
+-    Process {
+-        id: rebootProc
+-        command: ["cat", root.rebootFile]
+-        stdout: StdioCollector {
+-            onStreamFinished: {
+-                const pk = text.split("\n").map(l => l.trim()).filter(l => l !== "");
+-                const had = root.rebootPackages.length;
+-                root.rebootPackages = pk;
+-                if (pk.length > had && Date.now() >= root.snoozedUntil && !root.quiet()) root.rebootAsk = true;
+-            }
+-        }
++    FileView {
++        id: rebootFile
++        path: root.rebootFile
++        watchChanges: true
++        printErrors: false
++        onLoaded: root._applyReboot(text())
++        onFileChanged: reload()
++        onLoadFailed: root._applyReboot("")
+     }
+ 
+     function check(): void {
+diff -ruN a/etc/xdg/quickshell/quantum/services/Weather.qml b/etc/xdg/quickshell/quantum/services/Weather.qml
+--- a/etc/xdg/quickshell/quantum/services/Weather.qml	2027-01-01 06:27:40.000000000 -0800
++++ b/etc/xdg/quickshell/quantum/services/Weather.qml	2027-01-01 17:37:50.318791251 -0800
+@@ -67,17 +67,17 @@
+         command: ["sh", "-c",
+             "city=\"$1\"; " +
+             "if [ -n \"$city\" ]; then " +
+-            "  loc=$(curl -sf -m 10 --get --data-urlencode \"name=$city\" -d count=1 -d language=es https://geocoding-api.open-meteo.com/v1/search) || exit 1; " +
++            "  loc=$(curl -sf -m 10 --max-filesize 300000 --get --data-urlencode \"name=$city\" -d count=1 -d language=es https://geocoding-api.open-meteo.com/v1/search) || exit 1; " +
+             "  lat=$(printf '%s' \"$loc\" | grep -o '\"latitude\":[-0-9.]*' | head -1 | cut -d: -f2); " +
+             "  lon=$(printf '%s' \"$loc\" | grep -o '\"longitude\":[-0-9.]*' | head -1 | cut -d: -f2); " +
+             "else " +
+-            "  loc=$(curl -sf -m 10 https://ipapi.co/json/ || curl -sf -m 10 https://ipwho.is/) || exit 1; " +
++            "  loc=$(curl -sf -m 10 --max-filesize 300000 https://ipapi.co/json/ || curl -sf -m 10 --max-filesize 300000 https://ipwho.is/) || exit 1; " +
+             "  lat=$(printf '%s' \"$loc\" | grep -o '\"latitude\": *[-0-9.]*' | head -1 | grep -o '[-0-9.]*$'); " +
+             "  lon=$(printf '%s' \"$loc\" | grep -o '\"longitude\": *[-0-9.]*' | head -1 | grep -o '[-0-9.]*$'); " +
+             "fi; [ -n \"$lat\" ] && [ -n \"$lon\" ] || exit 1; " +
+             // la luz nocturna «al atardecer» (quantum-display) usa esta ubicación
+             "mkdir -p \"$2\" && printf '%s %s\\n' \"$lat\" \"$lon\" > \"$2/location\"; " +
+-            "curl -sf -m 10 \"https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon" +
++            "curl -sf -m 10 --max-filesize 300000 \"https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon" +
+             "&current=temperature_2m,apparent_temperature,weather_code,is_day" +
+             "&daily=temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1\"",
+             "sh", Settings.lock.city, Theme.stateDir]
+diff -ruN a/etc/xdg/quickshell/quantum/shell.qml b/etc/xdg/quickshell/quantum/shell.qml
+--- a/etc/xdg/quickshell/quantum/shell.qml	2027-01-01 06:27:40.000000000 -0800
++++ b/etc/xdg/quickshell/quantum/shell.qml	2027-01-01 16:57:47.021661200 -0800
+@@ -33,6 +33,9 @@
+ // Primero aparece la pantalla de carga (liviana) y el resto se carga de fondo, sin
+ // bloquear; cuando está todo listo, la pantalla se desvanece y aparece el escritorio.
+ ShellRoot {
++    // Los paneles grandes (menú de apps, centro de control, dashboard, fondos, menú de
++    // apagado) se cargan bajo demanda desde services/Shell.qml (launcherLoaded, etc.)
++    // y se descargan al cerrarse para liberar memoria.
+     // Sin recarga en caliente al cambiar los archivos (solo en desarrollo): al actualizar quantum-shell
+     // se recargaba todo a mitad de la sesión, volvía la bienvenida y la memoria subía a 1,5 GB.
+     // Los cambios se aplican al reiniciar, como pide el aviso de actualización.
+@@ -46,7 +49,7 @@
+     Personalize {}
+     LazyLoader {
+         id: emojiLoader
+-        EmojiPanel { onClosed: emojiLoader.active = false }
++        EmojiPanel { onPanelClosed: emojiLoader.active = false }
+     }
+     Connections {
+         target: Shell
+@@ -88,35 +91,49 @@
+         // espera a saber si va la cortina del inicio: así la cortina aparece antes que el fondo y la barra
+         active: Wm.firstScreen !== null && splash.initialized
+         LazyLoader {
++            id: desktopRoot
+             activeAsync: true
+             Scope {
+                 Background {}
+-                // íconos del escritorio: los de Quantum, o los de Aurora (ver Parts: se pueden mezclar)
+-                LazyLoader { active: Parts.desk !== "aurora"; DesktopIcons {} }   // (los íconos se ocultan con appearance.desktopIcons; el clic derecho sigue)
+-                // La barra de arriba y el dock salen de Parts: los del estilo, o mezclados (Personalizar → Estilos → Mezclar)
+-                LazyLoader { active: Parts.top === "caelestial"; Scope { Bar {} DashboardZone {} } }
++                // La barra de arriba y el dock salen de Parts: los del estilo, o mezclados (Personalizar → Estilos → Mezclar).
++                // DesktopIcons vive dentro del PanelWindow de Background para ahorrar un framebuffer a pantalla completa.
++                LazyLoader {
++                    active: Parts.top === "caelestial"
++                    Scope {
++                        Bar {}
++                        LazyLoader {
++                            active: Settings.layout.style === "single" || Settings.dock.position === "top" || (Settings.layout.topBar.autohide ?? false)
++                            DashboardZone {}
++                        }
++                    }
++                }
+                 // Nimbus: píldoras arriba (la del centro se vuelve el panel)
+                 LazyLoader { active: Parts.top === "nimbus"; NimbusBar {} }
+                 LazyLoader { active: Parts.top === "serpantium"; Scope { SerpBar {} SerpPanels {} SerpLauncher {} } }
+                 // abajo: el dock de Quantum (con los colores del estilo de arriba)
+                 LazyLoader { active: Parts.dock === "quantum"; Dock {} }
+-                Popups {}
+-                Osd {}
+-                Launcher {}
+-                ControlCenter {}
+-                Dashboard {}
+-                WallpaperPicker {}
+-                SessionMenu {}
++                // notificaciones flotantes solo si no las muestra la isla
++                LazyLoader { active: Serp.on || Nimbus.on || !(Settings.layout.topBar.island ?? true); Popups {} }
++                // OSD de volumen/brillo solo cuando no lo dibuja la isla
++                LazyLoader { active: Serp.on || Nimbus.on || !(Settings.layout.topBar.island ?? true); Osd {} }
++                LazyLoader { active: Shell.launcherLoaded; Launcher {} }
++                LazyLoader { active: Shell.controlCenterLoaded; ControlCenter {} }
++                LazyLoader { active: Shell.dashboardLoaded; Dashboard {} }
++                LazyLoader { active: Shell.wallpapersLoaded; WallpaperPicker {} }
++                LazyLoader { active: Shell.sessionLoaded; SessionMenu {} }
+                 SnapLayouts {}
+-                LazyLoader { active: !Aurora.bar; Island {} }   // con la barra de Aurora no hay isla
++                LazyLoader { active: !Aurora.bar && !Serp.on && !Nimbus.on && (Settings.layout.topBar.island ?? true); Island {} }   // con la barra de Aurora no hay isla
+                 GameModeFx {}
+-                CursorTrail {}
++                LazyLoader { active: Settings.appearance.cursorTrail ?? false; CursorTrail {} }
+                 LazyLoader { active: Shell.editMode; EditMode {} }   // «Editar escritorio» (clic derecho)
+-                // Novedades: una vez, después de actualizar a una versión nueva y reiniciar
+-                LazyLoader { active: Settings.ui.welcomed; WhatsNew {} }
++                // Novedades: solo se monta si hay una versión sin ver o si alguien la pide por IPC
++                LazyLoader {
++                    active: Settings.ui.welcomed && (Shell.whatsNewRequested || ((Settings.ui.lastVersion ?? "") !== "3.0" && (Settings.ui.lastVersion ?? "") !== "fresh"))
++                    WhatsNew {}
++                }
+                 IpcHandler {
+                     target: "whatsnew"
+-                    function open(): void { if (Shell.whatsNew) Shell.whatsNew.show(); }
++                    function open(): void { if (Shell.whatsNew) Shell.whatsNew.show(); else Shell.whatsNewRequested = true; }
+                     function unwrap(): void { if (Shell.whatsNew) Shell.whatsNew.unwrap(); }
+                 }
+                 // el aviso de reinicio solo existe cuando hace falta reiniciar

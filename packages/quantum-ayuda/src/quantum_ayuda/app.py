@@ -25,6 +25,12 @@ from pathlib import Path
 from PyQt6.QtCore import QObject, QTimer, QUrl, pyqtProperty, pyqtSignal, pyqtSlot
 from PyQt6.QtGui import QGuiApplication, QIcon
 from PyQt6.QtQml import QQmlApplicationEngine
+try:
+    from quantum_i18n import _
+except ImportError:          # sin el módulo de idiomas: en español
+    def _(s):
+        return s
+
 
 HERE = Path(__file__).resolve().parent
 DEMO = bool(os.environ.get("QUANTUM_AYUDA_DEMO"))
@@ -79,14 +85,14 @@ def pc_info():
     except (OSError, ValueError):
         shell = ""
     return [
-        ["Sistema", f"{os_rel.get('PRETTY_NAME', 'Linux')} · kernel {platform.release()}"],
-        ["Procesador", cpu or "—"],
-        ["Gráfica", " / ".join(gpus) or "—"],
-        ["Dibujo", renderer or "—"],
-        ["Memoria", mem or "—"],
-        ["Máquina virtual", "no" if virt == "none" else virt],
-        ["Escritorio", (shell or "caelestial").capitalize()],
-        ["Paquetes", pkgs or "—"],
+        [_("Sistema"), _("{0} · kernel {1}").format(os_rel.get('PRETTY_NAME', 'Linux'), platform.release())],
+        [_("Procesador"), cpu or "—"],
+        [_("Gráfica"), " / ".join(gpus) or "—"],
+        [_("Dibujo"), renderer or "—"],
+        [_("Memoria"), mem or "—"],
+        [_("Máquina virtual"), "no" if virt == "none" else virt],
+        [_("Escritorio"), (shell or "caelestial").capitalize()],
+        [_("Paquetes"), pkgs or "—"],
     ]
 
 
@@ -108,16 +114,23 @@ def sanitize(text):
         if len(n) > 2:
             reps.append((n, "<red>"))
     for a, b in sorted(reps, key=lambda r: -len(r[0])):
-        text = text.replace(a, b)
+        text = re.sub(re.escape(a), b, text, flags=re.I)
     text = re.sub(r"\b(?:\d{1,3}\.){3}\d{1,3}\b", "<ip>", text)
     text = re.sub(r"\b(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}\b", "<mac>", text)
+    text = re.sub(r"\b(?:[0-9a-fA-F]{1,4}:){2,7}[0-9a-fA-F]{0,4}\b", "<ipv6>", text)
     text = re.sub(r"\b[\w.+-]+@[\w-]+\.[\w.]+\b", "<correo>", text)
+    text = re.sub(r"(?i)(Authorization:\s*Bearer\s+|(?:api[_-]?key|token|password|passwd|secret)[=:]\s*)[^\s'\"&;]+", r"\1<oculto>", text)
     return text
 
 
 def recent_logs():
     parts = []
-    crashes = sorted((HOME / ".cache" / "quickshell" / "crashes").glob("*"), key=lambda p: p.stat().st_mtime, reverse=True) \
+    def _safe_mtime(p):
+        try:
+            return p.stat().st_mtime
+        except OSError:
+            return 0.0
+    crashes = sorted((HOME / ".cache" / "quickshell" / "crashes").glob("*"), key=_safe_mtime, reverse=True) \
         if (HOME / ".cache" / "quickshell" / "crashes").is_dir() else []
     if crashes:
         when = dt.datetime.fromtimestamp(crashes[0].stat().st_mtime).strftime("%d-%m %H:%M")
@@ -128,7 +141,7 @@ def recent_logs():
             txt = rep.read_text(errors="ignore")
             sec = {}
             for block in re.split(r"^===== ", txt, flags=re.M)[1:]:
-                name, _, body = block.partition(" =====\n")
+                name, _sep, body = block.partition(" =====\n")
                 sec[name.strip()] = body.strip()
             parts.append(sec.get("Version Information", "")[:400])
             parts.append("\n".join(sec.get("Stacktrace", "").splitlines()[:28]))
@@ -139,7 +152,16 @@ def recent_logs():
     sysl = run(["journalctl", "-b", "-p", "err", "-n", "40", "--no-pager", "-o", "short"]).strip()
     if sysl:
         parts.append("## Sistema (errores)\n" + sysl)
-    text = sanitize("\n\n".join(parts) or "Sin errores recientes en los registros.")
+    # actualizaciones e instalaciones: qué pidió pacman y en qué falló (los reportes de «no me deja actualizar»
+    # no traían nada de esto: #18, #57, #83)
+    try:
+        pl = Path("/var/log/pacman.log").read_text(errors="ignore").splitlines()[-600:]
+        pl = [l for l in pl if re.search(r"error|warning|failed|Running '|could not|unable", l, re.I)]
+        if pl:
+            parts.append("## Actualizaciones (pacman)\n" + "\n".join(pl[-20:]))
+    except OSError:
+        pass
+    text = sanitize("\n\n".join(parts) or _("Sin errores recientes en los registros."))
     return text[-MAX_LOG:]
 
 
@@ -178,13 +200,17 @@ class Ayuda(QObject):
     colorsChanged = pyqtSignal()
     infoChanged = pyqtSignal()
     stateChanged = pyqtSignal()
+    _collected = pyqtSignal(object, str)
+    _stateReq = pyqtSignal(str, str)
 
     def __init__(self, kind, crash):
         super().__init__()
         self._kind, self._crash = kind, crash
         self._colors, self._serp = {}, False
-        self._info, self._logs = [], "Leyendo los registros…"
+        self._info, self._logs = [], _("Leyendo los registros…")
         self._state, self._message = "", ""          # sending | sent | queued | error | limit
+        self._collected.connect(self._apply_collected)
+        self._stateReq.connect(self._set)
         self._load_colors()
         QTimer(self, interval=1500, timeout=self._load_colors).start()
         threading.Thread(target=self._collect, daemon=True).start()
@@ -217,10 +243,13 @@ class Ayuda(QObject):
     def crash(self): return self._crash
 
     # ------------------------------------------------------- datos y registros
-    def _collect(self):
-        self._info = pc_info()
-        self._logs = recent_logs()
+    def _apply_collected(self, info, logs):
+        self._info = info
+        self._logs = logs
         self.infoChanged.emit()
+
+    def _collect(self):
+        self._collected.emit(pc_info(), recent_logs())
 
     @pyqtProperty("QVariant", notify=infoChanged)
     def info(self): return self._info
@@ -242,17 +271,17 @@ class Ayuda(QObject):
     @pyqtSlot(str, str, str, str, str, bool, bool)
     def send(self, kind, area, title, text, contact, withInfo, withLogs):
         if len(sent_today()) >= MAX_PER_DAY and not DEMO:
-            self._set("limit", f"Ya enviaste {MAX_PER_DAY} mensajes hoy. Mañana puedes mandar más.")
+            self._set("limit", _("Ya enviaste {0} mensajes hoy. Mañana puedes mandar más.").format(MAX_PER_DAY))
             return
         data = {
-            "_subject": f"[Quantum · {'Problema' if kind == 'problema' else 'Sugerencia'}] {title[:80]}",
-            "tipo": "Problema" if kind == "problema" else "Sugerencia",
+            "_subject": _("[Quantum · {0}] {1}").format('Problema' if kind == 'problema' else 'Sugerencia', title[:80]),
+            "tipo": _("Problema") if kind == "problema" else _("Sugerencia"),
             "area": area, "titulo": title, "mensaje": text,
-            "contacto": contact or "(no dejó contacto)",
+            "contacto": contact or _("(no dejó contacto)"),
             "fecha": dt.datetime.now().strftime("%Y-%m-%d %H:%M"),
         }
         if self._crash:
-            data["caida"] = "Sí: el escritorio se había caído justo antes"
+            data["caida"] = _("Sí: el escritorio se había caído justo antes")
         if withInfo:
             data["pc"] = "\n".join(f"{k}: {v}" for k, v in self._info)
         if withLogs and kind == "problema":
@@ -262,10 +291,10 @@ class Ayuda(QObject):
         def work():
             if DEMO:
                 time.sleep(1.4)
-                self._set("sent")
+                self._stateReq.emit("sent", "")
                 return
             if not endpoint():
-                self._set("error", "Este Quantum todavía no tiene configurado a dónde enviar. Avísanos en el Discord.")
+                self._stateReq.emit("error", _("Este Quantum todavía no tiene configurado a dónde enviar. Avísanos en el Discord."))
                 return
             try:
                 ok = post(data)
@@ -273,12 +302,12 @@ class Ayuda(QObject):
                 ok = None
             if ok:
                 remember_sent()
-                self._set("sent")
+                self._stateReq.emit("sent", "")
             else:
                 # sin internet (o el servicio no respondió): queda guardado para después
                 QUEUE.mkdir(parents=True, exist_ok=True)
                 (QUEUE / f"{int(time.time() * 1000)}.json").write_text(json.dumps(data, ensure_ascii=False))
-                self._set("queued")
+                self._stateReq.emit("queued", "")
         threading.Thread(target=work, daemon=True).start()
 
     def _flush_queue(self):
@@ -298,7 +327,9 @@ class Ayuda(QObject):
 
     @pyqtSlot(str)
     def openUrl(self, url):
-        subprocess.Popen(["xdg-open", url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        u = str(url or "").strip()
+        if re.match(r"^https?://", u, re.I):
+            subprocess.Popen(["xdg-open", u], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 
 
 def main():
@@ -310,6 +341,18 @@ def main():
     kind = "sugerencia" if "--sugerencia" in sys.argv else "problema" if "--problema" in sys.argv or "--caida" in sys.argv else ""
     ay = Ayuda(kind, "--caida" in sys.argv)
     engine = QQmlApplicationEngine()
+    try:
+        import quantum_i18n
+        quantum_i18n.qml(engine)          # tr.t("…") en QML
+    except ImportError:
+        from PyQt6.QtCore import QObject, pyqtSlot
+
+        class _Tr(QObject):
+            @pyqtSlot(str, result=str)
+            def t(self, s):
+                return s
+        _tr = _Tr(engine)
+        engine.rootContext().setContextProperty("tr", _tr)
     ctx = engine.rootContext()
     ctx.setContextProperty("ayuda", ay)
     ctx.setContextProperty("assetsDir", QUrl.fromLocalFile(str(HERE / "assets")).toString())

@@ -59,6 +59,15 @@ class wayfire_decoration : public wf::plugin_interface_t
         update_view_decoration(ev->view);
     };
 
+    // Algunas vistas (Waydroid) se mapean antes de recibir su app_id, asi que al
+    // mapearlas el matcher basado en app_id (p. ej. forced_views) aun no coincide.
+    // Reevaluar la decoracion cuando el app_id llega/cambia.
+    wf::signal::connection_t<wf::view_app_id_changed_signal> on_app_id_changed =
+        [=] (wf::view_app_id_changed_signal *ev)
+    {
+        update_view_decoration(ev->view);
+    };
+
     // allows criteria containing maximized or floating check
     wf::signal::connection_t<wf::view_tiled_signal> on_view_tiled =
         [=] (wf::view_tiled_signal *ev)
@@ -70,6 +79,7 @@ class wayfire_decoration : public wf::plugin_interface_t
     void init() override
     {
         wf::get_core().connect(&on_decoration_state_changed);
+        wf::get_core().connect(&on_app_id_changed);
         wf::get_core().tx_manager->connect(&on_new_tx);
         wf::get_core().connect(&on_view_tiled);
 

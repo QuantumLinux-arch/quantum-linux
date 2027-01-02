@@ -14,6 +14,12 @@ from PyQt6.QtGui import QFont, QFontDatabase, QGuiApplication, QIcon
 from PyQt6.QtQml import QQmlApplicationEngine
 
 from .app import IconProvider
+try:
+    from quantum_i18n import _
+except ImportError:          # sin el módulo de idiomas: en español
+    def _(s):
+        return s
+
 
 HERE = Path(__file__).resolve().parent
 CONFIG = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "quantum" / "exe.json"
@@ -88,7 +94,7 @@ class Exe(QObject):
         self._state, self._line = state, line
         self.stateChanged.emit()
 
-    def _proc(self, cmd, env=None, then=None, fail="Algo salió mal"):
+    def _proc(self, cmd, env=None, then=None, fail=_("Algo salió mal")):
         p = QProcess(self)
         p.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
         if env:
@@ -118,9 +124,9 @@ class Exe(QObject):
             CONFIG.parent.mkdir(parents=True, exist_ok=True)
             CONFIG.write_text(json.dumps({**load_prefs(), "ask": False}))
         if not self.hasWine:
-            self._set("installing", "Instalando Wine…")
+            self._set("installing", _("Instalando Wine…"))
             self._proc(["pkexec", "pacman", "-S", "--needed", "--noconfirm", "wine", "wine-mono", "wine-gecko"],
-                       then=self._prepare, fail="No se pudo instalar Wine")
+                       then=self._prepare, fail=_("No se pudo instalar Wine"))
             return
         self._prepare()
 
@@ -130,8 +136,8 @@ class Exe(QObject):
             return self._launch()
         # primera vez: crear el prefijo de Wine (tarda unos segundos)
         PREFIX.parent.mkdir(parents=True, exist_ok=True)
-        self._set("preparing", "Preparando Wine por primera vez…")
-        self._proc(["wineboot", "-u"], env=wine_env(), then=self._launch, fail="No se pudo preparar Wine")
+        self._set("preparing", _("Preparando Wine por primera vez…"))
+        self._proc(["wineboot", "-u"], env=wine_env(), then=self._launch, fail=_("No se pudo preparar Wine"))
 
     def _launch(self):
         run_with_wine(self.path)
@@ -168,6 +174,17 @@ def main():
         app.setFont(QFont("Inter", 10))
     exe = Exe(path)
     engine = QQmlApplicationEngine()
+    # Exe.qml traduce con tr.t("…"): igual que la Store, con el módulo de idiomas o sin él (en español)
+    try:
+        import quantum_i18n
+        quantum_i18n.qml(engine)
+    except ImportError:
+        class _Tr(QObject):
+            @pyqtSlot(str, result=str)
+            def t(self, s):
+                return s
+        engine._tr = _Tr(engine)
+        engine.rootContext().setContextProperty("tr", engine._tr)
     engine.addImageProvider("icon", IconProvider())
     # Theme.qml lee los colores desde «store.colors»
     engine.rootContext().setContextProperty("store", exe)

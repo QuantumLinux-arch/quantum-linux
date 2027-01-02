@@ -3,6 +3,8 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Wayland
+import qs.services
+import "../components" as Components
 
 // Gestor de ventanas (Wayfire) a través de protocolos estándar de Wayland:
 // ventanas abiertas para la barra de tareas y la pantalla donde mostrar paneles.
@@ -11,9 +13,36 @@ Singleton {
 
     readonly property var windows: ToplevelManager.toplevels.values
     readonly property var active: ToplevelManager.activeToplevel
+    Components.Fullscreen { id: fullscreen }
+    function fullscreenOn(screen: ShellScreen): bool { return fullscreen.covers(screen); }
 
-    // Los paneles se abren en la pantalla de la ventana activa (o en la primera).
-    readonly property var screen: active?.screens?.[0] ?? Quickshell.screens[0]
+    // Wayfire puede publicar NOOP-1 mientras no hay una salida real. DPMS también
+    // puede conservar el QScreen de una salida apagada.
+    property var poweredOff: []
+    readonly property var candidates: Quickshell.screens.filter(s =>
+        s && s.name && s.name !== "NOOP-1" && s.width > 0 && s.height > 0
+        && !poweredOff.includes(s.name))
+    property var admitted: []
+    readonly property var screens: candidates.filter(s => admitted.includes(s))
+    readonly property var firstScreen: screens[0] ?? null
+    readonly property var screen: {
+        if (!firstScreen) return null;
+        const focused = active?.screens?.[0];
+        return screens.includes(focused) ? focused : firstScreen;
+    }
+
+    // Retirar por identidad en el mismo cambio. Una salida reconectada con el
+    // mismo nombre recibe otro ShellScreen y tiene que estabilizarse de nuevo.
+    onCandidatesChanged: {
+        admitted = admitted.filter(s => candidates.includes(s));
+        settle.restart();
+    }
+    Timer {
+        id: settle
+        interval: 1500
+        running: true
+        onTriggered: root.admitted = root.candidates.slice()
+    }
 
     // Las ventanas propias del shell (Personalizar) llegan como «org.quickshell».
     function iconFor(appId: string): string {
@@ -96,7 +125,7 @@ Singleton {
     }
 
     function nameFor(appId: string): string {
-        if (appId === "org.quickshell") return "Personalizar";
+        if (appId === "org.quickshell") return I18n.t("Personalizar");
         return DesktopEntries.heuristicLookup(appId)?.name ?? appId;
     }
 
@@ -139,6 +168,9 @@ Singleton {
     }
 
     function logout(): void {
-        Quickshell.execDetached(["sh", "-c", "loginctl terminate-session \"$XDG_SESSION_ID\""]);
+        // primero se cierra Wayfire en orden (suelta la pantalla y SDDM vuelve limpio); matar toda la sesión de golpe
+        // a veces dejaba la pantalla en negro al volver (Discord: «cerrar sesión deja la pantalla negra»).
+        // Si en 5 s la sesión sigue viva, se termina como antes.
+        Quickshell.execDetached(["sh", "-c", "pkill -TERM -u \"$(id -u)\" -x wayfire; sleep 5; loginctl terminate-session \"$XDG_SESSION_ID\""]);
     }
 }

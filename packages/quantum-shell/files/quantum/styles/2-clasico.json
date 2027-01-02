@@ -3,7 +3,7 @@
   "description": "Parecido a Windows 10: una barra abajo, apps a la izquierda",
   "settings": {
     "appearance": { "accent": "#2F7BFF", "panelOpacity": 0.95 },
-    "layout": { "style": "single" },
+    "layout": { "style": "single", "launcher": "windows" },
     "dock": { "floating": false, "align": "left" },
     "windows": { "corners": "sharp", "animations": "fast" }
   }

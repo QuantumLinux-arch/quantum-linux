@@ -12,10 +12,27 @@ Rectangle {
 
     required property Notification notif
     property bool popup: false
+    // Solo rutas/íconos locales: una notificación no puede hacer que el shell
+    // descargue una URL remota al mostrarse (SSRF cero-clic).
+    function localImage(p): string {
+        const s = String(p || "").trim();
+        if (!s) return "";
+        if (s.startsWith("/") || s.startsWith("file:///") || s.startsWith("qrc:/") || s.startsWith("image://")) return s;
+        return "";
+    }
+    function iconFor(icon, image): string {
+        const ic = String(icon || "").trim();
+        if (ic && !/^[a-z][a-z0-9+.-]*:/i.test(ic)) {
+            const p = Quickshell.iconPath(ic, true);
+            if (p) return p;
+        }
+        return localImage(ic) || localImage(image);
+    }
     // Muchas apps (y notify-send -i) mandan el ícono como "imagen": entonces
     // se usa como ícono y no como imagen grande.
-    readonly property string iconSource: notif.appIcon ? Quickshell.iconPath(notif.appIcon, true) : notif.image
-    readonly property bool bigImage: notif.appIcon !== "" && notif.image !== ""
+    readonly property string iconSource: iconFor(notif.appIcon, notif.image)
+    readonly property string imageSource: localImage(notif.image)
+    readonly property bool bigImage: notif.appIcon !== "" && imageSource !== ""
 
     implicitHeight: content.implicitHeight + 24
     radius: Theme.radius
@@ -75,11 +92,11 @@ Rectangle {
                 Layout.fillWidth: true
                 Txt {
                     Layout.fillWidth: true
-                    text: root.notif.summary || root.notif.appName
+                    text: String(root.notif.summary || root.notif.appName || "").slice(0, 1000)
                     font.weight: Font.DemiBold
                 }
                 Txt {
-                    text: root.notif.appName
+                    text: String(root.notif.appName || "").slice(0, 200)
                     visible: root.notif.summary !== "" && text !== ""
                     font.pixelSize: Theme.textSmall
                     color: Theme.fgMuted
@@ -96,20 +113,20 @@ Rectangle {
             Txt {
                 Layout.fillWidth: true
                 visible: text !== ""
-                text: root.notif.body
-                textFormat: Text.StyledText
+                text: String(root.notif.body || "").slice(0, 4000)
+                textFormat: Text.PlainText
                 wrapMode: Text.Wrap
                 maximumLineCount: root.popup ? 3 : 5
                 color: Theme.fgMuted
                 font.pixelSize: Theme.textSmall + 1
-                onLinkActivated: url => Qt.openUrlExternally(url)
             }
 
             Image {
                 Layout.fillWidth: true
                 Layout.preferredHeight: visible ? 140 : 0
                 visible: root.bigImage && status === Image.Ready
-                source: root.notif.image
+                source: root.imageSource
+                sourceSize: Qt.size(480, 280)
                 fillMode: Image.PreserveAspectCrop
                 asynchronous: true
             }
@@ -133,7 +150,7 @@ Rectangle {
                         color: actArea.containsMouse ? Theme.primary : Theme.surfaceHighest
                         Txt {
                             anchors.centerIn: parent
-                            text: parent.modelData.text
+                            text: String(parent.modelData.text || "").slice(0, 200)
                             font.pixelSize: Theme.textSmall
                             font.weight: Font.DemiBold
                             color: actArea.containsMouse ? Theme.primaryFg : Theme.fg

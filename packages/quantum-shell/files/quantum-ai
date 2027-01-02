@@ -1,0 +1,772 @@
+#!/usr/bin/python3
+"""Puente BYOK (Bring Your Own Key) para Quarki / Quantum Shell.
+
+Subcomandos:
+  quantum-ai key set <proveedor>      guarda la clave leída por stdin (keyring o archivo 0600)
+  quantum-ai key delete <proveedor>   borra la clave guardada
+  quantum-ai key status <proveedor>   imprime JSON {provider, hasKey, storage}
+  quantum-ai providers                imprime JSON con proveedores, URL base y modelo por defecto
+  quantum-ai chat                     lee una petición JSON por stdin y escribe eventos JSON por línea
+  quantum-ai web <consulta>           busca en tiempo real (Wikipedia + Google News RSS) y devuelve JSON
+
+Proveedores: openai, anthropic (Claude), gemini (Google), groq, openrouter y custom
+(compatible con OpenAI, p. ej. LM Studio / llama.cpp / DeepSeek / Mistral).
+Solo usa la biblioteca estándar de Python.
+"""
+from __future__ import annotations
+
+import email.utils
+import html
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import urllib.error
+import urllib.parse
+import urllib.request
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+VERSION = "1.0"
+KEYRING_SERVICE = "quantum-ai"
+
+PROVIDERS = {
+    "openai": {
+        "name": "OpenAI",
+        "kind": "openai",
+        "base": "https://api.openai.com/v1",
+        "model": "gpt-4o-mini",
+        "key": True,
+        "models": ["gpt-4o-mini", "gpt-4.1-mini", "gpt-4o"],
+    },
+    "anthropic": {
+        "name": "Claude (Anthropic)",
+        "kind": "anthropic",
+        "base": "https://api.anthropic.com",
+        "model": "claude-3-5-haiku-latest",
+        "key": True,
+        "models": ["claude-3-5-haiku-latest", "claude-3-5-sonnet-latest"],
+    },
+    "gemini": {
+        "name": "Google Gemini",
+        "kind": "gemini",
+        "base": "https://generativelanguage.googleapis.com/v1beta",
+        "model": "gemini-2.0-flash",
+        "key": True,
+        "models": ["gemini-2.0-flash", "gemini-2.5-flash", "gemini-1.5-flash"],
+    },
+    "groq": {
+        "name": "Groq",
+        "kind": "openai",
+        "base": "https://api.groq.com/openai/v1",
+        "model": "llama-3.1-8b-instant",
+        "key": True,
+        "models": ["llama-3.1-8b-instant", "llama-3.3-70b-versatile"],
+    },
+    "openrouter": {
+        "name": "OpenRouter",
+        "kind": "openai",
+        "base": "https://openrouter.ai/api/v1",
+        "model": "openai/gpt-4o-mini",
+        "key": True,
+        "models": ["openai/gpt-4o-mini", "anthropic/claude-3.5-haiku", "google/gemini-2.0-flash-001"],
+    },
+    "custom": {
+        "name": "Compatible con OpenAI (personalizado)",
+        "kind": "openai",
+        "base": "",
+        "model": "",
+        "key": False,
+        "models": [],
+    },
+}
+
+
+def _config_home() -> Path:
+    base = os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config")
+    return Path(base) / "quantum" / "byok"
+
+
+def _key_path(provider: str) -> Path:
+    return _config_home() / f"{provider}.key"
+
+
+def _valid_provider(provider: str) -> str:
+    p = (provider or "").strip().lower()
+    if p not in PROVIDERS:
+        raise ValueError(f"proveedor desconocido: {provider!r}")
+    return p
+
+
+def _env(name: str, default: str = "") -> str:
+    return os.environ.get(name) or default
+
+
+def _use_keyring() -> bool:
+    if _env("QUANTUM_AI_NO_KEYRING") == "1":
+        return False
+    if not shutil.which("secret-tool"):
+        return False
+    return bool(_env("DBUS_SESSION_BUS_ADDRESS"))
+
+
+def _keyring_call(args: list[str], stdin: str = "") -> subprocess.CompletedProcess | None:
+    try:
+        return subprocess.run(["secret-tool", *args], input=stdin, capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def get_key(provider: str) -> str:
+    provider = _valid_provider(provider)
+    if _use_keyring():
+        r = _keyring_call(["lookup", "service", KEYRING_SERVICE, "provider", provider])
+        if r and r.returncode == 0 and r.stdout.strip():
+            return r.stdout.strip()
+    try:
+        return _key_path(provider).read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+
+
+def set_key(provider: str, key: str) -> str:
+    provider = _valid_provider(provider)
+    key = (key or "").strip()
+    if not key:
+        delete_key(provider)
+        return "none"
+    if _use_keyring():
+        r = _keyring_call(["store", "--label", f"Quantum AI ({provider})",
+                           "service", KEYRING_SERVICE, "provider", provider], key + "\n")
+        if r and r.returncode == 0:
+            try:
+                _key_path(provider).unlink(missing_ok=True)
+            except OSError:
+                pass
+            return "keyring"
+    folder = _config_home()
+    folder.mkdir(parents=True, exist_ok=True)
+    try:
+        os.chmod(folder, 0o700)
+    except OSError:
+        pass
+    target = _key_path(provider)
+    fd, tmp = tempfile.mkstemp(prefix=".key-", dir=str(folder))
+    try:
+        os.write(fd, (key + "\n").encode("utf-8"))
+        os.close(fd)
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, target)
+    finally:
+        try:
+            if os.path.exists(tmp):
+                os.unlink(tmp)
+        except OSError:
+            pass
+    return "file"
+
+
+def delete_key(provider: str) -> None:
+    provider = _valid_provider(provider)
+    if _use_keyring() or shutil.which("secret-tool"):
+        _keyring_call(["clear", "service", KEYRING_SERVICE, "provider", provider])
+    try:
+        _key_path(provider).unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
+def key_status(provider: str) -> dict:
+    provider = _valid_provider(provider)
+    key = get_key(provider)
+    storage = "none"
+    if key:
+        storage = "keyring" if _use_keyring() and not _key_path(provider).is_file() else "file"
+    return {"provider": provider, "hasKey": bool(key), "storage": storage}
+
+
+def resolve(provider: str, base_url: str = "", model: str = "") -> tuple[str, dict, str, str]:
+    p = _valid_provider(provider)
+    spec = dict(PROVIDERS[p])
+    # La base personalizada solo se honra para «custom»: jamás redirigir la clave
+    # de un proveedor con API hacia una dirección venida de un ajuste importado.
+    if p == "custom" and base_url.strip():
+        spec["base"] = base_url.strip().rstrip("/")
+    env_base = _env("QUANTUM_AI_" + p.upper() + "_BASE")
+    if env_base:
+        spec["base"] = env_base.rstrip("/")
+    base = spec["base"].rstrip("/")
+    return p, spec, base, (model.strip() or spec["model"])
+
+
+class _SameOriginRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """No reenviar peticiones (ni la cabecera Authorization) a otro origen."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        old = urllib.parse.urlsplit(req.full_url)
+        new = urllib.parse.urlsplit(urllib.parse.urljoin(req.full_url, newurl))
+        def origin(u):
+            port = u.port or (443 if u.scheme.lower() == "https" else 80 if u.scheme.lower() == "http" else None)
+            return (u.scheme.lower(), (u.hostname or "").lower(), port)
+        if new.scheme.lower() not in ("http", "https") or origin(old) != origin(new):
+            raise urllib.error.HTTPError(req.full_url, code, "redirección a otro origen bloqueada", headers, fp)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def _opener(url: str):
+    host = (urllib.parse.urlparse(url).hostname or "").lower()
+    handlers = [ _SameOriginRedirectHandler() ]
+    if host in ("127.0.0.1", "localhost", "::1"):
+        handlers.append(urllib.request.ProxyHandler({}))
+    return urllib.request.build_opener(*handlers)
+
+
+def _request_json(url: str, headers: dict, body: dict, timeout: int = 60) -> dict:
+    data = json.dumps(body, ensure_ascii=False).encode("utf-8")
+    req = urllib.request.Request(url, data=data, headers=headers, method="POST")
+    try:
+        with _opener(url).open(req, timeout=timeout) as resp:
+            raw = resp.read(4 * 1024 * 1024 + 1)
+            if len(raw) > 4 * 1024 * 1024:
+                raise RuntimeError("La respuesta del proveedor es demasiado grande.")
+            return json.loads(raw.decode("utf-8", errors="replace"))
+    except urllib.error.HTTPError as exc:
+        detail = ""
+        try:
+            payload = exc.read(65536).decode("utf-8", errors="replace")
+            obj = json.loads(payload)
+            detail = (obj.get("error") or {}).get("message") if isinstance(obj.get("error"), dict) else obj.get("error") or obj.get("message") or ""
+            if not detail:
+                detail = payload[:200]
+        except Exception:
+            detail = ""
+        if exc.code in (401, 403):
+            msg = "Clave API rechazada o sin permisos"
+        elif exc.code == 429:
+            msg = "Límite de uso alcanzado; espera un momento"
+        elif exc.code == 404:
+            msg = "Modelo o dirección no encontrada"
+        elif exc.code >= 500:
+            msg = "El proveedor tuvo un error interno"
+        else:
+            msg = f"Error HTTP {exc.code}"
+        raise RuntimeError(f"{msg} ({detail[:180]})" if detail else msg) from exc
+    except urllib.error.URLError as exc:
+        raise RuntimeError(f"No se pudo conectar con el proveedor: {exc.reason}") from exc
+    except TimeoutError as exc:
+        raise RuntimeError("El proveedor tardó demasiado en responder.") from exc
+    except ValueError as exc:
+        raise RuntimeError("El proveedor respondió algo que no es JSON válido.") from exc
+
+
+def _as_args(value) -> dict:
+    if isinstance(value, dict):
+        return value
+    if isinstance(value, str):
+        try:
+            parsed = json.loads(value)
+            return parsed if isinstance(parsed, dict) else {}
+        except ValueError:
+            return {}
+    return {}
+
+
+def _as_text(content) -> str:
+    if content is None:
+        return ""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts = []
+        for item in content:
+            if isinstance(item, dict):
+                parts.append(str(item.get("text") or item.get("content") or ""))
+            else:
+                parts.append(str(item))
+        return "\n".join(p for p in parts if p)
+    return str(content)
+
+
+def _tool_list(tools) -> list[dict]:
+    out = []
+    for t in tools or []:
+        if not isinstance(t, dict):
+            continue
+        fn = t.get("function") if isinstance(t.get("function"), dict) else t
+        name = str(fn.get("name") or "").strip()
+        if not name:
+            continue
+        params = fn.get("parameters") or fn.get("input_schema") or {"type": "object", "properties": {}}
+        out.append({"name": name, "description": str(fn.get("description") or ""), "parameters": params})
+    return out
+
+
+# ------------------------------------------------------------------ OpenAI-compatible
+def build_openai(payload: dict, base: str, model: str, key: str, tools: list[dict]) -> tuple[str, dict, dict]:
+    url = base + "/chat/completions"
+    headers = {"Content-Type": "application/json"}
+    if key:
+        headers["Authorization"] = "Bearer " + key
+    msgs = []
+    system = (payload.get("system") or "").strip()
+    if system:
+        msgs.append({"role": "system", "content": system})
+    for m in payload.get("messages") or []:
+        if not isinstance(m, dict):
+            continue
+        role = m.get("role") or "user"
+        if role == "assistant":
+            item = {"role": "assistant", "content": m.get("content") or ""}
+            calls = m.get("tool_calls") or []
+            if calls:
+                item["content"] = m.get("content") or None
+                item["tool_calls"] = [
+                    {"id": c.get("id") or f"call_{i + 1}", "type": "function",
+                     "function": {"name": c.get("name") or "", "arguments": json.dumps(_as_args(c.get("arguments")), ensure_ascii=False)}}
+                    for i, c in enumerate(calls) if isinstance(c, dict)
+                ]
+            msgs.append(item)
+        elif role == "tool":
+            msgs.append({"role": "tool", "tool_call_id": m.get("tool_call_id") or "",
+                         "name": m.get("name") or None, "content": _as_text(m.get("content"))})
+        else:
+            msgs.append({"role": "user", "content": m.get("content") or ""})
+    body = {"model": model, "messages": msgs, "temperature": float(payload.get("temperature", 0.4))}
+    if tools:
+        body["tools"] = [{"type": "function", "function": {"name": t["name"], "description": t["description"], "parameters": t["parameters"]}} for t in tools]
+        body["tool_choice"] = "auto"
+    return url, headers, body
+
+
+def parse_openai(resp: dict) -> tuple[str, list[dict]]:
+    choices = resp.get("choices") or []
+    if not choices:
+        return "", []
+    msg = (choices[0] or {}).get("message") or {}
+    text = _as_text(msg.get("content"))
+    calls = []
+    for i, c in enumerate(msg.get("tool_calls") or []):
+        if not isinstance(c, dict):
+            continue
+        fn = c.get("function") or {}
+        name = str(fn.get("name") or c.get("name") or "").strip()
+        if not name:
+            continue
+        calls.append({"id": c.get("id") or f"call_{i + 1}", "name": name, "arguments": _as_args(fn.get("arguments"))})
+    return text, calls
+
+
+# ------------------------------------------------------------------ Anthropic
+def _blocks(content) -> list[dict]:
+    if isinstance(content, list):
+        return [b for b in content if isinstance(b, dict)]
+    text = _as_text(content)
+    return [{"type": "text", "text": text}] if text else []
+
+
+def build_anthropic(payload: dict, base: str, model: str, key: str, tools: list[dict]) -> tuple[str, dict, dict]:
+    url = base + "/v1/messages"
+    headers = {"Content-Type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01"}
+    msgs: list[dict] = []
+
+    def add(role: str, blocks: list[dict]):
+        if not blocks:
+            return
+        if msgs and msgs[-1]["role"] == role:
+            msgs[-1]["content"].extend(blocks)
+        else:
+            msgs.append({"role": role, "content": list(blocks)})
+
+    for m in payload.get("messages") or []:
+        if not isinstance(m, dict):
+            continue
+        role = m.get("role") or "user"
+        if role == "assistant":
+            blocks = _blocks(m.get("content"))
+            for i, c in enumerate(m.get("tool_calls") or []):
+                if not isinstance(c, dict):
+                    continue
+                blocks.append({"type": "tool_use", "id": c.get("id") or f"call_{i + 1}",
+                               "name": c.get("name") or "", "input": _as_args(c.get("arguments"))})
+            add("assistant", blocks)
+        elif role == "tool":
+            add("user", [{"type": "tool_result", "tool_use_id": m.get("tool_call_id") or "",
+                          "content": _as_text(m.get("content"))}])
+        else:
+            add("user", _blocks(m.get("content")))
+    body = {"model": model, "max_tokens": int(payload.get("max_tokens", 900)), "messages": msgs,
+            "temperature": float(payload.get("temperature", 0.4))}
+    system = (payload.get("system") or "").strip()
+    if system:
+        body["system"] = system
+    if tools:
+        body["tools"] = [{"name": t["name"], "description": t["description"], "input_schema": t["parameters"]} for t in tools]
+    return url, headers, body
+
+
+def parse_anthropic(resp: dict) -> tuple[str, list[dict]]:
+    text_parts, calls = [], []
+    for i, block in enumerate(resp.get("content") or []):
+        if not isinstance(block, dict):
+            continue
+        if block.get("type") == "text":
+            text_parts.append(str(block.get("text") or ""))
+        elif block.get("type") == "tool_use":
+            name = str(block.get("name") or "").strip()
+            if name:
+                calls.append({"id": block.get("id") or f"call_{i + 1}", "name": name, "arguments": _as_args(block.get("input"))})
+    return "".join(text_parts), calls
+
+
+# ------------------------------------------------------------------ Gemini
+def build_gemini(payload: dict, base: str, model: str, key: str, tools: list[dict]) -> tuple[str, dict, dict]:
+    model_path = model if model.startswith("models/") else "models/" + model
+    url = f"{base}/{model_path}:generateContent"
+    headers = {"Content-Type": "application/json"}
+    if key:
+        headers["x-goog-api-key"] = key
+    contents: list[dict] = []
+
+    def add(role: str, parts: list[dict]):
+        if not parts:
+            return
+        if contents and contents[-1]["role"] == role:
+            contents[-1]["parts"].extend(parts)
+        else:
+            contents.append({"role": role, "parts": list(parts)})
+
+    for m in payload.get("messages") or []:
+        if not isinstance(m, dict):
+            continue
+        role = m.get("role") or "user"
+        if role == "assistant":
+            parts = []
+            text = _as_text(m.get("content"))
+            if text:
+                parts.append({"text": text})
+            for c in m.get("tool_calls") or []:
+                if isinstance(c, dict) and c.get("name"):
+                    parts.append({"functionCall": {"name": c["name"], "args": _as_args(c.get("arguments"))}})
+            add("model", parts)
+        elif role == "tool":
+            add("user", [{"functionResponse": {"name": m.get("name") or "", "response": {"result": _as_text(m.get("content"))}}}])
+        else:
+            text = _as_text(m.get("content"))
+            if text:
+                add("user", [{"text": text}])
+    body: dict = {"contents": contents, "generationConfig": {"temperature": float(payload.get("temperature", 0.4))}}
+    system = (payload.get("system") or "").strip()
+    if system:
+        body["systemInstruction"] = {"parts": [{"text": system}]}
+    if tools:
+        body["tools"] = [{"functionDeclarations": [{"name": t["name"], "description": t["description"], "parameters": t["parameters"]} for t in tools]}]
+    return url, headers, body
+
+
+def parse_gemini(resp: dict) -> tuple[str, list[dict]]:
+    text_parts, calls = [], []
+    candidates = resp.get("candidates") or []
+    if not candidates:
+        return "", []
+    content = (candidates[0] or {}).get("content") or {}
+    for i, part in enumerate(content.get("parts") or []):
+        if not isinstance(part, dict):
+            continue
+        if "text" in part and part.get("text") is not None:
+            text_parts.append(str(part.get("text")))
+        fc = part.get("functionCall")
+        if isinstance(fc, dict) and fc.get("name"):
+            calls.append({"id": f"call_{i + 1}", "name": str(fc["name"]), "arguments": _as_args(fc.get("args"))})
+    return "".join(text_parts), calls
+
+
+def chat(payload: dict) -> int:
+    try:
+        provider, spec, base, model = resolve(str(payload.get("provider") or "openai"),
+                                               str(payload.get("baseUrl") or ""), str(payload.get("model") or ""))
+        if not base:
+            raise RuntimeError("Falta la dirección base (URL) del proveedor.")
+        if not model:
+            raise RuntimeError("Falta el nombre del modelo.")
+        key = get_key(provider) if spec.get("key") else get_key(provider)
+        if spec.get("key") and not key:
+            raise RuntimeError(f"No hay clave API guardada para {spec.get('name', provider)}.")
+        tools = _tool_list(payload.get("tools"))
+        kind = spec["kind"]
+        if kind == "anthropic":
+            url, headers, body = build_anthropic(payload, base, model, key, tools)
+        elif kind == "gemini":
+            url, headers, body = build_gemini(payload, base, model, key, tools)
+        else:
+            url, headers, body = build_openai(payload, base, model, key, tools)
+    except Exception as exc:
+        print(json.dumps({"error": str(exc)}, ensure_ascii=False), flush=True)
+        return 1
+    try:
+        resp = _request_json(url, headers, body)
+        if isinstance(resp, dict) and resp.get("error") and not (resp.get("choices") or resp.get("content") or resp.get("candidates")):
+            err = resp.get("error")
+            detail = err.get("message") if isinstance(err, dict) else str(err)
+            raise RuntimeError(detail or "El proveedor devolvió un error.")
+        if kind == "anthropic":
+            text, calls = parse_anthropic(resp)
+        elif kind == "gemini":
+            text, calls = parse_gemini(resp)
+        else:
+            text, calls = parse_openai(resp)
+    except Exception as exc:
+        print(json.dumps({"error": str(exc)}, ensure_ascii=False), flush=True)
+        return 1
+    if text:
+        print(json.dumps({"delta": text}, ensure_ascii=False), flush=True)
+    event = {"done": True, "text": text, "provider": provider, "model": model}
+    if calls:
+        event["tool_calls"] = calls
+    print(json.dumps(event, ensure_ascii=False), flush=True)
+    return 0
+
+
+# ------------------------------------------------------------------ búsqueda web en tiempo real
+def _http_get(url: str, timeout: int = 12) -> bytes:
+    req = urllib.request.Request(url, headers={
+        "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) QuantumLinux-Assistant/1.0",
+        "Accept-Language": "es-ES,es;q=0.9,en;q=0.6",
+    })
+    with _opener(url).open(req, timeout=timeout) as resp:
+        return resp.read(2 * 1024 * 1024 + 1)[:2 * 1024 * 1024]
+
+
+def _clean_html(text: str) -> str:
+    # Texto remoto: acotar antes del regex. Con '<' repetidos, `<[^>]+>` escala de
+    # forma cuadratica (ReDoS) y colgaria la busqueda web; con tope y cuantificador
+    # acotado es lineal.
+    raw = str(text or "")[:4096]
+    raw = re.sub(r"<[^>]{0,512}>", "", html.unescape(raw))
+    return re.sub(r"\s+", " ", raw).strip()
+
+
+def _wiki_search(query: str, limit: int = 4) -> list[dict]:
+    base = _env("QUANTUM_AI_WIKI_BASE", "https://es.wikipedia.org").rstrip("/")
+    out = []
+    try:
+        url = base + "/w/api.php?" + urllib.parse.urlencode({
+            "action": "query", "list": "search", "srsearch": query,
+            "format": "json", "utf8": 1, "srlimit": limit,
+        })
+        data = json.loads(_http_get(url).decode("utf-8", errors="replace"))
+        hits = ((data.get("query") or {}).get("search") or [])[:limit]
+    except Exception:
+        hits = []
+    for hit in hits:
+        title = str(hit.get("title") or "").strip()
+        if not title:
+            continue
+        snippet = _clean_html(str(hit.get("snippet") or ""))
+        try:
+            surl = base + "/api/rest_v1/page/summary/" + urllib.parse.quote(title.replace(" ", "_"), safe="")
+            summary = json.loads(_http_get(surl, timeout=8).decode("utf-8", errors="replace"))
+            extract = _clean_html(str(summary.get("extract") or ""))
+            if extract:
+                snippet = extract[:420]
+        except Exception:
+            pass
+        out.append({
+            "title": title,
+            "snippet": snippet[:420],
+            "url": base + "/wiki/" + urllib.parse.quote(title.replace(" ", "_"), safe=""),
+            "source": "Wikipedia",
+            "date": "",
+        })
+    return out
+
+
+def _news_ts(pub: str) -> float:
+    try:
+        return email.utils.parsedate_to_datetime(pub).timestamp()
+    except Exception:
+        return 0.0
+
+
+def _rss_root(data: bytes):
+    # Nada de DTD/entidades: el RSS legítimo no las necesita y así no hay
+    # expansión de entidades (billion laughs) ni entidades externas.
+    if b"<!DOCTYPE" in data or b"<!ENTITY" in data:
+        raise ValueError("RSS con DTD no permitido")
+    return ET.fromstring(data)
+
+
+def _rss_items(url: str, limit: int = 4) -> list[dict]:
+    try:
+        root = _rss_root(_http_get(url, timeout=10))
+    except Exception:
+        return []
+    items = root.findall(".//item")
+    items.sort(key=lambda it: _news_ts(it.findtext("pubDate") or ""), reverse=True)
+    out = []
+    for item in items[:limit]:
+        title = (item.findtext("title") or "").strip()
+        link = (item.findtext("link") or "").strip()
+        if not title or not link:
+            continue
+        desc = _clean_html(item.findtext("description") or "")
+        out.append({"title": title, "snippet": desc[:420], "url": link,
+                    "source": "Web", "date": (item.findtext("pubDate") or "").strip()})
+    return out
+
+
+def _bing_search(query: str, limit: int = 4) -> list[dict]:
+    base = _env("QUANTUM_AI_BING_BASE", "https://www.bing.com").rstrip("/")
+    url = base + "/search?" + urllib.parse.urlencode({"format": "rss", "q": query, "setlang": "es", "mkt": "es-ES", "cc": "ES"})
+    results = _rss_items(url, limit=limit)
+    for r in results:
+        r["source"] = "Bing"
+        r["date"] = ""
+        # descripción más corta para el modelo
+        r["snippet"] = r["snippet"][:320]
+    return results
+
+
+def _news_search(query: str, limit: int = 4) -> list[dict]:
+    base = _env("QUANTUM_AI_NEWS_BASE", "https://news.google.com").rstrip("/")
+    out = []
+    # Limpiar palabras de relleno («noticias de», «hoy», «últimas») y, si pide
+    # actualidad, restringir a las últimas 24 h (when:1d) para resultados frescos.
+    fresh = bool(re.search(r"hoy|últim|ultim|reciente|ahora|actual", query, re.I))
+    clean = re.sub(r"\b(?:noticias?|de\s+hoy|hoy|últimas?|ultimas?|recientes?|actuales?)\b", " ", query, flags=re.I)
+    clean = re.sub(r"\s+", " ", clean).strip(" ,.;:-")
+    nq = (clean or query) + (" when:1d" if fresh else "")
+    try:
+        url = base + "/rss/search?" + urllib.parse.urlencode({"q": nq, "hl": "es", "gl": "ES", "ceid": "ES:es"})
+        root = _rss_root(_http_get(url, timeout=10))
+    except Exception:
+        return out
+    items = root.findall(".//item")
+    items.sort(key=lambda it: _news_ts(it.findtext("pubDate") or ""), reverse=True)
+    for item in items[:limit]:
+        title = (item.findtext("title") or "").strip()
+        link = (item.findtext("link") or "").strip()
+        if not title or not link:
+            continue
+        pub = (item.findtext("pubDate") or "").strip()
+        source_el = item.find("source")
+        source = (source_el.text if source_el is not None and source_el.text else "Google News").strip()
+        out.append({
+            "title": title,
+            "snippet": (source + (" · " + pub if pub else "")).strip(),
+            "url": link,
+            "source": "Noticias",
+            "date": pub,
+        })
+    return out
+
+
+def web_command(argv: list[str]) -> int:
+    query = " ".join(argv).strip()
+    if not query:
+        print(json.dumps({"error": "Falta la consulta para buscar en internet."}, ensure_ascii=False), flush=True)
+        return 1
+    wiki = _wiki_search(query)
+    bing = _bing_search(query)
+    news = _news_search(query)
+    # Si la consulta suena a noticias/actualidad, primero las noticias; si no,
+    # Wikipedia (resumen enciclopédico) y Bing (resultados web con fragmentos).
+    news_first = bool(re.search(r"noticias?|hoy|última|ultima|actual|reciente|ahora|precio|clima|resultado|partido|elecciones|202[4-9]", query, re.I))
+    if news_first:
+        results = news[:4] if len(news) >= 2 else (news + bing[:2] + wiki[:2])
+    else:
+        results = wiki[:2] + bing[:3] + news[:1] + wiki[2:] + news[1:]
+    if not results:
+        # Último recurso: respuesta instantánea de DuckDuckGo (sin HTML ni desambiguación)
+        try:
+            url = "https://api.duckduckgo.com/?" + urllib.parse.urlencode({"q": query, "format": "json", "no_html": 1, "skip_disambig": 1})
+            data = json.loads(_http_get(url, timeout=10).decode("utf-8", errors="replace"))
+            abstract = _clean_html(str(data.get("AbstractText") or data.get("Answer") or ""))
+            if abstract:
+                results.append({"title": str(data.get("Heading") or query), "snippet": abstract[:420],
+                                "url": str(data.get("AbstractURL") or ""), "source": "DuckDuckGo", "date": ""})
+            for topic in (data.get("RelatedTopics") or [])[:3]:
+                if isinstance(topic, dict) and topic.get("Text") and topic.get("FirstURL"):
+                    results.append({"title": _clean_html(str(topic["Text"]))[:90], "snippet": _clean_html(str(topic["Text"]))[:420],
+                                    "url": str(topic["FirstURL"]), "source": "DuckDuckGo", "date": ""})
+        except Exception:
+            pass
+    if not results:
+        print(json.dumps({"error": "No encontré resultados en internet (revisa la conexión o prueba otra búsqueda)."}, ensure_ascii=False), flush=True)
+        return 1
+    # Quitar duplicados por título
+    seen, unique = set(), []
+    for r in results:
+        key = r["title"].lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        unique.append(r)
+        if len(unique) >= 6:
+            break
+    print(json.dumps({"query": query, "results": unique}, ensure_ascii=False), flush=True)
+    return 0
+
+
+# ------------------------------------------------------------------ CLI
+def _read_stdin() -> str:
+    """Lee una línea (la petición JSON o la clave). No hace falta cerrar stdin."""
+    try:
+        return sys.stdin.readline()
+    except OSError:
+        return ""
+
+
+def main(argv: list[str]) -> int:
+    if not argv or argv[0] in ("-h", "--help", "help"):
+        print(__doc__.strip())
+        return 0
+    if argv[0] in ("--version", "version"):
+        print(VERSION)
+        return 0
+    if argv[0] == "providers":
+        print(json.dumps({k: {"name": v["name"], "kind": v["kind"], "base": v["base"],
+                              "model": v["model"], "key": v["key"], "models": v["models"]} for k, v in PROVIDERS.items()},
+                         ensure_ascii=False))
+        return 0
+    if argv[0] == "web":
+        return web_command(argv[1:])
+    if argv[0] == "key":
+        try:
+            if len(argv) >= 3 and argv[1] == "set":
+                provider = _valid_provider(argv[2])
+                storage = set_key(provider, _read_stdin() if len(argv) < 4 else argv[3])
+                print(json.dumps({"ok": True, "provider": provider, "storage": storage, **key_status(provider)}, ensure_ascii=False))
+                return 0
+            if len(argv) >= 3 and argv[1] in ("delete", "clear"):
+                provider = _valid_provider(argv[2])
+                delete_key(provider)
+                print(json.dumps({"ok": True, **key_status(provider)}, ensure_ascii=False))
+                return 0
+            if len(argv) >= 3 and argv[1] == "status":
+                print(json.dumps(key_status(argv[2]), ensure_ascii=False))
+                return 0
+        except Exception as exc:
+            print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False))
+            return 1
+        print("Uso: quantum-ai key set|delete|status <proveedor>", file=sys.stderr)
+        return 2
+    if argv[0] == "chat":
+        raw = _read_stdin()
+        try:
+            payload = json.loads(raw) if raw.strip() else {}
+        except ValueError:
+            print(json.dumps({"error": "Petición JSON inválida."}, ensure_ascii=False), flush=True)
+            return 2
+        if not isinstance(payload, dict):
+            print(json.dumps({"error": "La petición debe ser un objeto JSON."}, ensure_ascii=False), flush=True)
+            return 2
+        return chat(payload)
+    print(f"Subcomando desconocido: {argv[0]}", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

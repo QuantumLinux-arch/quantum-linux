@@ -53,7 +53,8 @@ PanelWindow {
     }
     NumberAnimation { id: anim; target: win; property: "progress"; easing.overshoot: 1.6 }
 
-    Timer { interval: 2500; running: true; onTriggered: win.armed = true }
+    // los cambios de volumen y brillo del arranque no se anuncian: se arma 2,5 s después de que se va la cortina
+    Timer { interval: 2500; running: Shell.sessionReady; onTriggered: win.armed = true }
     Timer { id: hideTimer; interval: 1600; onTriggered: win.shown = false }
     onProgressChanged: if (progress < 0.001 && !shown) demo = -1
 
@@ -118,7 +119,7 @@ PanelWindow {
                 RowLayout {
                     Layout.fillWidth: true
                     Txt {
-                        text: win.kind === "volume" ? (Audio.muted ? "Silenciado" : "Volumen") : "Brillo"
+                        text: win.kind === "volume" ? (Audio.muted ? I18n.t("Silenciado") : I18n.t("Volumen")) : I18n.t("Brillo")
                         font.weight: Font.DemiBold
                     }
                     Item { Layout.fillWidth: true }

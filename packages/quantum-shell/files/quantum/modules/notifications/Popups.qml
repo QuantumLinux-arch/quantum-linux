@@ -9,7 +9,7 @@ PanelWindow {
     id: win
 
     // con la isla dinámica, las notificaciones salen de ella (modules/island)
-    readonly property bool islandOn: !Serp.on && Settings.layout.topBar.island
+    readonly property bool islandOn: !Serp.on && !Nimbus.on && Settings.layout.topBar.island && !Wm.fullscreenOn(screen)
     visible: !islandOn && Notifs.popups.length > 0 && !Shell.controlCenterOpen
     screen: Wm.screen
     WlrLayershell.layer: WlrLayer.Overlay
@@ -26,7 +26,7 @@ PanelWindow {
         spacing: 8
 
         Repeater {
-            model: Notifs.popups
+            model: ScriptModel { values: Notifs.popups }
 
             NotifCard {
                 id: card

@@ -3,6 +3,7 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import qs.services
 
 // Avisa cuando hay actualizaciones. Usa checkupdates (copia aparte de la base de
 // pacman: no toca el sistema ni pide contraseña) y revisa cada 3 horas.
@@ -21,42 +22,55 @@ Singleton {
     property var rebootPackages: []
     readonly property bool rebootNeeded: rebootPackages.length > 0
     property bool rebootAsk: false          // se muestra el aviso
+    // Con un juego o un video a pantalla completa (o el Modo juego) el aviso espera: no se puede quitar
+    // del medio y molestaba en partidas o trabajos largos. Aparece al salir de la pantalla completa.
+    readonly property bool busy: (Wm.active?.fullscreen ?? false) || Shell.gameMode
     property double snoozedUntil: 0
+    // La app Actualizaciones pide silencio mientras actualiza (ella misma ofrece reiniciar al final).
+    // Vence solo a las 2 horas por si la app se cerró de golpe.
+    property double heldUntil: 0
+    function quiet(): bool { return busy || Date.now() < heldUntil; }
     signal rebootPrompt()
 
-    function checkReboot(): void { if (!rebootProc.running) rebootProc.running = true; }
+    function checkReboot(): void { rebootFile.reload(); }
+    function _applyReboot(raw: string): void {
+        const pk = raw.split("\n").map(l => l.trim()).filter(l => l !== "");
+        const had = rebootPackages.length;
+        if (pk.length === had && pk.every((v, i) => v === rebootPackages[i])) return;
+        rebootPackages = pk;
+        if (pk.length > had && Date.now() >= snoozedUntil && !busy) rebootAsk = true;
+    }
     function snoozeReboot(): void { rebootAsk = false; snoozedUntil = Date.now() + 2 * 3600 * 1000; }
     function reboot(): void { Quickshell.execDetached(["systemctl", "reboot"]); }
 
     // Nombres que entiende cualquiera, para el aviso
     function friendly(): string {
-        const names = { "linux-zen": "el kernel", "linux": "el kernel", "mesa": "los drivers de video", "nvidia-open-dkms": "el driver de NVIDIA",
-                        "quantum-shell": "el escritorio", "wayfire": "el gestor de ventanas", "systemd": "el sistema base",
-                        "glibc": "el sistema base", "firefox": "Firefox", "steam": "Steam" };
+        const names = { "linux-cachyos": I18n.t("el kernel"), "linux-zen": I18n.t("el kernel"), "linux": I18n.t("el kernel"), "mesa": I18n.t("los drivers de video"), "nvidia-open-dkms": I18n.t("el driver de NVIDIA"),
+                        "quantum-shell": I18n.t("el escritorio"), "wayfire": I18n.t("el gestor de ventanas"), "systemd": I18n.t("el sistema base"),
+                        "glibc": I18n.t("el sistema base"), "firefox": I18n.t("Firefox"), "steam": I18n.t("Steam") };
         const out = [];
         for (const p of rebootPackages) {
-            const n = names[p] ?? (p.startsWith("quantum-") ? "las apps de Quantum" : null);
+            const n = names[p] ?? (p.startsWith("quantum-") ? I18n.t("las apps de Quantum") : null);
             if (n && !out.includes(n)) out.push(n);
             if (out.length >= 3) break;
         }
         return out.length ? out.join(", ") : "";
     }
-    Timer { interval: 15000; running: true; repeat: true; triggeredOnStart: true; onTriggered: root.checkReboot() }
+    // Antes se lanzaba `cat` cada 15 s; ahora se vigila el archivo con FileView
+    // (sin procesos) y se recarga cada 30 s por si el archivo se crea después.
+    Timer { interval: 30000; running: true; repeat: true; triggeredOnStart: true; onTriggered: root.checkReboot() }
     Timer {     // «Más tarde»: vuelve a preguntar a las 2 horas
         interval: 60000; running: root.rebootNeeded && !root.rebootAsk; repeat: true
-        onTriggered: if (Date.now() >= root.snoozedUntil) root.rebootAsk = true
+        onTriggered: if (Date.now() >= root.snoozedUntil && !root.quiet()) root.rebootAsk = true
     }
-    Process {
-        id: rebootProc
-        command: ["cat", root.rebootFile]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                const pk = text.split("\n").map(l => l.trim()).filter(l => l !== "");
-                const had = root.rebootPackages.length;
-                root.rebootPackages = pk;
-                if (pk.length > had && Date.now() >= root.snoozedUntil) root.rebootAsk = true;
-            }
-        }
+    FileView {
+        id: rebootFile
+        path: root.rebootFile
+        watchChanges: true
+        printErrors: false
+        onLoaded: root._applyReboot(text())
+        onFileChanged: reload()
+        onLoadFailed: root._applyReboot("")
     }
 
     function check(): void {
@@ -80,6 +94,9 @@ Singleton {
         target: "updates"
         function check(): void { root.check(); root.checkReboot(); }
         function rebootPrompt(): void { root.rebootAsk = true; }
+        // la app Actualizaciones: «hold» al empezar; «release» al terminar (el aviso vuelve en 2 horas si falta reiniciar)
+        function hold(): void { root.heldUntil = Date.now() + 2 * 3600 * 1000; root.rebootAsk = false; }
+        function release(): void { root.heldUntil = 0; root.snoozeReboot(); root.check(); root.checkReboot(); }
     }
 
     Process {
@@ -96,7 +113,7 @@ Singleton {
                     if (line.startsWith("#")) { quantum[line.slice(1)] = true; continue; }
                     if (line.startsWith("@")) {                    // Flatpak: nombre, id, versión nueva
                         const f = line.slice(1).split("\t");
-                        items.push({ name: f[0] || f[1], from: "Flatpak", to: f[2] || "nueva", flatpak: true });
+                        items.push({ name: f[0] || f[1], from: I18n.t("Flatpak"), to: f[2] || "nueva", flatpak: true });
                         continue;
                     }
                     const m = line.match(/^(\S+) (\S+) -> (\S+)/);
@@ -110,10 +127,10 @@ Singleton {
                 root.checking = false;
                 if (root.count > 0 && root.count !== root.notifiedFor) {
                     root.notifiedFor = root.count;
-                    const extra = root.quantumCount > 0 ? ", con " + root.quantumCount + " mejoras de Quantum" : "";
+                    const extra = root.quantumCount > 0 ? I18n.t(", con ") + root.quantumCount + I18n.t(" mejoras de Quantum") : "";
                     Quickshell.execDetached(["notify-send", "-a", "Quantum Linux", "-i", "system-software-update",
-                                             "Hay " + root.count + " actualizaciones" + extra,
-                                             "Toca el ícono de actualizaciones en la barra para instalarlas."]);
+                                             I18n.t("Hay ") + root.count + " actualizaciones" + extra,
+                                             I18n.t("Toca el ícono de actualizaciones en la barra para instalarlas.")]);
                 }
             }
         }

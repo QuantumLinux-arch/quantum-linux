@@ -1,0 +1,20 @@
+#!/bin/sh
+# kitty de Quantum: kitty necesita OpenGL 3.3 y las gráficas Intel antiguas (2010 y antes) no lo tienen,
+# así que la terminal (y el actualizador, que usa la terminal) no abría (reporte #110).
+# Si kitty falla al instante, se vuelve a abrir dibujando por software (llvmpipe sí tiene OpenGL 4.5).
+# Una vez que falla, se recuerda y las próximas veces se abre directo por software.
+real=/usr/bin/kitty
+mark="${XDG_STATE_HOME:-$HOME/.local/state}/quantum/kitty-software"
+if [ -e "$mark" ]; then
+    LIBGL_ALWAYS_SOFTWARE=1 exec "$real" "$@"
+fi
+t0=$(date +%s)
+"$real" "$@" 2>"${TMPDIR:-/tmp}/quantum-kitty.$$"
+code=$?
+err=$(cat "${TMPDIR:-/tmp}/quantum-kitty.$$" 2>/dev/null); rm -f "${TMPDIR:-/tmp}/quantum-kitty.$$"
+if [ "$code" -ne 0 ] && [ $(( $(date +%s) - t0 )) -lt 4 ] && printf '%s' "$err" | grep -qiE "opengl|glfw|egl|context|gl version"; then
+    mkdir -p "$(dirname "$mark")" && : > "$mark"
+    LIBGL_ALWAYS_SOFTWARE=1 exec "$real" "$@"
+fi
+[ -n "$err" ] && printf '%s\n' "$err" >&2
+exit "$code"

@@ -9,7 +9,7 @@ import qs.services
 import qs.components
 
 // Isla dinámica (Caelestial): una píldora arriba al centro que cambia de forma según lo que pasa.
-// Prioridad: volumen o brillo > modo juego > lo que instala Quarki > la música que suena.
+// Prioridad: volumen o brillo > modo juego > la música que suena.
 // Con la música, al pasar el mouse se agranda con el título y los controles.
 Scope {
     id: island
@@ -39,15 +39,28 @@ Scope {
     }
 
 Variants {
-    model: Quickshell.screens
+    model: Wm.screens
 
     PanelWindow {
         id: win
         required property ShellScreen modelData
-        screen: modelData
+        // Variants difiere la destrucción hasta el final del evento.
+        readonly property bool hasOutput: Wm.screens.includes(modelData)
+        screen: hasOutput ? modelData : null
 
-        readonly property bool enabled_: !Serp.on && Settings.layout.topBar.island
-        visible: enabled_ && !(Wm.active?.fullscreen ?? false)
+        readonly property bool enabled_: !Serp.on && !Nimbus.on && Settings.layout.topBar.island
+        // no se ve encima de la cortina del inicio de sesión (se crea después de ella, así que quedaría arriba)
+        visible: hasOutput && enabled_ && Shell.sessionReady
+        readonly property bool fsHidden: Wm.fullscreenOn(screen)
+        // tampoco se ve encima de la bienvenida (se crea después de ella si el estilo elegido usa la isla)
+        contentItem.opacity: fsHidden || (Shell.welcome?.open ?? false) ? 0 : 1
+        // Con la ventana activa maximizada la isla sube y se esconde (no tapa las pestañas del navegador: #32, #20);
+        // se asoma al llevar el mouse arriba al centro. Personalizar → Barra de tareas.
+        property bool hovering: false
+        readonly property bool maxHidden: (Settings.layout.topBar.islandHide ?? true) && !fsHidden && !!Wm.active
+                                          && !Wm.active.minimized && Wm.active.screens.includes(screen)
+                                          && (Wm.active.maximized ?? false) && !hovering
+        Timer { id: islandHideTimer; interval: 700; onTriggered: win.hovering = false }
         // sobre la barra de arriba (si no, la barra se queda con el mouse)
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.namespace: "quantum-island"
@@ -55,14 +68,22 @@ Variants {
         anchors { top: true }
         // con la barra de tareas arriba, la isla va justo debajo de ella
         readonly property bool dockTop: !Serp.on && Settings.dock.position === "top"
-        readonly property bool dockAttached: Settings.dock.shape === "attached" || (Settings.dock.shape === "auto" && !Settings.dock.floating && !Atomic.on)
+        readonly property bool dockAttached: Settings.dock.shape === "attached" || (Settings.dock.shape === "auto" && !Settings.dock.floating)
         margins.top: dockTop ? Math.round(56 * Theme.dockScale) + (dockAttached ? 0 : 10) + 8
                    : Settings.layout.style === "single" ? 8 : (Settings.layout.topBar.floating ? 9 : 5)
         implicitWidth: 640
         implicitHeight: 190
         color: "transparent"
         // solo la píldora recibe el mouse (lo transparente deja pasar los clics)
-        mask: Region { item: pill }
+        mask: Region { item: win.fsHidden ? null : win.maxHidden ? islandPeek : pill }
+        // franja de 4 px arriba al centro, del ancho de la isla, para asomarla
+        Item {
+            id: islandPeek
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: 0
+            width: 240; height: 8
+            HoverHandler { enabled: !win.fsHidden; onHoveredChanged: if (hovered) { win.hovering = true; islandHideTimer.interval = 1500; islandHideTimer.restart(); } }
+        }
 
         // ------------------------------------------------------------ estado
         // el que suena; si se pausó con el mouse encima, sigue a la vista para poder darle play de nuevo
@@ -75,8 +96,11 @@ Variants {
         property bool hovered: false
         Timer { id: flashTimer; interval: 1800; onTriggered: win.flash = "" }
         function show(k: string): void { flash = k; flashTimer.restart(); }
-        Connections { target: Audio; function onChanged() { if (win.enabled_) win.show("volume"); } }
-        Connections { target: Brightness; function onChanged() { if (win.enabled_) win.show("brightness"); } }
+        // los cambios de volumen y brillo del arranque no se anuncian (igual que el OSD): se arma 2,5 s después de la cortina
+        property bool armed: false
+        Timer { interval: 2500; running: Shell.sessionReady; onTriggered: win.armed = true }
+        Connections { target: Audio; function onChanged() { if (win.enabled_ && win.armed) win.show("volume"); } }
+        Connections { target: Brightness; function onChanged() { if (win.enabled_ && win.armed) win.show("brightness"); } }
         Connections { target: Shell; function onGameModeChanged() { if (win.enabled_) win.show("game"); } }
         Connections { target: island; function onDemoFlash(kind) { win.show(kind); } }
         readonly property real level: island.demoLevel >= 0 ? island.demoLevel
@@ -92,12 +116,11 @@ Variants {
 
         readonly property string mode: flash !== "" ? flash
             : notif ? "notif"
-            : Quarki.working ? "job"
             : player ? (hovered ? "musicBig" : "music")
             : "idle"
         // tamaño de cada forma
         readonly property size target: ({
-            idle: Qt.size(118, 34), music: Qt.size(250, 38), musicBig: Qt.size(430, 112),
+            idle: Qt.size(50, 34), music: Qt.size(250, 38), musicBig: Qt.size(430, 112),
             volume: Qt.size(320, 46), brightness: Qt.size(320, 46), game: Qt.size(300, 46), job: Qt.size(340, 46),
             notif: Qt.size(440, (notif?.actions ?? []).filter(a => a.identifier !== "default").length ? 118 : 78)
         })[mode] ?? Qt.size(118, 34)
@@ -134,49 +157,62 @@ Variants {
         }
         readonly property bool rich: mode === "musicBig" || mode === "game"
 
-        // resplandor con los colores de Quantum, detrás de la píldora
-        Item {
-            id: glowSrc
-            anchors.centerIn: pill
-            width: pill.width + 10; height: pill.height + 10
-            visible: false
-            layer.enabled: true
-            Rectangle {
+        // resplandor con los colores de Quantum, detrás de la píldora (solo montado cuando la isla no está en reposo)
+        readonly property bool glowActive: win.mode !== "idle" || win.energy > 0.005
+        Component {
+            id: glowComp
+            Item {
                 anchors.fill: parent
-                radius: Math.min(height / 2, 34)
-                gradient: Gradient {
-                    orientation: Gradient.Horizontal
-                    GradientStop { position: 0; color: Shell.tint(0, Theme.brandCyan); Behavior on color { ColorAnimation { duration: 900 } } }
-                    GradientStop { position: 0.5; color: Shell.tint(1, Theme.brandIndigo); Behavior on color { ColorAnimation { duration: 900 } } }
-                    GradientStop { position: 1; color: Shell.tint(2, Theme.brandViolet); Behavior on color { ColorAnimation { duration: 900 } } }
+                Item {
+                    id: glowSrc
+                    anchors.centerIn: parent
+                    width: pill.width + 10; height: pill.height + 10
+                    visible: false
+                    layer.enabled: glow.visible
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: Math.min(height / 2, 34)
+                        gradient: Gradient {
+                            orientation: Gradient.Horizontal
+                            GradientStop { position: 0; color: Shell.tint(0, Theme.brandCyan); Behavior on color { ColorAnimation { duration: 900 } } }
+                            GradientStop { position: 0.5; color: Shell.tint(1, Theme.brandIndigo); Behavior on color { ColorAnimation { duration: 900 } } }
+                            GradientStop { position: 1; color: Shell.tint(2, Theme.brandViolet); Behavior on color { ColorAnimation { duration: 900 } } }
+                        }
+                    }
+                }
+                MultiEffect {
+                    id: glow
+                    anchors.fill: glowSrc
+                    visible: opacity > 0.005
+                    source: glowSrc
+                    blurEnabled: true
+                    blurMax: 48
+                    blur: 1
+                    transform: Scale { origin.x: glowSrc.width / 2; origin.y: 0; xScale: 1 + win.squash * 0.35; yScale: 1 - win.squash }
+                    opacity: Math.min(0.9, (win.rich ? 0.42 : win.mode === "idle" ? 0 : win.mode === "music" ? 0.26 : 0.16) + win.energy * 0.75)
+                    Behavior on opacity { NumberAnimation { duration: 260 } }
                 }
             }
         }
-        MultiEffect {
-            anchors.fill: glowSrc
-            source: glowSrc
-            blurEnabled: true
-            blurMax: 48
-            blur: 1
-            transform: Scale { origin.x: glowSrc.width / 2; origin.y: 0; xScale: 1 + win.squash * 0.35; yScale: 1 - win.squash }
-            opacity: Math.min(0.9, (win.rich ? 0.42 : win.mode === "idle" ? 0 : win.mode === "music" ? 0.26 : 0.16) + win.energy * 0.75)
-            Behavior on opacity { NumberAnimation { duration: 260 } }
+        Loader {
+            anchors.centerIn: pill
+            width: pill.width + 10; height: pill.height + 10
+            active: win.glowActive
+            sourceComponent: glowComp
         }
 
         Rectangle {
             id: pill
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 0
+            y: win.maxHidden ? -(height + win.margins.top + 24) : 0
+            Behavior on y { NumberAnimation { duration: win.maxHidden ? 220 : 380; easing.type: win.maxHidden ? Easing.InCubic : Easing.OutBack } }
+            HoverHandler {
+                onHoveredChanged: { if (hovered) { islandHideTimer.stop(); win.hovering = true; } else { islandHideTimer.interval = 700; islandHideTimer.restart(); } }
+            }
             width: win.target.width
             height: win.target.height
             radius: Math.min(height / 2, 30)
-            color: Atomic.on ? "transparent" : "#0B0A12"
-            // Atomic: la isla es de Cristal Cuántico y brilla más mientras se transforma
-            Loader {
-                anchors.fill: parent
-                active: Atomic.on
-                sourceComponent: Glass { radius: pill.radius; dim: 0.6; glow: win.energy * 0.8 }
-            }
+            color: "#0B0A12"
             border.width: 1
             border.color: Qt.rgba(1, 1, 1, 0.08 + 0.25 * win.energy)
             clip: true
@@ -209,6 +245,10 @@ Variants {
             MouseArea {
                 anchors.fill: parent
                 z: -1
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                Accessible.role: Accessible.Button
+                Accessible.name: I18n.t("Abrir el panel de control")
                 onClicked: if (win.mode === "idle") Shell.toggleDashboard()
             }
             // HoverHandler y no el MouseArea de abajo: este sigue viendo el mouse cuando pasa sobre los botones
@@ -254,14 +294,12 @@ Variants {
                 when: "idle"
                 Row {
                     anchors.centerIn: parent
-                    spacing: 8
                     Image {
                         anchors.verticalCenter: parent.verticalCenter
                         width: 18; height: 18
                         source: Quickshell.shellDir + "/assets/quantum-mark.svg"
                         sourceSize: Qt.size(36, 36)
                     }
-                    Txt { anchors.verticalCenter: parent.verticalCenter; text: Qt.formatTime(clock.date, "HH:mm"); color: "white"; font.weight: Font.Bold; font.pixelSize: 13 }
                 }
             }
 
@@ -327,7 +365,7 @@ Variants {
                             color: Qt.rgba(1, 1, 1, 0.08)
                             Image {
                                 anchors.fill: parent; anchors.margins: 6
-                                source: win.notif ? (win.notif.appIcon ? Quickshell.iconPath(win.notif.appIcon, true) : win.notif.image) : ""
+                                source: win.notif ? Icons.src(win.notif.appIcon || win.notif.image, "") : ""
                                 sourceSize: Qt.size(68, 68)
                                 fillMode: Image.PreserveAspectFit
                             }
@@ -343,7 +381,7 @@ Variants {
                             Txt {
                                 Layout.fillWidth: true
                                 visible: text !== ""
-                                text: win.notif ? win.notif.body.replace(/<[^>]+>/g, "").replace(/\s+/g, " ") : ""
+                                text: win.notif ? String(win.notif.body || "").slice(0, 1000).replace(/<[^>]{0,200}>/g, "").replace(/\s+/g, " ") : ""
                                 color: Qt.rgba(1, 1, 1, 0.65); font.pixelSize: 12; elide: Text.ElideRight
                             }
                         }
@@ -380,43 +418,8 @@ Variants {
                     Icon { anchors.verticalCenter: parent.verticalCenter; text: "sports_esports"; size: 22; fill: 1; color: Shell.gameMode ? "#7FE3FF" : "white" }
                     Txt {
                         anchors.verticalCenter: parent.verticalCenter
-                        text: Shell.gameMode ? "Modo juego activado" : "Modo juego desactivado"
+                        text: Shell.gameMode ? I18n.t("Modo juego activado") : I18n.t("Modo juego desactivado")
                         color: "white"; font.weight: Font.Bold
-                    }
-                }
-            }
-
-            // -------------------------------------------- Quarki instalando algo
-            Face {
-                when: "job"
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.leftMargin: 8; anchors.rightMargin: 18
-                    spacing: 8
-                    Mascot { Layout.preferredWidth: 38; Layout.preferredHeight: 38; mood: "work"; showZ: false }
-                    Txt {
-                        Layout.fillWidth: true
-                        text: (Quarki.jobKind === "remove" ? "Desinstalando " : "Instalando ") + Quarki.jobName
-                        color: "white"; font.weight: Font.DemiBold; elide: Text.ElideRight
-                    }
-                    // puntitos que avanzan
-                    Row {
-                        spacing: 4
-                        Repeater {
-                            model: 3
-                            Rectangle {
-                                required property int index
-                                width: 6; height: 6; radius: 3; color: "#7FE3FF"
-                                SequentialAnimation on opacity {
-                                    loops: Animation.Infinite
-                                    running: win.mode === "job"        // si no, redibuja la isla sin parar
-                                    PauseAnimation { duration: index * 160 }
-                                    NumberAnimation { from: 0.25; to: 1; duration: 320 }
-                                    NumberAnimation { from: 1; to: 0.25; duration: 320 }
-                                    PauseAnimation { duration: (2 - index) * 160 }
-                                }
-                            }
-                        }
                     }
                 }
             }
@@ -426,27 +429,39 @@ Variants {
             component Art: Item {
                 id: art
                 property real radius: 9
+                readonly property bool hasArt: !!(win.player?.trackArtUrl)
                 Rectangle { anchors.fill: parent; radius: art.radius; color: Qt.rgba(1, 1, 1, 0.08) }
-                Image {
-                    id: artImg
-                    anchors.fill: parent
-                    source: win.player?.trackArtUrl ?? ""
-                    sourceSize: Qt.size(art.width * 2, art.height * 2)
-                    fillMode: Image.PreserveAspectCrop
-                    asynchronous: true
-                    visible: false
-                    layer.enabled: true
+                Component {
+                    id: artFx
+                    Item {
+                        anchors.fill: parent
+                        Image {
+                            id: artImg
+                            anchors.fill: parent
+                            source: win.player?.trackArtUrl ?? ""
+                            sourceSize: Qt.size(art.width * 2, art.height * 2)
+                            fillMode: Image.PreserveAspectCrop
+                            asynchronous: true
+                            visible: false
+                            layer.enabled: true
+                        }
+                        Rectangle { id: artMask; anchors.fill: parent; radius: art.radius; visible: false; layer.enabled: true; layer.smooth: true }
+                        MultiEffect {
+                            anchors.fill: parent
+                            source: artImg
+                            maskEnabled: true
+                            maskSource: artMask
+                            maskThresholdMin: 0.5
+                            maskSpreadAtMin: 1
+                        }
+                    }
                 }
-                Rectangle { id: artMask; anchors.fill: parent; radius: art.radius; visible: false; layer.enabled: true; layer.smooth: true }
-                MultiEffect {
+                Loader {
                     anchors.fill: parent
-                    source: artImg
-                    maskEnabled: true
-                    maskSource: artMask
-                    maskThresholdMin: 0.5
-                    maskSpreadAtMin: 1
+                    active: art.hasArt
+                    sourceComponent: artFx
                 }
-                Icon { anchors.centerIn: parent; visible: !(win.player?.trackArtUrl); text: "music_note"; size: 16; color: "white" }
+                Icon { anchors.centerIn: parent; visible: !art.hasArt; text: "music_note"; size: 16; color: "white" }
             }
             component Bars: Row {
                 spacing: 3
@@ -463,7 +478,8 @@ Variants {
                 }
             }
             QtObject { id: waves; property real t: 0 }
-            FrameAnimation { running: win.visible && !!win.player; onTriggered: waves.t += frameTime }
+            // 20 cuadros por segundo bastan para las barritas (a 60 la isla se redibujaba sin parar mientras suena música)
+            Timer { interval: 50; repeat: true; running: win.visible && !!win.player; onTriggered: waves.t += 0.05 }
 
             Face {
                 when: "music"
@@ -492,7 +508,7 @@ Variants {
                     ColumnLayout {
                         Layout.fillWidth: true
                         spacing: 4
-                        Txt { Layout.fillWidth: true; text: win.player?.trackTitle || "Sin título"; color: "white"; font.weight: Font.Bold; font.pixelSize: 15; elide: Text.ElideRight }
+                        Txt { Layout.fillWidth: true; text: win.player?.trackTitle || I18n.t("Sin título"); color: "white"; font.weight: Font.Bold; font.pixelSize: 15; elide: Text.ElideRight }
                         Txt { Layout.fillWidth: true; text: win.player?.trackArtist || win.player?.identity || ""; color: Qt.rgba(1, 1, 1, 0.6); font.pixelSize: 12; elide: Text.ElideRight }
                         Item { Layout.fillHeight: true }
                         RowLayout {
@@ -519,7 +535,6 @@ Variants {
                 }
             }
         }
-        SystemClock { id: clock; precision: SystemClock.Minutes }
     }
 }
 }

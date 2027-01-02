@@ -1,0 +1,687 @@
+diff -ruN a/usr/lib/quantum-files/quantum_files/qml/Btn.qml b/usr/lib/quantum-files/quantum_files/qml/Btn.qml
+--- a/usr/lib/quantum-files/quantum_files/qml/Btn.qml	2026-11-28 09:13:17.000000000 -0800
++++ b/usr/lib/quantum-files/quantum_files/qml/Btn.qml	2026-12-26 14:23:57.013394900 -0800
+@@ -15,6 +15,13 @@
+     implicitWidth: label ? row.implicitWidth + (icon ? 28 : 28) : 36
+     radius: theme.pillR
+     opacity: enabled_ ? 1 : 0.38
++    activeFocusOnTab: enabled_
++    Accessible.role: Accessible.Button
++    Accessible.name: b.tip !== "" ? b.tip : (b.label !== "" ? b.label : (b.icon !== "" ? b.icon : "Botón"))
++    Accessible.description: b.tip
++    Accessible.onPressAction: if (b.enabled_) b.clicked()
++    Keys.onReturnPressed: if (b.enabled_) b.clicked()
++    Keys.onSpacePressed: if (b.enabled_) b.clicked()
+     color: primary ? theme.accentStrong : on ? theme.accentSoft : ma.containsMouse && enabled_ ? theme.alpha(theme.fg, 0.07) : "transparent"
+     border.width: theme.serp && !primary && !flat ? 1 : 0
+     border.color: theme.line
+@@ -35,6 +42,16 @@
+         cursorShape: b.enabled_ ? Qt.PointingHandCursor : Qt.ArrowCursor
+         onClicked: if (b.enabled_) b.clicked()
+     }
++    // anillo de foco visible para navegación con teclado (Tab)
++    Rectangle {
++        anchors.fill: parent
++        radius: b.radius
++        color: "transparent"
++        border.width: b.activeFocus ? 2 : 0
++        border.color: theme.accent
++        z: 5
++        visible: b.activeFocus
++    }
+     // globito con el nombre (para los botones de solo ícono)
+     Rectangle {
+         visible: b.tip !== "" && ma.containsMouse && tipTimer.done
+diff -ruN a/usr/lib/quantum-files/quantum_files/qml/HomeView.qml b/usr/lib/quantum-files/quantum_files/qml/HomeView.qml
+--- a/usr/lib/quantum-files/quantum_files/qml/HomeView.qml	2026-11-28 09:13:17.000000000 -0800
++++ b/usr/lib/quantum-files/quantum_files/qml/HomeView.qml	2026-12-26 14:30:29.574985300 -0800
+@@ -36,16 +36,22 @@
+                     readonly property int per: col.width >= 6 * 150 + 70 ? 6 : 3
+                     width: (col.width - (per - 1) * 14) / per; height: 132; radius: theme.r
+                     color: pma.containsMouse ? theme.cardHi : theme.card
+-                    border.width: 1; border.color: theme.line
++                    border.width: pma.activeFocus ? 2 : 1; border.color: pma.activeFocus ? theme.accent : theme.line
+                     scale: pma.pressed ? 0.97 : 1
+                     Behavior on scale { NumberAnimation { duration: 140 } }
+                     Behavior on color { ColorAnimation { duration: 120 } }
+                     Image { x: 16; y: 16; width: 52; height: 52; source: theme.folderIcon(pc.modelData.key); sourceSize: Qt.size(104, 104) }
+                     T { x: 16; y: 80; width: parent.width - 32; text: pc.modelData.name; font.pixelSize: 15; font.weight: Font.DemiBold }
+-                    T { x: 16; y: 102; text: pc.modelData.count === 1 ? tr.t("1 elemento") : pc.modelData.count + tr.t(" elementos"); font.pixelSize: 12; color: theme.muted }
++                    T { x: 16; y: 102; text: pc.modelData.count === 1 ? tr.t("1 elemento") : pc.modelData.count + tr.t(" elementos"); font.pixelSize: 13; color: theme.muted }
+                     MouseArea {
+                         id: pma; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                         acceptedButtons: Qt.LeftButton | Qt.RightButton
++                        activeFocusOnTab: true
++                        Accessible.role: Accessible.Button
++                        Accessible.name: pc.modelData.name + ", " + (pc.modelData.count === 1 ? tr.t("1 elemento") : pc.modelData.count + tr.t(" elementos"))
++                        Accessible.onPressAction: home.go(pc.modelData.path)
++                        Keys.onReturnPressed: home.go(pc.modelData.path)
++                        Keys.onSpacePressed: home.go(pc.modelData.path)
+                         onClicked: e => {
+                             if (e.button === Qt.RightButton) { const p = mapToItem(null, e.x, e.y); home.menuFor(fm.info(pc.modelData.path), p.x, p.y); }
+                             else home.go(pc.modelData.path);
+@@ -65,7 +71,7 @@
+                     required property var modelData
+                     width: Math.max(300, (col.width - 2 * 14) / 3); height: 96; radius: theme.r
+                     color: dma.containsMouse ? theme.cardHi : theme.card
+-                    border.width: 1; border.color: theme.line
++                    border.width: dma.activeFocus ? 2 : 1; border.color: dma.activeFocus ? theme.accent : theme.line
+                     scale: dma.pressed ? 0.97 : 1
+                     Behavior on scale { NumberAnimation { duration: 140 } }
+                     Image { x: 16; anchors.verticalCenter: parent.verticalCenter; width: 52; height: 52; source: theme.icon(dc.modelData.icon + ",drive-harddisk"); sourceSize: Qt.size(104, 104) }
+@@ -81,6 +87,12 @@
+                     }
+                     MouseArea {
+                         id: dma; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
++                        activeFocusOnTab: true
++                        Accessible.role: Accessible.Button
++                        Accessible.name: dc.modelData.name + (dc.modelData.text ? ", " + dc.modelData.text : "")
++                        Accessible.onPressAction: home.openDrive(dc.modelData)
++                        Keys.onReturnPressed: home.openDrive(dc.modelData)
++                        Keys.onSpacePressed: home.openDrive(dc.modelData)
+                         onClicked: home.openDrive(dc.modelData)
+                     }
+                     Btn {
+@@ -116,6 +128,7 @@
+                         required property var modelData
+                         width: rl.width; height: 46; radius: 8
+                         color: rma.containsMouse ? theme.accentSoft : "transparent"
++                        border.width: rma.activeFocus ? 2 : 0; border.color: theme.accent
+                         readonly property var cols: parent.parent.cols
+                         readonly property real w: col.width - 36
+                         Image { x: 10; anchors.verticalCenter: parent.verticalCenter; width: 28; height: 28; source: theme.icon(rr.modelData.icon); sourceSize: Qt.size(56, 56) }
+@@ -127,6 +140,12 @@
+                         MouseArea {
+                             id: rma; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                             acceptedButtons: Qt.LeftButton | Qt.RightButton
++                            activeFocusOnTab: true
++                            Accessible.role: Accessible.Button
++                            Accessible.name: rr.modelData.name
++                            Accessible.onPressAction: home.openFile(rr.modelData.path)
++                            Keys.onReturnPressed: home.openFile(rr.modelData.path)
++                            Keys.onSpacePressed: home.openFile(rr.modelData.path)
+                             onClicked: e => { if (e.button === Qt.RightButton) { const p = mapToItem(null, e.x, e.y); home.menuFor(rr.modelData, p.x, p.y); } }
+                             onDoubleClicked: home.openFile(rr.modelData.path)
+                         }
+diff -ruN a/usr/lib/quantum-files/quantum_files/qml/Main.qml b/usr/lib/quantum-files/quantum_files/qml/Main.qml
+--- a/usr/lib/quantum-files/quantum_files/qml/Main.qml	2026-11-28 09:13:17.000000000 -0800
++++ b/usr/lib/quantum-files/quantum_files/qml/Main.qml	2026-12-26 14:30:27.006232500 -0800
+@@ -69,6 +69,23 @@
+         reload();
+     }
+     function switchTab(i) { cur = i; reload(); }
++    // reordena una pestaña (arrastrar o Ctrl+Shift+RePág/AvPág) conservando la pestaña activa
++    function moveTab(from, to) {
++        from = Math.max(0, Math.min(tabs.length - 1, from));
++        to = Math.max(0, Math.min(tabs.length - 1, to));
++        if (from === to || from === to + 0) return;
++        const a = tabs.slice();
++        const moved = a.splice(from, 1)[0];
++        a.splice(to, 0, moved);
++        const oldCur = cur;
++        let next = oldCur;
++        if (oldCur === from) next = to;
++        else if (from < oldCur && to >= oldCur) next = oldCur - 1;
++        else if (from > oldCur && to <= oldCur) next = oldCur + 1;
++        tabs = a;
++        cur = next;
++    }
++    function moveTabBy(delta) { moveTab(cur, cur + delta); }
+ 
+     function reload() {
+         loadError = "";
+@@ -233,6 +250,20 @@
+             { icon: "view_list", text: tr.t("Detalles"), checked: v === "list", run: () => fm.setPref("view", "list") }
+         ];
+     }
++    // Menú «Más acciones» de la barra compacta: lo secundario vive aquí (y en el clic derecho)
++    function moreItems() {
++        const out = [];
++        if (!win.special) out.push({ icon: "content_paste", text: tr.t("Pegar"), keys: tr.t("Ctrl+V"), visible: fm.canPaste, run: win.paste });
++        if (out.length) out.push({ sep: true });
++        out.push({ icon: "swap_vert", text: tr.t("Ordenar"), sub: win.sortItems() });
++        out.push({ icon: fm.prefs.view === "list" ? "view_list" : "grid_view", text: tr.t("Ver"), sub: win.viewItems() });
++        out.push({ sep: true });
++        out.push({ icon: fm.prefs.showHidden ? "visibility" : "visibility_off", text: tr.t("Mostrar archivos ocultos"), checked: !!fm.prefs.showHidden,
++                   run: () => fm.setPref("showHidden", !fm.prefs.showHidden) });
++        out.push({ icon: "dock_to_left", text: tr.t("Panel de detalles"), checked: win.showDetails,
++                   run: () => fm.setPref("details", !win.showDetails) });
++        return out;
++    }
+ 
+     // avisos cortos abajo al centro
+     property string toastText: ""
+@@ -256,44 +287,121 @@
+         // -------------------------------- pestañas + botones de ventana
+         Item {
+             id: tabsBar
+-            width: parent.width; height: 46
++            width: parent.width; height: 36
+             MouseArea {
+                 anchors.fill: parent
+                 onPressed: win.startSystemMove()
+                 onDoubleClicked: win.visibility = win.visibility === Window.Maximized ? Window.Windowed : Window.Maximized
+             }
+-            Row {
+-                x: 10; anchors.bottom: parent.bottom; spacing: 4
+-                Repeater {
+-                    model: win.tabs
+-                    Rectangle {
+-                        id: tb
+-                        required property var modelData
+-                        required property int index
+-                        readonly property bool on: index === win.cur
+-                        width: Math.min(220, (tabsBar.width - 260) / Math.max(1, win.tabs.length)); height: 38
+-                        radius: theme.serp ? 8 : 12
+-                        color: on ? theme.side : tma.containsMouse ? theme.alpha(theme.fg, 0.05) : "transparent"
+-                        Rectangle { visible: tb.on; anchors.bottom: parent.bottom; width: parent.width; height: 12; color: theme.side }
+-                        Row {
+-                            x: 12; anchors.verticalCenter: parent.verticalCenter; spacing: 8
+-                            Sym { anchors.verticalCenter: parent.verticalCenter; text: win.iconFor(tb.modelData.path); size: 17; fill: 1; color: tb.on ? theme.accent : theme.muted }
+-                            T { anchors.verticalCenter: parent.verticalCenter; width: tb.width - 76; text: win.titleFor(tb.modelData.path); font.pixelSize: 13; color: tb.on ? theme.fg : theme.muted }
+-                        }
+-                        MouseArea {
+-                            id: tma; anchors.fill: parent; hoverEnabled: true
+-                            acceptedButtons: Qt.LeftButton | Qt.MiddleButton
+-                            onClicked: e => e.button === Qt.MiddleButton ? win.closeTab(tb.index) : win.switchTab(tb.index)
+-                        }
+-                        Btn {
+-                            anchors.right: parent.right; anchors.rightMargin: 6; anchors.verticalCenter: parent.verticalCenter
+-                            width: 26; height: 26; flat: true; icon: "close"
+-                            visible: tb.on || tma.containsMouse
+-                            onClicked: win.closeTab(tb.index)
++            Item {
++                id: tabStrip
++                x: 10; anchors.bottom: parent.bottom; height: 32
++                // estado del arrastre de pestañas
++                property int dragIndex: -1
++                property int dropIndex: -1
++                property real dragDx: 0
++                readonly property real tabW: Math.min(200, Math.max(40, (tabsBar.width - 240) / Math.max(1, win.tabs.length)))
++                readonly property real step: tabW + 4
++                width: Math.max(0, win.tabs.length * step - 4)
++                Row {
++                    x: 0; spacing: 4
++                    Repeater {
++                        model: win.tabs
++                        Item {
++                            id: tw
++                            required property var modelData
++                            required property int index
++                            width: tabStrip.tabW; height: 32
++                            activeFocusOnTab: true
++                            Accessible.role: Accessible.Button
++                            Accessible.name: win.titleFor(tw.modelData.path) + (tb.on ? tr.t(", pestaña activa") : tr.t(", pestaña"))
++                            Accessible.onPressAction: win.switchTab(tw.index)
++                            Keys.onReturnPressed: win.switchTab(tw.index)
++                            Keys.onSpacePressed: win.switchTab(tw.index)
++                            readonly property bool dragging: tabStrip.dragIndex === index
++                            readonly property real shift: {
++                                if (tabStrip.dragIndex < 0 || dragging) return 0;
++                                if (tabStrip.dragIndex < index && index <= tabStrip.dropIndex) return -tabStrip.step;
++                                if (tabStrip.dropIndex <= index && index < tabStrip.dragIndex) return tabStrip.step;
++                                return 0;
++                            }
++                            Rectangle {
++                                id: tb
++                                x: tw.dragging ? tabStrip.dragDx : tw.shift
++                                Behavior on x { enabled: !tw.dragging; NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
++                                width: parent.width; height: parent.height
++                                z: tw.dragging ? 10 : 0
++                                scale: tw.dragging ? 1.03 : 1
++                                Behavior on scale { NumberAnimation { duration: 110 } }
++                                radius: theme.serp ? 8 : 10
++                                color: on ? theme.side : (tma.containsMouse || tw.dragging) ? theme.alpha(theme.fg, 0.05) : "transparent"
++                                border.width: tw.dragging ? 1 : tw.activeFocus ? 2 : 0
++                                border.color: tw.activeFocus ? theme.accent : theme.alpha(theme.accent, 0.55)
++                                readonly property bool on: tw.index === win.cur
++                                Rectangle { visible: tb.on; anchors.bottom: parent.bottom; width: parent.width; height: 10; color: theme.side }
++                                Row {
++                                    x: 10; anchors.verticalCenter: parent.verticalCenter; spacing: 6
++                                    Sym { anchors.verticalCenter: parent.verticalCenter; text: win.iconFor(tw.modelData.path); size: 16; fill: 1; color: tb.on ? theme.accent : theme.muted }
++                                    T { anchors.verticalCenter: parent.verticalCenter; width: Math.max(0, tb.width - 66); text: win.titleFor(tw.modelData.path); font.pixelSize: 13; color: tb.on ? theme.fg : theme.muted }
++                                }
++                                MouseArea {
++                                    id: tma; anchors.fill: parent; hoverEnabled: true
++                                    acceptedButtons: Qt.LeftButton | Qt.MiddleButton
++                                    property real pressX: 0
++                                    cursorShape: tabStrip.dragIndex === tw.index ? Qt.ClosedHandCursor : Qt.PointingHandCursor
++                                    onPressed: e => {
++                                        if (e.button === Qt.MiddleButton) { win.closeTab(tw.index); return; }
++                                        tw.forceActiveFocus();
++                                        pressX = mapToItem(tabStrip, e.x, 0).x;
++                                        tabStrip.dragIndex = tw.index;
++                                        tabStrip.dropIndex = tw.index;
++                                        tabStrip.dragDx = 0;
++                                    }
++                                    onPositionChanged: e => {
++                                        if (tabStrip.dragIndex !== tw.index || !pressed) return;
++                                        const dx = mapToItem(tabStrip, e.x, 0).x - pressX;
++                                        if (Math.abs(dx) > 6) {
++                                            tabStrip.dragDx = dx;
++                                            const center = tw.index * tabStrip.step + tabStrip.tabW / 2 + dx;
++                                            tabStrip.dropIndex = Math.max(0, Math.min(win.tabs.length - 1, Math.floor(center / tabStrip.step)));
++                                        }
++                                    }
++                                    onReleased: e => {
++                                        if (tabStrip.dragIndex !== tw.index) return;
++                                        const dragged = Math.abs(tabStrip.dragDx) > 6;
++                                        const to = tabStrip.dropIndex;
++                                        tabStrip.dragIndex = -1; tabStrip.dropIndex = -1; tabStrip.dragDx = 0;
++                                        if (dragged) win.moveTab(tw.index, to);
++                                        else if (e.button === Qt.LeftButton) win.switchTab(tw.index);
++                                    }
++                                    onCanceled: {
++                                        if (tabStrip.dragIndex === tw.index) { tabStrip.dragIndex = -1; tabStrip.dropIndex = -1; tabStrip.dragDx = 0; }
++                                    }
++                                }
++                                Btn {
++                                    anchors.right: parent.right; anchors.rightMargin: 4; anchors.verticalCenter: parent.verticalCenter
++                                    width: 24; height: 24; flat: true; icon: "close"
++                                    visible: tb.on || tma.containsMouse
++                                    onClicked: win.closeTab(tw.index)
++                                }
++                            }
+                         }
+                     }
+                 }
+-                Btn { anchors.verticalCenter: parent.verticalCenter; width: 34; height: 34; flat: true; icon: "add"; tip: tr.t("Pestaña nueva (Ctrl+T)"); onClicked: win.newTab(win.special ? "quantum:home" : win.path) }
++                // línea que marca dónde cae la pestaña mientras se arrastra
++                Rectangle {
++                    visible: tabStrip.dragIndex >= 0
++                    x: tabStrip.dropIndex * tabStrip.step - 2 + (tabStrip.dropIndex > tabStrip.dragIndex ? tabStrip.tabW + 4 : 0)
++                    y: 2; width: 3; height: parent.height - 4; radius: 2
++                    color: theme.accent
++                    z: 20
++                }
++            }
++            Btn {
++                x: 10 + win.tabs.length * (tabStrip.tabW + 4) + 2
++                anchors.bottom: parent.bottom
++                width: 34; height: 34; flat: true; icon: "add"; tip: tr.t("Pestaña nueva (Ctrl+T)")
++                onClicked: win.newTab(win.special ? "quantum:home" : win.path)
+             }
+             Row {
+                 anchors.right: parent.right; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter; spacing: 2
+@@ -312,134 +420,122 @@
+             }
+         }
+ 
+-        // -------------------------------- navegación: ruta y búsqueda
++        // -------------------------------- barra única: navegación, ruta, búsqueda y acciones
+         Rectangle {
+-            id: nav
+-            y: tabsBar.height; width: parent.width; height: 60; color: theme.side
++            id: toolbar
++            y: tabsBar.height; width: parent.width; height: 48; color: theme.side
++            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: theme.line }
+             Row {
+-                x: 12; anchors.verticalCenter: parent.verticalCenter; spacing: 2
+-                Btn { flat: true; icon: "arrow_back"; tip: tr.t("Atrás (Alt+←)"); enabled_: win.tab.back.length > 0; onClicked: win.goBack() }
+-                Btn { flat: true; icon: "arrow_forward"; tip: tr.t("Adelante (Alt+→)"); enabled_: win.tab.fwd.length > 0; onClicked: win.goForward() }
+-                Btn { flat: true; icon: "arrow_upward"; tip: tr.t("Subir (Alt+↑)"); enabled_: !win.special && win.path !== "/"; onClicked: win.goUp() }
+-                Btn { flat: true; icon: "refresh"; tip: tr.t("Actualizar (F5)"); onClicked: win.reload() }
++                id: navButtons
++                x: 8; anchors.verticalCenter: parent.verticalCenter; spacing: 2
++                Btn { width: 34; height: 34; flat: true; icon: "arrow_back"; tip: tr.t("Atrás (Alt+←)"); enabled_: win.tab.back.length > 0; onClicked: win.goBack() }
++                Btn { width: 34; height: 34; flat: true; icon: "arrow_forward"; tip: tr.t("Adelante (Alt+→)"); enabled_: win.tab.fwd.length > 0; onClicked: win.goForward() }
++                Btn { width: 34; height: 34; flat: true; icon: "arrow_upward"; tip: tr.t("Subir (Alt+↑)"); enabled_: !win.special && win.path !== "/"; onClicked: win.goUp() }
++                Btn { width: 34; height: 34; flat: true; icon: "refresh"; tip: tr.t("Actualizar (F5)"); onClicked: win.reload() }
+             }
+-            // ruta: trozos clicables; clic en el espacio libre (o Ctrl+L) para escribirla
+-            Rectangle {
+-                id: pathBar
+-                x: 176; anchors.verticalCenter: parent.verticalCenter
+-                width: parent.width - x - searchBox.width - 30; height: 40; radius: theme.pillR
+-                color: theme.card; border.width: 1; border.color: pathEdit.activeFocus ? theme.accent : theme.line
+-                property bool editing: false
+-                MouseArea { anchors.fill: parent; cursorShape: Qt.IBeamCursor; onClicked: pathBar.edit() }
+-                function edit() { if (win.special) return; editing = true; pathEdit.text = win.path; pathEdit.forceActiveFocus(); pathEdit.selectAll(); }
+-                Row {
+-                    visible: !pathBar.editing
+-                    x: 12; anchors.verticalCenter: parent.verticalCenter; spacing: 2
+-                    clip: true
+-                    width: parent.width - 24
+-                    Sym { anchors.verticalCenter: parent.verticalCenter; text: win.iconFor(win.path) === "folder" ? "folder_open" : win.iconFor(win.path); size: 18; fill: 1; color: theme.accent; width: 26 }
+-                    Repeater {
+-                        model: win.special ? [{ name: win.currentTitle, path: win.path }] : fm.crumbs(win.path)
+-                        Row {
+-                            required property var modelData
+-                            required property int index
+-                            spacing: 2
+-                            Sym { anchors.verticalCenter: parent.verticalCenter; visible: parent.index > 0; text: "chevron_right"; size: 18; color: theme.muted }
+-                            Rectangle {
+-                                anchors.verticalCenter: parent.verticalCenter
+-                                width: ct.implicitWidth + 16; height: 28; radius: 7
+-                                color: cma.containsMouse || cdrop.containsDrag ? theme.accentSoft : "transparent"
+-                                T { id: ct; anchors.centerIn: parent; text: parent.parent.modelData.name; font.pixelSize: 14 }
+-                                MouseArea { id: cma; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: win.go(parent.parent.modelData.path) }
+-                                DropArea { id: cdrop; anchors.fill: parent; enabled: !win.special; onDropped: d => browser.handleDrop(d, parent.parent.modelData.path) }
++            Row {
++                id: rightTools
++                anchors.right: parent.right; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter; spacing: 6
++                Btn { visible: win.path === "quantum:trash"; icon: "restore_from_trash"; label: tr.t("Restaurar"); primary: true; enabled_: browser.selCount > 0; onClicked: fm.restore(win.selPaths()) }
++                Btn { visible: win.path === "quantum:trash"; icon: "delete_forever"; tip: tr.t("Eliminar para siempre"); enabled_: browser.selCount > 0; onClicked: win.del(true) }
++                Btn { visible: win.path === "quantum:trash"; icon: "delete_sweep"; tip: tr.t("Vaciar la Papelera"); enabled_: browser.items.length > 0; onClicked: confirm.askEmpty() }
++                Btn { visible: win.path !== "quantum:trash"; icon: "add"; label: tr.t("Nuevo"); primary: true; enabled_: !win.special
++                      onClicked: { const p = mapToItem(null, 0, height + 6); menu.popup(p.x, p.y, [
++                          { img: theme.folderIcon(""), text: tr.t("Carpeta"), keys: tr.t("Ctrl+Mayús+N"), run: win.newFolder },
++                          { img: theme.icon("text-x-generic"), text: tr.t("Documento de texto"), run: win.newFile }]); } }
++                Btn { visible: win.path !== "quantum:trash"; icon: "more_vert"; tip: tr.t("Más acciones"); onClicked: { const p = mapToItem(null, 0, height + 6); menu.popup(p.x, p.y, win.moreItems()); } }
++            }
++            Item {
++                id: centerTools
++                anchors.left: navButtons.right; anchors.right: rightTools.left
++                anchors.top: parent.top; anchors.bottom: parent.bottom
++                anchors.leftMargin: 6; anchors.rightMargin: 6
++                // ruta: trozos clicables; clic en el espacio libre (o Ctrl+L) para escribirla
++                Rectangle {
++                    id: pathBar
++                    anchors.left: parent.left; anchors.right: searchBox.left; anchors.rightMargin: 8
++                    anchors.verticalCenter: parent.verticalCenter
++                    height: 36; radius: theme.pillR
++                    color: theme.card; border.width: 1; border.color: pathEdit.activeFocus ? theme.accent : theme.line
++                    property bool editing: false
++                    MouseArea { anchors.fill: parent; cursorShape: Qt.IBeamCursor; onClicked: pathBar.edit() }
++                    function edit() { if (win.special) return; editing = true; pathEdit.text = win.path; pathEdit.forceActiveFocus(); pathEdit.selectAll(); }
++                    Row {
++                        visible: !pathBar.editing
++                        x: 10; anchors.verticalCenter: parent.verticalCenter; spacing: 2
++                        clip: true
++                        width: parent.width - 20
++                        Sym { anchors.verticalCenter: parent.verticalCenter; text: win.iconFor(win.path) === "folder" ? "folder_open" : win.iconFor(win.path); size: 17; fill: 1; color: theme.accent; width: 24 }
++                        Repeater {
++                            model: win.special ? [{ name: win.currentTitle, path: win.path }] : fm.crumbs(win.path)
++                            Row {
++                                required property var modelData
++                                required property int index
++                                spacing: 2
++                                Sym { anchors.verticalCenter: parent.verticalCenter; visible: parent.index > 0; text: "chevron_right"; size: 17; color: theme.muted }
++                                Rectangle {
++                                    anchors.verticalCenter: parent.verticalCenter
++                                    width: ct.implicitWidth + 14; height: 26; radius: 7
++                                    color: cma.containsMouse || cdrop.containsDrag ? theme.accentSoft : "transparent"
++                                    T { id: ct; anchors.centerIn: parent; text: parent.parent.modelData.name; font.pixelSize: 13 }
++                                    MouseArea { id: cma; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: win.go(parent.parent.modelData.path) }
++                                    DropArea { id: cdrop; anchors.fill: parent; enabled: !win.special; onDropped: d => browser.handleDrop(d, parent.parent.modelData.path) }
++                                }
+                             }
+                         }
+                     }
++                    TextInput {
++                        id: pathEdit
++                        visible: pathBar.editing
++                        anchors.fill: parent; anchors.leftMargin: 14; anchors.rightMargin: 14
++                        verticalAlignment: TextInput.AlignVCenter
++                        font.family: theme.font; font.pixelSize: 13; color: theme.fg
++                        selectionColor: theme.accentStrong; selectedTextColor: theme.accentFg
++                        clip: true
++                        Accessible.name: tr.t("Ruta de la carpeta")
++                        onAccepted: { pathBar.editing = false; win.go(fm.expand(text)); browser.forceActiveFocus(); }
++                        Keys.onEscapePressed: { pathBar.editing = false; browser.forceActiveFocus(); }
++                        onActiveFocusChanged: if (!activeFocus) pathBar.editing = false
++                    }
+                 }
+-                TextInput {
+-                    id: pathEdit
+-                    visible: pathBar.editing
+-                    anchors.fill: parent; anchors.leftMargin: 16; anchors.rightMargin: 16
+-                    verticalAlignment: TextInput.AlignVCenter
+-                    font.family: theme.font; font.pixelSize: 14; color: theme.fg
+-                    selectionColor: theme.accentStrong; selectedTextColor: theme.accentFg
+-                    clip: true
+-                    onAccepted: { pathBar.editing = false; win.go(fm.expand(text)); browser.forceActiveFocus(); }
+-                    Keys.onEscapePressed: { pathBar.editing = false; browser.forceActiveFocus(); }
+-                    onActiveFocusChanged: if (!activeFocus) pathBar.editing = false
+-                }
+-            }
+-            Rectangle {
+-                id: searchBox
+-                anchors.right: parent.right; anchors.rightMargin: 16; anchors.verticalCenter: parent.verticalCenter
+-                width: Math.min(340, parent.width * 0.26); height: 40; radius: theme.pillR
+-                color: theme.card; border.width: 1; border.color: search.activeFocus ? theme.accent : theme.line
+-                Sym { x: 12; anchors.verticalCenter: parent.verticalCenter; text: win.searching ? "progress_activity" : "search"; size: 19; color: theme.muted
+-                      RotationAnimation on rotation { running: win.searching; from: 0; to: 360; duration: 900; loops: Animation.Infinite } }
+-                TextInput {
+-                    id: search
+-                    anchors.fill: parent; anchors.leftMargin: 42; anchors.rightMargin: 36
+-                    verticalAlignment: TextInput.AlignVCenter
+-                    font.family: theme.font; font.pixelSize: 14; color: theme.fg
+-                    selectionColor: theme.accentStrong; selectedTextColor: theme.accentFg
+-                    clip: true
+-                    onTextChanged: searchTimer.restart()
+-                    onAccepted: { searchTimer.stop(); win.startSearch(text); }
+-                    Keys.onEscapePressed: { text = ""; browser.forceActiveFocus(); }
+-                    T {
+-                        anchors.verticalCenter: parent.verticalCenter
+-                        visible: !search.text
+-                        width: parent.width
+-                        text: tr.t("Buscar en ") + (win.special ? (win.path === "quantum:search" ? win.titleFor(win.searchFolder) : tr.t("tu carpeta")) : win.currentTitle)
+-                        color: theme.muted
++                Rectangle {
++                    id: searchBox
++                    width: Math.max(140, Math.min(230, parent.width * 0.32))
++                    anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
++                    height: 36; radius: theme.pillR
++                    color: theme.card; border.width: 1; border.color: search.activeFocus ? theme.accent : theme.line
++                    Sym { x: 10; anchors.verticalCenter: parent.verticalCenter; text: win.searching ? "progress_activity" : "search"; size: 18; color: theme.muted
++                          RotationAnimation on rotation { running: win.searching; from: 0; to: 360; duration: 900; loops: Animation.Infinite } }
++                    TextInput {
++                        id: search
++                        anchors.fill: parent; anchors.leftMargin: 34; anchors.rightMargin: 30
++                        verticalAlignment: TextInput.AlignVCenter
++                        font.family: theme.font; font.pixelSize: 13; color: theme.fg
++                        selectionColor: theme.accentStrong; selectedTextColor: theme.accentFg
++                        clip: true
++                        Accessible.name: tr.t("Buscar en la carpeta")
++                        onTextChanged: searchTimer.restart()
++                        onAccepted: { searchTimer.stop(); win.startSearch(text); }
++                        Keys.onEscapePressed: { text = ""; browser.forceActiveFocus(); }
++                        T {
++                            anchors.verticalCenter: parent.verticalCenter
++                            visible: !search.text
++                            width: parent.width
++                            text: tr.t("Buscar en ") + (win.special ? (win.path === "quantum:search" ? win.titleFor(win.searchFolder) : tr.t("tu carpeta")) : win.currentTitle)
++                            color: theme.muted
++                            font.pixelSize: 13
++                        }
+                     }
++                    Timer { id: searchTimer; interval: 450; onTriggered: if (search.text.trim().length >= 2 || (search.text === "" && win.path === "quantum:search")) win.startSearch(search.text) }
++                    Btn { visible: search.text !== ""; anchors.right: parent.right; anchors.rightMargin: 3; anchors.verticalCenter: parent.verticalCenter; width: 26; height: 26; flat: true; icon: "close"; tip: tr.t("Limpiar búsqueda"); onClicked: { search.text = ""; win.startSearch(""); } }
+                 }
+-                Timer { id: searchTimer; interval: 450; onTriggered: if (search.text.trim().length >= 2 || (search.text === "" && win.path === "quantum:search")) win.startSearch(search.text) }
+-                Btn { visible: search.text !== ""; anchors.right: parent.right; anchors.rightMargin: 4; anchors.verticalCenter: parent.verticalCenter; width: 30; height: 30; flat: true; icon: "close"; onClicked: { search.text = ""; win.startSearch(""); } }
+-            }
+-        }
+-
+-        // -------------------------------- barra de comandos
+-        Rectangle {
+-            id: cmd
+-            y: nav.y + nav.height; width: parent.width; height: 54; color: theme.side
+-            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: theme.line }
+-            readonly property bool trash: win.path === "quantum:trash"
+-            Row {
+-                x: 12; anchors.verticalCenter: parent.verticalCenter; spacing: 6
+-                visible: !cmd.trash
+-                Btn { icon: "add"; label: tr.t("Nuevo"); primary: true; enabled_: !win.special
+-                      onClicked: { const p = mapToItem(null, 0, height + 6); menu.popup(p.x, p.y, [
+-                          { img: theme.folderIcon(""), text: tr.t("Carpeta"), keys: tr.t("Ctrl+Mayús+N"), run: win.newFolder },
+-                          { img: theme.icon("text-x-generic"), text: tr.t("Documento de texto"), run: win.newFile }]); } }
+-                Rectangle { width: 1; height: 26; anchors.verticalCenter: parent.verticalCenter; color: theme.line }
+-                Btn { icon: "content_cut"; tip: tr.t("Cortar (Ctrl+X)"); enabled_: browser.selCount > 0 && !win.special || (win.special && browser.selCount > 0); onClicked: win.cut() }
+-                Btn { icon: "content_copy"; tip: tr.t("Copiar (Ctrl+C)"); enabled_: browser.selCount > 0; onClicked: win.copy() }
+-                Btn { icon: "content_paste"; tip: tr.t("Pegar (Ctrl+V)"); enabled_: fm.canPaste && !win.special; onClicked: win.paste() }
+-                Btn { icon: "drive_file_rename_outline"; tip: tr.t("Renombrar (F2)"); enabled_: browser.selCount === 1; onClicked: win.rename() }
+-                Btn { icon: "delete"; tip: tr.t("Enviar a la Papelera (Supr)"); enabled_: browser.selCount > 0; onClicked: win.del(false) }
+-                Rectangle { width: 1; height: 26; anchors.verticalCenter: parent.verticalCenter; color: theme.line }
+-                Btn { icon: "swap_vert"; label: tr.t("Ordenar"); onClicked: { const p = mapToItem(null, 0, height + 6); menu.popup(p.x, p.y, win.sortItems()); } }
+-                Btn { icon: fm.prefs.view === "list" ? "view_list" : "grid_view"; label: tr.t("Ver"); onClicked: { const p = mapToItem(null, 0, height + 6); menu.popup(p.x, p.y, win.viewItems()); } }
+-            }
+-            Row {
+-                x: 12; anchors.verticalCenter: parent.verticalCenter; spacing: 6
+-                visible: cmd.trash
+-                Btn { icon: "restore_from_trash"; label: tr.t("Restaurar"); primary: true; enabled_: browser.selCount > 0; onClicked: fm.restore(win.selPaths()) }
+-                Btn { icon: "delete_forever"; label: tr.t("Eliminar para siempre"); enabled_: browser.selCount > 0; onClicked: win.del(true) }
+-                Btn { icon: "delete_sweep"; label: tr.t("Vaciar la Papelera"); enabled_: browser.items.length > 0; onClicked: confirm.askEmpty() }
+-            }
+-            Row {
+-                anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter; spacing: 6
+-                Btn { icon: fm.prefs.showHidden ? "visibility" : "visibility_off"; label: tr.t("Ocultos"); on: !!fm.prefs.showHidden; onClicked: fm.setPref("showHidden", !fm.prefs.showHidden) }
+-                Btn { icon: "dock_to_left"; label: tr.t("Detalles"); on: win.showDetails; onClicked: fm.setPref("details", !win.showDetails) }
+             }
+         }
+ 
+         // -------------------------------- barra lateral
+         Rectangle {
+             id: sidebar
+-            y: cmd.y + cmd.height; width: 250; height: parent.height - y; color: theme.side
++            y: toolbar.y + toolbar.height; width: 250; height: parent.height - y; color: theme.side
+             Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: theme.line }
+             component SideItem: Rectangle {
+                 id: si
+@@ -452,7 +548,14 @@
+                 signal clicked()
+                 signal ejectClicked()
+                 width: parent ? parent.width : 0; height: 36; radius: theme.serp ? 8 : 10
++                activeFocusOnTab: true
++                Accessible.role: Accessible.Button
++                Accessible.name: si.text
++                Accessible.onPressAction: si.clicked()
++                Keys.onReturnPressed: si.clicked()
++                Keys.onSpacePressed: si.clicked()
+                 color: on ? theme.accentSoft : sdrop.containsDrag ? theme.alpha(theme.accent, 0.25) : sma.containsMouse ? theme.alpha(theme.fg, 0.05) : "transparent"
++                Rectangle { anchors.fill: parent; radius: si.radius; color: "transparent"; border.width: si.activeFocus ? 2 : 0; border.color: theme.accent; z: 6; visible: si.activeFocus }
+                 Rectangle { visible: si.on; anchors.verticalCenter: parent.verticalCenter; width: 3; height: 18; radius: 2; color: theme.accent }
+                 Image { visible: si.img !== ""; x: 12; anchors.verticalCenter: parent.verticalCenter; width: 22; height: 22; source: si.img; sourceSize: Qt.size(44, 44) }
+                 Sym { visible: si.img === ""; x: 12; anchors.verticalCenter: parent.verticalCenter; width: 22; text: si.icon; fill: si.on ? 1 : 0; color: si.on ? theme.accent : theme.fg }
+@@ -473,14 +576,14 @@
+                     SideItem { icon: "schedule"; text: tr.t("Recientes"); target: "quantum:recent"; onClicked: win.go(target) }
+                     SideItem { icon: "star"; text: tr.t("Favoritos"); target: "quantum:favorites"; onClicked: win.go(target) }
+                     Item { width: 1; height: 10 }
+-                    T { x: 12; height: 22; text: theme.serp ? tr.t("ACCESOS RÁPIDOS") : tr.t("Accesos rápidos"); font.pixelSize: 11; font.weight: Font.Bold; color: theme.muted }
++                    T { x: 12; height: 22; text: theme.serp ? tr.t("ACCESOS RÁPIDOS") : tr.t("Accesos rápidos"); font.pixelSize: 12; font.weight: Font.Bold; color: theme.muted }
+                     Repeater {
+                         model: fm.places
+                         SideItem { required property var modelData; img: theme.folderIcon(modelData.key); text: modelData.name; target: modelData.path; onClicked: win.go(target) }
+                     }
+                     SideItem { img: theme.icon("user-home,folder-home"); text: fm.userName.charAt(0).toUpperCase() + fm.userName.slice(1); target: fm.home; onClicked: win.go(target) }
+                     Item { width: 1; height: 10 }
+-                    T { x: 12; height: 22; text: theme.serp ? tr.t("ESTE EQUIPO") : tr.t("Este equipo"); font.pixelSize: 11; font.weight: Font.Bold; color: theme.muted }
++                    T { x: 12; height: 22; text: theme.serp ? tr.t("ESTE EQUIPO") : tr.t("Este equipo"); font.pixelSize: 12; font.weight: Font.Bold; color: theme.muted }
+                     Repeater {
+                         model: fm.drives
+                         SideItem {
+@@ -528,6 +631,32 @@
+                 onMenuAt: (e, x, y) => e ? win.itemMenu(e, x, y) : win.bgMenu(x, y)
+                 onDropped: (paths, dest, copy) => fm.transfer(paths, dest, !copy)
+             }
++            // acciones contextuales: aparecen solo cuando hay archivos seleccionados
++            Rectangle {
++                id: selectionBar
++                visible: browser.selCount > 0 && win.path !== "quantum:home" && win.path !== "quantum:trash"
++                anchors.horizontalCenter: parent.horizontalCenter
++                anchors.top: parent.top; anchors.topMargin: 10
++                z: 30
++                width: selRow.implicitWidth + 22; height: 42; radius: 21
++                color: theme.cardHi
++                border.width: 1; border.color: theme.alpha(theme.fg, 0.14)
++                Row {
++                    id: selRow
++                    anchors.centerIn: parent
++                    spacing: 2
++                    T {
++                        text: browser.selCount === 1 ? tr.t("1 seleccionado") : browser.selCount + tr.t(" seleccionados")
++                        font.pixelSize: 13; font.weight: Font.DemiBold
++                        leftPadding: 8; rightPadding: 6
++                    }
++                    Rectangle { width: 1; height: 22; anchors.verticalCenter: parent.verticalCenter; color: theme.line }
++                    Btn { width: 34; height: 34; flat: true; icon: "content_cut"; tip: tr.t("Cortar (Ctrl+X)"); onClicked: win.cut() }
++                    Btn { width: 34; height: 34; flat: true; icon: "content_copy"; tip: tr.t("Copiar (Ctrl+C)"); onClicked: win.copy() }
++                    Btn { width: 34; height: 34; flat: true; icon: "drive_file_rename_outline"; tip: tr.t("Renombrar (F2)"); enabled_: browser.selCount === 1; onClicked: win.rename() }
++                    Btn { width: 34; height: 34; flat: true; icon: "delete"; tip: tr.t("Enviar a la Papelera (Supr)"); onClicked: win.del(false) }
++                }
++            }
+             Column {
+                 anchors.centerIn: parent
+                 visible: win.loadError !== "" && win.path !== "quantum:home"
+@@ -553,7 +682,7 @@
+             anchors.bottom: parent.bottom; width: parent.width; height: 34; color: theme.side
+             Rectangle { width: parent.width; height: 1; color: theme.line }
+             T {
+-                x: sidebar.width + 18; anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 12; color: theme.muted
++                x: sidebar.width + 18; anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 13; color: theme.muted
+                 text: {
+                     if (win.path === "quantum:home") return fm.places.length + tr.t(" accesos rápidos · ") + fm.drives.length + (fm.drives.length === 1 ? tr.t(" disco") : tr.t(" discos"));
+                     const n = browser.items.length;
+@@ -604,8 +733,8 @@
+                     Rectangle { z: -1; anchors.fill: parent; anchors.topMargin: 6; anchors.bottomMargin: -8; radius: parent.radius + 2; color: "black"; opacity: 0.25 }
+                     Sym { x: 18; y: 18; text: "content_copy"; size: 26; color: theme.accent }
+                     T { x: 58; y: 14; width: parent.width - 150; text: job.modelData.title; font.weight: Font.DemiBold }
+-                    T { x: 58; y: 36; width: parent.width - 80; text: Math.round(job.modelData.frac * 100) + " %" + (job.modelData.left ? " · " + job.modelData.left : "") + (job.modelData.paused ? tr.t(" · en pausa") : ""); font.pixelSize: 12; color: theme.muted }
+-                    T { x: 58; y: 54; width: parent.width - 80; text: job.modelData.label; font.pixelSize: 11; color: theme.muted; opacity: 0.8 }
++                    T { x: 58; y: 36; width: parent.width - 80; text: Math.round(job.modelData.frac * 100) + " %" + (job.modelData.left ? " · " + job.modelData.left : "") + (job.modelData.paused ? tr.t(" · en pausa") : ""); font.pixelSize: 13; color: theme.muted }
++                    T { x: 58; y: 54; width: parent.width - 80; text: job.modelData.label; font.pixelSize: 12; color: theme.muted; opacity: 0.8 }
+                     Row {
+                         anchors.right: parent.right; anchors.rightMargin: 10; y: 10; spacing: 2
+                         visible: job.modelData.cancellable
+@@ -691,7 +820,9 @@
+         ]);
+     }
+ 
+-    // -------------------------------- bordes para cambiar el tamaño
++    // -------------------------------- bordes para cambiar el tamaño (8 px, 16 px en esquinas)
++    // En Wayland se pide al compositor (startSystemResize), así el arrastre es fluido y
++    // sigue al cursor; las ventanas Wayfire/APK usan además los agarres de quantum-decor.
+     Repeater {
+         model: [[Qt.LeftEdge, Qt.SizeHorCursor], [Qt.RightEdge, Qt.SizeHorCursor], [Qt.TopEdge, Qt.SizeVerCursor], [Qt.BottomEdge, Qt.SizeVerCursor],
+                 [Qt.LeftEdge | Qt.TopEdge, Qt.SizeFDiagCursor], [Qt.RightEdge | Qt.BottomEdge, Qt.SizeFDiagCursor],
+@@ -699,12 +830,14 @@
+         MouseArea {
+             required property var modelData
+             readonly property int e: modelData[0]
+-            enabled: win.visibility !== Window.Maximized
++            readonly property bool corner: (e & (Qt.TopEdge | Qt.BottomEdge)) !== 0 && (e & (Qt.LeftEdge | Qt.RightEdge)) !== 0
++            enabled: win.visibility !== Window.Maximized && win.visibility !== Window.FullScreen
+             cursorShape: modelData[1]
+-            x: (e & Qt.RightEdge) ? win.width - 6 : 0
+-            y: (e & Qt.BottomEdge) ? win.height - 6 : 0
+-            width: (e & (Qt.LeftEdge | Qt.RightEdge)) && !(e & (Qt.TopEdge | Qt.BottomEdge)) ? 6 : (e & (Qt.TopEdge | Qt.BottomEdge)) && !(e & (Qt.LeftEdge | Qt.RightEdge)) ? win.width : 12
+-            height: (e & (Qt.TopEdge | Qt.BottomEdge)) && !(e & (Qt.LeftEdge | Qt.RightEdge)) ? 6 : (e & (Qt.LeftEdge | Qt.RightEdge)) && !(e & (Qt.TopEdge | Qt.BottomEdge)) ? win.height : 12
++            z: 900
++            x: corner ? ((e & Qt.RightEdge) ? win.width - 16 : 0) : ((e & Qt.RightEdge) ? win.width - 8 : 0)
++            y: corner ? ((e & Qt.BottomEdge) ? win.height - 16 : 0) : ((e & Qt.BottomEdge) ? win.height - 8 : 0)
++            width: corner ? 16 : (e & (Qt.LeftEdge | Qt.RightEdge)) ? 8 : win.width
++            height: corner ? 16 : (e & (Qt.TopEdge | Qt.BottomEdge)) ? 8 : win.height
+             onPressed: win.startSystemResize(e)
+         }
+     }
+@@ -721,6 +854,8 @@
+     Shortcut { sequence: "Ctrl+W"; onActivated: win.closeTab(win.cur) }
+     Shortcut { sequence: "Ctrl+Tab"; onActivated: win.switchTab((win.cur + 1) % win.tabs.length) }
+     Shortcut { sequence: "Ctrl+Shift+Tab"; onActivated: win.switchTab((win.cur + win.tabs.length - 1) % win.tabs.length) }
++    Shortcut { sequence: "Ctrl+Shift+PageUp"; onActivated: win.moveTabBy(-1) }
++    Shortcut { sequence: "Ctrl+Shift+PageDown"; onActivated: win.moveTabBy(1) }
+     // botones laterales del mouse (atrás/adelante): solo escucha esos dos, los demás clics pasan de largo
+     MouseArea {
+         anchors.fill: parent
+diff -ruN a/usr/lib/quantum-files/quantum_files/qml/Theme.qml b/usr/lib/quantum-files/quantum_files/qml/Theme.qml
+--- a/usr/lib/quantum-files/quantum_files/qml/Theme.qml	2026-11-28 09:13:17.000000000 -0800
++++ b/usr/lib/quantum-files/quantum_files/qml/Theme.qml	2026-12-26 14:25:26.518291900 -0800
+@@ -23,8 +23,15 @@
+     readonly property color warn: "#FFB547"
+     readonly property string font: serp ? "JetBrains Mono" : "Inter"
+     readonly property string icons: "Material Symbols Rounded"
+-    readonly property int r: serp ? 10 : 14
+-    readonly property int pillR: serp ? 9 : 18
++    readonly property int radiusSmall: 10
++    readonly property int radius: 16
++    readonly property int radiusLarge: 24
++    readonly property int r: serp ? 10 : radius
++    readonly property int pillR: serp ? 9 : 22
++    readonly property int textSmall: 12
++    readonly property int textNormal: 14
++    readonly property int textTitle: 22
++    readonly property int minTarget: 36
+     readonly property string folderColor: serp ? "pink" : "violet"
+     readonly property int anim: 220
+ 

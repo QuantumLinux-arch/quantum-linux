@@ -82,7 +82,7 @@ Scope {
                 }
                 Txt {
                     Layout.alignment: Qt.AlignHCenter
-                    text: "MODO JUEGO"
+                    text: I18n.t("MODO JUEGO")
                     color: "white"
                     font.pixelSize: 54
                     font.weight: Font.Black
@@ -92,7 +92,7 @@ Scope {
                     Layout.alignment: Qt.AlignHCenter
                     spacing: 10
                     Repeater {
-                        model: [["bolt", "Rendimiento al máximo"], ["notifications_off", "Notificaciones en silencio"], ["animation", "Efectos apagados"]]
+                        model: [["bolt", I18n.t("Rendimiento al máximo")], ["notifications_off", I18n.t("Notificaciones en silencio")], ["animation", I18n.t("Efectos apagados")]]
                         Rectangle {
                             id: chipBox
                             required property var modelData
@@ -116,7 +116,7 @@ Scope {
                 Txt {
                     Layout.alignment: Qt.AlignHCenter
                     Layout.topMargin: 6
-                    text: "Contador de FPS en tus juegos: Mayús derecha + F12"
+                    text: I18n.t("Contador de FPS en tus juegos: Mayús derecha + F12")
                     color: Qt.rgba(1, 1, 1, 0.55)
                     font.pixelSize: Theme.textSmall
                 }

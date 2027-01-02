@@ -13,6 +13,12 @@ Rectangle {
     implicitWidth: row.implicitWidth + (small ? 28 : 40)
     implicitHeight: small ? 36 : 46
     radius: height / 2
+    activeFocusOnTab: true
+    Accessible.role: Accessible.Button
+    Accessible.name: b.text !== "" ? b.text : (b.icon !== "" ? b.icon : "Botón")
+    Accessible.onPressAction: b.clicked()
+    Keys.onReturnPressed: b.clicked()
+    Keys.onSpacePressed: b.clicked()
     color: style === "filled" ? theme.primary
          : style === "danger" ? theme.alpha(theme.error, area.containsMouse ? 0.28 : 0.18)
          : style === "tonal" ? (area.containsMouse ? theme.highest : theme.high)
@@ -48,5 +54,10 @@ Rectangle {
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
         onClicked: b.clicked()
+    }
+    Rectangle {
+        anchors.fill: parent; radius: parent.radius
+        color: "transparent"; border.width: b.activeFocus ? 2 : 0; border.color: theme.primary
+        z: 6; visible: b.activeFocus
     }
 }

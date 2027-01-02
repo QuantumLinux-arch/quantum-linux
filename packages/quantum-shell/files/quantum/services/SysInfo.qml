@@ -22,9 +22,10 @@ Singleton {
     property var cpuHistory: []     // últimos 30 valores
 
     property var _prev: null
+    property double _dfAt: -60001
 
     Timer {
-        interval: 1500
+        interval: 2000
         repeat: true
         running: root.active || root.users > 0
         triggeredOnStart: true
@@ -32,8 +33,11 @@ Singleton {
             stat.reload();
             mem.reload();
             thermal.reload();
-            if (!df.running)
+            // el espacio en disco cambia lento: df cada minuto, no en cada lectura
+            if (!df.running && Date.now() - root._dfAt > 60000) {
+                root._dfAt = Date.now();
                 df.running = true;
+            }
         }
     }
 

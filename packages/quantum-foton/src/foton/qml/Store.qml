@@ -11,10 +11,10 @@ ColumnLayout {
     readonly property var pending: all.filter(g => g.pending)
     property string filter: "all"
     readonly property var filters: [
-        { id: "all", t: "Todos", i: "apps" },
-        { id: "low", t: "Para PCs modestas", i: "eco" },
-        { id: "steam", t: "Gratis en Steam", i: "cloud" },
-        { id: "linux", t: "Hechos para Linux", i: "deployed_code" },
+        { id: "all", t: tr.t("Todos"), i: "apps" },
+        { id: "low", t: tr.t("Para PCs modestas"), i: "eco" },
+        { id: "steam", t: tr.t("Gratis en Steam"), i: "cloud" },
+        { id: "linux", t: tr.t("Hechos para Linux"), i: "deployed_code" },
     ]
     function match(g) {
         if (window.query && (g.name + " " + g.genre).toLowerCase().indexOf(window.query) < 0) return false;
@@ -74,9 +74,9 @@ ColumnLayout {
             spacing: 12
             Row {
                 spacing: 8
-                Pill { text: "Gratis"; strong: true }
+                Pill { text: tr.t("Gratis"); strong: true }
                 Pill { text: hero.g ? hero.g.genre : "" }
-                Pill { visible: !!hero.g && hero.g.spec === "bajo"; text: "PC modesta" }
+                Pill { visible: !!hero.g && hero.g.spec === "bajo"; text: tr.t("PC modesta") }
             }
             T { Layout.fillWidth: true; text: hero.g ? hero.g.name : ""; color: "white"; font.pixelSize: 44; font.weight: Font.Black; wrapMode: Text.WordWrap; maximumLineCount: 2 }
             T { Layout.fillWidth: true; text: hero.g ? hero.g.desc : ""; color: Qt.rgba(1, 1, 1, 0.8); font.pixelSize: 15; wrapMode: Text.WordWrap; maximumLineCount: 3; elide: Text.ElideRight }
@@ -103,15 +103,15 @@ ColumnLayout {
     // -------------------------------------------- elegidos al instalar
     Section {
         visible: store.sectioned && store.pending.length > 0
-        title: "Los elegiste al instalar Quantum"
-        hint: "Están listos para instalar: Steam te pedirá iniciar sesión (es gratis)."
+        title: tr.t("Los elegiste al instalar Quantum")
+        hint: tr.t("Están listos para instalar: Steam te pedirá iniciar sesión (es gratis).")
         games: store.pending
     }
 
     // ------------------------------------------------------- filtros
     RowLayout {
         spacing: 10
-        T { text: "Juegos gratis"; font.pixelSize: 24; font.weight: Font.ExtraBold; Layout.rightMargin: 14 }
+        T { text: tr.t("Juegos gratis"); font.pixelSize: 24; font.weight: Font.ExtraBold; Layout.rightMargin: 14 }
         Repeater {
             model: store.filters
             Rectangle {
@@ -127,7 +127,9 @@ ColumnLayout {
                     Sym { text: chip.modelData.i; size: 17; fill: chip.on ? 1 : 0; color: chip.on ? theme.onPrimaryContainer : theme.fg; anchors.verticalCenter: parent.verticalCenter }
                     T { text: chip.modelData.t; font.weight: Font.DemiBold; color: chip.on ? theme.onPrimaryContainer : theme.fg; anchors.verticalCenter: parent.verticalCenter }
                 }
-                MouseArea { id: chipArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: store.filter = chip.modelData.id }
+                MouseArea { id: chipArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: store.filter = chip.modelData.id
+                    Accessible.role: Accessible.Button; Accessible.name: chip.modelData.t + (chip.on ? tr.t(", filtro activo") : tr.t(", filtro"))
+                    Accessible.onPressAction: store.filter = chip.modelData.id }
             }
         }
     }
@@ -135,19 +137,19 @@ ColumnLayout {
     // --------------------------------------------------- secciones
     Section {
         visible: store.sectioned
-        title: "Gratis en Steam"
-        hint: "Los más jugados del mundo. Los de Windows funcionan con Proton, que Steam configura solo."
+        title: tr.t("Gratis en Steam")
+        hint: tr.t("Los más jugados del mundo. Los de Windows funcionan con Proton, que Steam configura solo.")
         games: store.all.filter(g => g.kind === "steam")
     }
     Section {
         visible: store.sectioned
-        title: "Hechos para Linux"
-        hint: "Se instalan con un clic, sin cuentas, y la mayoría corre en cualquier PC."
+        title: tr.t("Hechos para Linux")
+        hint: tr.t("Se instalan con un clic, sin cuentas, y la mayoría corre en cualquier PC.")
         games: store.all.filter(g => g.kind === "flathub")
     }
     Section {
         visible: !store.sectioned
-        title: store.shown.length ? store.shown.length + (store.shown.length === 1 ? " juego" : " juegos") : "No encontré juegos con ese nombre"
+        title: store.shown.length ? store.shown.length + (store.shown.length === 1 ? tr.t(" juego") : tr.t(" juegos")) : tr.t("No encontré juegos con ese nombre")
         hint: ""
         games: store.shown
     }
@@ -155,7 +157,7 @@ ColumnLayout {
     T {
         Layout.fillWidth: true
         Layout.topMargin: 10
-        text: "Todos los juegos de la tienda son gratis y legales: vienen de Steam y Flathub, directo de sus creadores."
+        text: tr.t("Todos los juegos de la tienda son gratis y legales: vienen de Steam y Flathub, directo de sus creadores.")
         color: theme.muted; font.pixelSize: 12; horizontalAlignment: Text.AlignHCenter
     }
 
@@ -171,11 +173,14 @@ ColumnLayout {
             T { visible: hint !== ""; text: hint; color: theme.muted; font.pixelSize: 13 }
         }
         Flow {
+            id: sflow
             Layout.fillWidth: true
-            spacing: 20
+            spacing: 18
+            readonly property int cols: Math.max(2, Math.min(6, Math.floor((Math.max(1, width) + 18) / (180 + 18))))
+            readonly property real cardW: Math.max(118, (Math.max(1, width) - (cols - 1) * 18) / cols)
             Repeater {
                 model: games
-                StoreCard { required property var modelData; required property int index; g: modelData; order: index }
+                StoreCard { required property var modelData; required property int index; g: modelData; order: index; cardWidth: sflow.cardW }
             }
         }
     }

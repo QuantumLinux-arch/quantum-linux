@@ -1,8 +1,7 @@
 import QtQuick
 import QtQuick.Effects
+import QtQuick.Window
 import Quickshell
-import Quickshell.Widgets
-import Quickshell.Services.UPower
 import qs.services
 import qs.components
 
@@ -20,8 +19,6 @@ Item {
     readonly property real km: Theme.animMult > 0 ? Theme.animMult : 0.001
     property bool asking: false                   // ya se ve la contraseña (al tocar una tecla)
     Connections { target: root.lock; function onAsleepChanged() { if (root.lock.asleep && !root.preview) root.asking = false; } }
-    readonly property var battery: UPower.displayDevice
-    readonly property string home: Quickshell.env("HOME") ?? ""
 
     property real appear: 0
     NumberAnimation on appear { from: 0; to: 1; duration: 900 * root.km; easing.type: Easing.OutCubic }
@@ -85,13 +82,10 @@ Item {
                 Behavior on opacity { NumberAnimation { duration: 400 } }
             }
             Text { text: Qt.formatTime(clk.date, "mm"); font.family: Serp.font; font.pixelSize: 150; font.weight: Font.Bold; color: Qt.rgba(1, 1, 1, 0.92) }
-            // el personaje que gira, chiquito junto a la hora
-            Item { width: 18; height: 1 }
-            Spin { anchors.bottom: parent.bottom; anchors.bottomMargin: 30; width: 80; height: 80 }
         }
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            text: Serp.cap(Qt.locale("es_ES").toString(clk.date, "dddd d 'de' MMMM"))
+            text: Serp.cap(I18n.qlocale.toString(clk.date, I18n.t("dddd d 'de' MMMM")))
             font.family: Serp.font; font.pixelSize: 20; color: Qt.rgba(1, 1, 1, 0.75)
         }
     }
@@ -99,7 +93,7 @@ Item {
     Text {
         anchors.horizontalCenter: parent.horizontalCenter
         y: parent.height * 0.66
-        text: "Presiona una tecla para desbloquear"
+        text: I18n.t("Presiona una tecla para desbloquear")
         font.family: Serp.font; font.pixelSize: 13; color: Qt.rgba(1, 1, 1, 0.6)
         opacity: root.appear * (1 - root.ask) * (1 - root.out)
     }
@@ -114,20 +108,12 @@ Item {
         visible: opacity > 0.01
         transform: Translate { y: (1 - root.ask) * 40 }
 
-        ClippingRectangle {
-            id: face
-            width: 96; height: 96; radius: 48
+        UserAvatar {
+            size: 96
+            width: size; height: size
             color: Serp.cardHi
+            initialColor: Serp.pink
             border.width: 3; border.color: root.lock.error ? "#FF6B7A" : root.lock.success ? "#7BE0A4" : Serp.pink
-            property int si: 0
-            readonly property var sources: ["file://" + root.home + "/.face", "file:///var/lib/AccountsService/icons/" + (Quickshell.env("USER") ?? "")]
-            Image {
-                anchors.fill: parent
-                source: face.si < face.sources.length ? face.sources[face.si] : ""
-                fillMode: Image.PreserveAspectCrop; sourceSize: Qt.size(192, 192)
-                onStatusChanged: if (status === Image.Error) Qt.callLater(() => face.si++)
-            }
-            Icon { anchors.centerIn: parent; visible: face.si >= face.sources.length; text: "person"; size: 48; fill: 1; color: Serp.pink }
         }
         Column {
             anchors.verticalCenter: parent.verticalCenter
@@ -168,7 +154,7 @@ Item {
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
                         visible: !input.text
-                        text: root.lock.busy ? "Verificando..." : root.lock.error || "Contraseña"
+                        text: root.lock.busy ? I18n.t("Verificando...") : root.lock.error || I18n.t("Contraseña")
                         font.family: Serp.font; font.pixelSize: 13; font.letterSpacing: 0
                         color: root.lock.error ? "#FF8A96" : Serp.muted
                     }
@@ -203,8 +189,8 @@ Item {
             Icon { anchors.verticalCenter: parent.verticalCenter; text: parent.icon; size: 16; fill: 1; color: "white" }
             Text { anchors.verticalCenter: parent.verticalCenter; text: parent.text; font.family: Serp.font; font.pixelSize: 12; color: "white" }
         }
-        St { icon: Net.icon; text: Net.online ? Net.label : "Sin red" }
-        St { visible: root.battery?.isLaptopBattery ?? false; icon: "battery_full"; text: Math.round((root.battery?.percentage ?? 0) * 100) + "%" }
+        St { icon: Net.icon; text: Net.online ? Net.label : I18n.t("Sin red") }
+        St { visible: Battery.present; icon: Battery.icon; text: Battery.label }
         St { visible: Weather.ready; icon: Weather.icon; text: Math.round(Weather.temp) + "°C" }
     }
 

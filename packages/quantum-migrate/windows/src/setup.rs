@@ -60,6 +60,18 @@ mod imp {
     use std::os::windows::process::CommandExt;
     const NO_WINDOW: u32 = 0x0800_0000;
 
+    /// Literal de cadena de PowerShell entre comillas simples (duplica los apóstrofos).
+    fn psq(s: &str) -> String { format!("'{}'", s.replace('\'', "''")) }
+
+    /// Valor seguro para el CN del certificado (sin comas ni caracteres del DN).
+    fn safe_cn(s: &str) -> String {
+        let clean: String = s.chars().map(|c| {
+            if c.is_alphanumeric() || matches!(c, ' ' | '-' | '_' | '.') { c } else { '-' }
+        }).collect();
+        let t = clean.trim();
+        if t.is_empty() { "PC".into() } else { t.to_string() }
+    }
+
     /// Ejecuta PowerShell sin ventana; devuelve la salida o el error.
     pub fn ps(script: &str) -> Result<String, String> {
         log(&format!("ps: {}", script.lines().map(str::trim).collect::<Vec<_>>().join(" ").chars().take(160).collect::<String>()));
@@ -131,7 +143,12 @@ mod imp {
         let f = std::env::temp_dir().join("quantum-diskpart.txt");
         std::fs::write(&f, dp).map_err(|e| e.to_string())?;
         let out = std::process::Command::new("diskpart").args(["/s", &f.to_string_lossy()]).creation_flags(NO_WINDOW).output().map_err(|e| e.to_string())?;
+        let _ = std::fs::remove_file(&f);
         log(&format!("diskpart: {}", String::from_utf8_lossy(&out.stdout).lines().filter(|l| !l.trim().is_empty()).last().unwrap_or("")));
+        if !out.status.success() {
+            log(&format!("diskpart falló ({}): {}", out.status, String::from_utf8_lossy(&out.stderr).trim()));
+            return Err("No se pudo preparar el pendrive. Prueba con otro o en otro puerto USB.".into());
+        }
         std::thread::sleep(std::time::Duration::from_secs(3));
         let r = ps(&format!(r#"$v = Get-Partition -DiskNumber {} | Get-Volume
             $a = ($v | ? FileSystemLabel -eq 'QUANTUMINST' | ? FileSystem -eq 'FAT32').DriveLetter
@@ -145,22 +162,29 @@ mod imp {
     }
 
     pub fn mount_iso(iso: &Path) -> Result<PathBuf, String> {
-        let l = ps(&format!("(Mount-DiskImage -ImagePath '{}' -PassThru | Get-Volume).DriveLetter", iso.display()))?;
-        Ok(PathBuf::from(format!("{}:\\", l.trim())))
+        let p = psq(&iso.display().to_string());
+        let l = ps(&format!("(Mount-DiskImage -ImagePath {p} -PassThru | Get-Volume).DriveLetter"))?;
+        let letter = l.trim().chars().next().filter(|c| c.is_ascii_alphabetic())
+            .ok_or_else(|| "Windows no me dio una letra para el ISO".to_string())?;
+        Ok(PathBuf::from(format!("{letter}:\\")))
     }
-    pub fn unmount_iso(iso: &Path) { let _ = ps(&format!("Dismount-DiskImage -ImagePath '{}' | Out-Null", iso.display())); }
+    pub fn unmount_iso(iso: &Path) {
+        let _ = ps(&format!("Dismount-DiskImage -ImagePath {} | Out-Null", psq(&iso.display().to_string())));
+    }
 
     /// Llave propia de este PC para el arranque seguro (se crea en Windows y Quantum la usa después).
     pub fn machine_key(dir: &Path, computer: &str) -> Result<Vec<u8>, String> {
         let pfx = dir.join("MOK.pfx"); let cer = dir.join("MOK.cer");
+        let subject = format!("CN=Quantum Linux - {}, O=Quantum Linux", safe_cn(computer));
         ps(&format!(r#"
-            $c = New-SelfSignedCertificate -Subject 'CN=Quantum Linux - {computer}, O=Quantum Linux' -Type CodeSigningCert `
+            $c = New-SelfSignedCertificate -Subject {subject} -Type CodeSigningCert `
                  -KeyAlgorithm RSA -KeyLength 2048 -KeyExportPolicy Exportable -HashAlgorithm SHA256 `
                  -CertStoreLocation Cert:\CurrentUser\My -NotAfter (Get-Date).AddYears(20)
             $pw = ConvertTo-SecureString -String 'quantum' -Force -AsPlainText
-            Export-PfxCertificate -Cert $c -FilePath '{pfx}' -Password $pw | Out-Null
-            Export-Certificate -Cert $c -FilePath '{cer}' -Type CERT | Out-Null
-            Remove-Item "Cert:\CurrentUser\My\$($c.Thumbprint)""#, pfx = pfx.display(), cer = cer.display()))?;
+            Export-PfxCertificate -Cert $c -FilePath {pfx} -Password $pw | Out-Null
+            Export-Certificate -Cert $c -FilePath {cer} -Type CERT | Out-Null
+            Remove-Item "Cert:\CurrentUser\My\$($c.Thumbprint)""#,
+            subject = psq(&subject), pfx = psq(&pfx.display().to_string()), cer = psq(&cer.display().to_string())))?;
         std::fs::read(&cer).map_err(|e| e.to_string())
     }
 
@@ -181,7 +205,6 @@ mod imp {
     }
 
     fn privilege() {
-        let _ = ps("");
         // SeSystemEnvironmentPrivilege: necesario para escribir variables del firmware
         use windows_sys::Win32::Foundation::*;
         use windows_sys::Win32::Security::*;

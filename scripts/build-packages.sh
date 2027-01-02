@@ -31,6 +31,7 @@ PACKAGES=(
     quantum-desktop
     quantum-center
     quantum-store
+    quantum-andromeda
     quantum-files
     quantum-foton
     quantum-calamares-config

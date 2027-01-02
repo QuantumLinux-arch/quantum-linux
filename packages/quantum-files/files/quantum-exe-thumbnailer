@@ -1,0 +1,3 @@
+#!/bin/sh
+# Ícono de un programa de Windows como miniatura (lo usan Archivos, el escritorio y cualquier app con miniaturas)
+PYTHONPATH=/usr/lib/quantum-files${PYTHONPATH:+:$PYTHONPATH} exec python3 -m quantum_files.exeicon "$@"

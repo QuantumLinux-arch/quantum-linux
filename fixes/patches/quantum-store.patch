@@ -1,0 +1,790 @@
+diff -ruN a/usr/lib/quantum-store/quantum_store/app.py b/usr/lib/quantum-store/quantum_store/app.py
+--- a/usr/lib/quantum-store/quantum_store/app.py	2026-12-25 15:20:52.000000000 -0800
++++ b/usr/lib/quantum-store/quantum_store/app.py	2027-01-01 16:41:13.495228642 -0800
+@@ -7,11 +7,15 @@
+ """
+ import argparse
+ import hashlib
++import http.client
++import ipaddress
++import socket
+ import urllib.parse
+ import json
+ import os
+ import re
+ import shutil
++import subprocess
+ import sys
+ import threading
+ import time
+@@ -65,30 +69,186 @@
+         return img, img.size()
+ 
+ 
++MAX_IMAGE_BYTES = 8 * 1024 * 1024
++IMAGE_TIMEOUT = 15.0
++IMAGE_CACHE_MAX_BYTES = 256 * 1024 * 1024
++
++
++def _resolve_public(host: str, port: int = 443):
++    """Resuelve una vez y devuelve solo info de IPs publicas; lista vacia si hay alguna privada."""
++    if not host:
++        return []
++    try:
++        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
++    except OSError:
++        return []
++    good = []
++    for info in infos:
++        addr = str(info[4][0]).split("%", 1)[0]
++        try:
++            ip = ipaddress.ip_address(addr)
++        except ValueError:
++            return []
++        if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
++            ip = ip.ipv4_mapped
++        if not ip.is_global:
++            return []
++        good.append(info)
++    return good
++
++
++def _host_is_public(host: str) -> bool:
++    """True solo si todas las IPs resueltas son publicas (bloquea localhost/LAN)."""
++    return bool(_resolve_public(host, 443))
++
++
++def _safe_image_url(url: str, resolve: bool = True) -> bool:
++    """Solo https, sin credenciales y, si resolve, con host publico (anti-SSRF)."""
++    try:
++        parts = urllib.parse.urlsplit(url)
++        _ = parts.port
++    except ValueError:
++        return False
++    if parts.scheme != "https" or not parts.hostname or parts.username or parts.password:
++        return False
++    return not resolve or _host_is_public(parts.hostname)
++
++
++class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
++    def redirect_request(self, req, fp, code, msg, headers, newurl):
++        if not _safe_image_url(newurl):
++            raise OSError("redireccion de imagen no permitida")
++        return super().redirect_request(req, fp, code, msg, headers, newurl)
++
++
++class _PinnedHTTPSConnection(http.client.HTTPSConnection):
++    """HTTPS conectando a la IP ya validada (evita DNS rebinding entre comprobar y conectar)."""
++
++    def connect(self):
++        infos = _resolve_public(self.host, self.port)
++        if not infos:
++            raise OSError("host sin IP publica")
++        last = None
++        for family, socktype, proto, _canon, sockaddr in infos:
++            sock = None
++            try:
++                sock = socket.socket(family, socktype, proto)
++                if self.timeout is not socket._GLOBAL_DEFAULT_TIMEOUT:
++                    sock.settimeout(self.timeout)
++                if self.source_address:
++                    sock.bind(self.source_address)
++                sock.connect(sockaddr)
++                if self._tunnel_host:
++                    self.sock = sock
++                    self._tunnel()
++                    sock = self.sock
++                self.sock = self._context.wrap_socket(sock, server_hostname=self._tunnel_host or self.host)
++                return
++            except OSError as exc:
++                last = exc
++                if sock is not None:
++                    try:
++                        sock.close()
++                    except OSError:
++                        pass
++        raise last or OSError("no se pudo conectar")
++
++
++class _PinnedHTTPSHandler(urllib.request.HTTPSHandler):
++    def https_open(self, req):
++        return self.do_open(_PinnedHTTPSConnection, req, context=self._context)
++
++
++_IMAGE_OPENER = urllib.request.build_opener(_SafeRedirectHandler(), _PinnedHTTPSHandler())
++
++
++def _read_capped(resp, limit: int, deadline: float) -> bytes:
++    parts: list[bytes] = []
++    total = 0
++    while True:
++        if time.monotonic() > deadline:
++            raise TimeoutError("imagen: tiempo agotado")
++        chunk = resp.read(1 << 16)
++        if not chunk:
++            break
++        total += len(chunk)
++        if total > limit:
++            raise ValueError("imagen demasiado grande")
++        parts.append(chunk)
++    return b"".join(parts)
++
++
++def _prune_image_cache(images_dir: Path, keep: Path) -> None:
++    try:
++        files = [p for p in images_dir.iterdir() if p.is_file() and p != keep]
++        files.sort(key=lambda p: p.stat().st_mtime)
++        total = sum(p.stat().st_size for p in files)
++        for p in files:
++            if total <= IMAGE_CACHE_MAX_BYTES:
++                break
++            try:
++                size = p.stat().st_size
++                p.unlink()
++                total -= size
++            except OSError:
++                pass
++    except OSError:
++        pass
++
++
+ class WebImageProvider(QQuickImageProvider):
+-    """image://web/<url> → íconos y capturas de internet guardados en disco."""
++    """image://web/<url> -> iconos y capturas de internet guardados en disco."""
++
++    TTL = 7 * 24 * 3600
+ 
+     def __init__(self):
+         super().__init__(QQuickImageProvider.ImageType.Image)
+ 
+     def requestImage(self, url, requested):
+         url = urllib.parse.unquote(url)
++        if not _safe_image_url(url):
++            return QImage(), QSize()
+         path = CACHE / "images" / hashlib.sha1(url.encode()).hexdigest()
+-        if not path.exists():
++        fresh = False
++        try:
++            fresh = path.is_file() and (time.time() - path.stat().st_mtime) < self.TTL
++        except OSError:
++            fresh = False
++        if not fresh:
+             try:
+                 req = urllib.request.Request(url, headers={"User-Agent": UA})
+-                with urllib.request.urlopen(req, timeout=20) as r:
+-                    data = r.read()
++                deadline = time.monotonic() + IMAGE_TIMEOUT
++                with _IMAGE_OPENER.open(req, timeout=min(IMAGE_TIMEOUT, 10)) as r:
++                    if not (r.headers.get_content_type() or "").startswith("image/"):
++                        return QImage(), QSize()
++                    if not _safe_image_url(r.geturl()):
++                        return QImage(), QSize()
++                    data = _read_capped(r, MAX_IMAGE_BYTES, deadline)
++                # No cachear bytes que no decodifican como imagen (Content-Type es
++                # controlado por el servidor y no basta para validar el contenido).
++                if not data or QImage.fromData(data).isNull():
++                    return QImage(), QSize()
+                 path.parent.mkdir(parents=True, exist_ok=True)
+-                path.write_bytes(data)
+-            except OSError:
+-                return QImage(), QSize()
++                tmp = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
++                tmp.write_bytes(data)
++                tmp.replace(path)
++                _prune_image_cache(path.parent, path)
++            except (OSError, ValueError, TimeoutError):
++                # Si la red falla y habia una copia valida, se sirve la copia.
++                if not path.is_file():
++                    return QImage(), QSize()
+         img = QImage(str(path))
+-        if requested.width() > 0 and requested.height() > 0 and not img.isNull():
++        if img.isNull():
++            # Cache envenenada/corrupta: se descarta para que el siguiente intento la renueve.
++            try:
++                path.unlink()
++            except OSError:
++                pass
++            return QImage(), QSize()
++        if requested.width() > 0 and requested.height() > 0:
+             img = img.scaled(requested, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
+         return img, img.size()
+ 
+-
+ class Store(QObject):
+     homeChanged = pyqtSignal()
+     resultsChanged = pyqtSignal()
+@@ -103,6 +263,7 @@
+     def __init__(self):
+         super().__init__()
+         self._home, self._results, self._details = {}, {}, {}
++        self._home_error = False
+         self._jobs, self._installed = [], []
+         self._busy = set()
+         self._colors = {}
+@@ -120,6 +281,9 @@
+     @pyqtProperty("QVariant", notify=homeChanged)
+     def home(self): return self._home
+ 
++    @pyqtProperty(bool, notify=homeChanged)
++    def homeError(self): return self._home_error
++
+     @pyqtProperty("QVariant", notify=resultsChanged)
+     def results(self): return self._results
+ 
+@@ -174,13 +338,15 @@
+                 self.toast.emit(_("No pude conectarme. Revisa tu internet."))
+             res = None
+         kind = tag.split(":", 1)[0]
+-        if kind == "home" and res is not None:
+-            self._home = res
++        if kind == "home":
++            self._home_error = res is None and not self._home
++            if res is not None:
++                self._home = res
+             self.homeChanged.emit()
+         elif kind == "search":
+             gen, src = tag.split(":")[1:3]
+             if int(gen) == self._search_gen:
+-                self._results = {**self._results, src: res or []}
++                self._results = {**self._results, src: res or [], "error": res is None}
+                 self.resultsChanged.emit()
+         elif kind == "details" and tag == f"details:{self._details_gen}":
+             if res is None:
+@@ -424,15 +590,43 @@
+ 
+     @pyqtSlot(str)
+     def launch(self, key):
+-        src, id_ = key.split(":", 1)
++        try:
++            src, id_ = key.split(":", 1)
++        except ValueError:
++            return
+         if DRYRUN:
+             self.toast.emit(_("[simulación] abrir {0}").format(id_))
+             return
+         if src == "flathub":
++            if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,254}", id_ or ""):
++                self.toast.emit(_("Identificador de app no válido."))
++                return
+             QProcess.startDetached("flatpak", ["run", id_])
++            return
++        if src not in ("arch", "aur"):
++            return
++        # Nombre de paquete Arch/AUR estricto: jamás se interpola en un shell.
++        if not re.fullmatch(r"[a-z0-9@._+-]{1,255}", id_ or ""):
++            self.toast.emit(_("Nombre de paquete no válido."))
++            return
++        try:
++            out = subprocess.run(["pacman", "-Qlq", "--", id_], capture_output=True, text=True, timeout=10).stdout
++        except (OSError, subprocess.SubprocessError):
++            out = ""
++        desktop = ""
++        for line in out.splitlines():
++            parts = line.split(None, 1)
++            if len(parts) != 2:
++                continue
++            path = Path(parts[1])
++            if (str(path).startswith("/usr/share/applications/") and path.name.endswith(".desktop")
++                    and "/" not in path.name and path.is_file()):
++                desktop = path.name
++                break
++        if desktop:
++            QProcess.startDetached("gtk-launch", [desktop])
+         else:
+-            # repos/AUR: buscar su .desktop por nombre de paquete
+-            QProcess.startDetached("sh", ["-c", f"gtk-launch $(pacman -Qlq {id_} | grep -m1 '/usr/share/applications/.*\\.desktop$' | xargs -r basename)"])
++            self.toast.emit(_("No se encontró el lanzador de {0}.").format(id_))
+ 
+     @pyqtSlot(str)
+     def cancel(self, key):
+diff -ruN a/usr/lib/quantum-store/quantum_store/backends.py b/usr/lib/quantum-store/quantum_store/backends.py
+--- a/usr/lib/quantum-store/quantum_store/backends.py	2026-12-25 15:20:52.000000000 -0800
++++ b/usr/lib/quantum-store/quantum_store/backends.py	2027-01-01 16:41:13.467999763 -0800
+@@ -34,26 +34,46 @@
+ 
+ 
+ def http_json(url, data=None, ttl=3600, cache_name=None):
+-    """GET/POST JSON con caché en disco (ttl en segundos)."""
++    """GET/POST JSON con caché en disco (ttl en segundos), con tope de tamaño y robusta a caché corrupta."""
+     path = CACHE / "http" / cache_name if cache_name else None
+-    if path and path.exists() and time.time() - path.stat().st_mtime < ttl:
++    limit = 4 * 1024 * 1024
++
++    def read_cache():
++        if not path or not path.exists():
++            return None
+         try:
++            if path.stat().st_size > limit:
++                return None
+             return json.loads(path.read_text())
+-        except ValueError:
+-            pass
++        except (OSError, ValueError):
++            return None
++
++    if path and path.exists() and time.time() - path.stat().st_mtime < ttl:
++        cached_obj = read_cache()
++        if cached_obj is not None:
++            return cached_obj
+     body = json.dumps(data).encode() if data is not None else None
+     req = urllib.request.Request(url, data=body, headers={"User-Agent": UA, "Content-Type": "application/json"})
+     try:
+         with urllib.request.urlopen(req, timeout=20) as r:
+-            obj = json.load(r)
++            raw = r.read(limit + 1)
++        if len(raw) > limit:
++            raise ValueError("respuesta JSON demasiado grande")
++        obj = json.loads(raw.decode("utf-8"))
+     except (OSError, ValueError):
+-        # sin internet: se usa la copia vieja si existe
+-        if path and path.exists():
+-            return json.loads(path.read_text())
++        # sin internet: se usa la copia vieja si existe (aunque esté corrupta, no se propaga)
++        old = read_cache()
++        if old is not None:
++            return old
+         raise
+     if path:
+-        path.parent.mkdir(parents=True, exist_ok=True)
+-        path.write_text(json.dumps(obj))
++        try:
++            path.parent.mkdir(parents=True, exist_ok=True)
++            tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
++            tmp.write_text(json.dumps(obj))
++            tmp.replace(path)
++        except OSError:
++            pass
+     return obj
+ 
+ 
+@@ -61,6 +81,20 @@
+     return re.sub(r"[^A-Za-z0-9._-]", "_", s)
+ 
+ 
++def _safe_int(v, default=0):
++    try:
++        return int(v)
++    except (TypeError, ValueError):
++        return default
++
++
++def _safe_float(v, default=0.0):
++    try:
++        return float(v)
++    except (TypeError, ValueError):
++        return default
++
++
+ def item(source, id_, name, summary="", icon="", installed=False, version="", badge=""):
+     return {"key": f"{source}:{id_}", "source": source, "id": id_, "name": name or id_,
+             "summary": summary or "", "icon": icon or "theme:package-x-generic",
+@@ -168,13 +202,20 @@
+     def search(self, q, limit=40):
+         d = http_json(f"{self.API}/search", {"query": q}, ttl=1800, cache_name=f"fh-search-{safe_name(q)}.json")
+         inst = self.installed()
+-        return [self._from_hit(h, inst) for h in d.get("hits", [])[:limit] if h.get("type", "desktop-application") != "runtime"]
++        hits = d.get("hits", []) if isinstance(d, dict) else []
++        if not isinstance(hits, list):
++            hits = []
++        return [self._from_hit(h, inst) for h in hits[:limit]
++                if isinstance(h, dict) and h.get("app_id") and h.get("type", "desktop-application") != "runtime"]
+ 
+     def collection(self, name, limit=18, installed=None):
+         d = http_json(f"{self.API}/collection/{name}?page=1&per_page={limit}", ttl=6 * 3600,
+                       cache_name=f"fh-{safe_name(name)}.json")
+         inst = self.installed() if installed is None else installed
+-        return [self._from_hit(h, inst) for h in d.get("hits", [])]
++        hits = d.get("hits", []) if isinstance(d, dict) else []
++        if not isinstance(hits, list):
++            hits = []
++        return [self._from_hit(h, inst) for h in hits if isinstance(h, dict) and h.get("app_id")]
+ 
+     def details(self, id_, installed=None):
+         if installed is None:
+@@ -186,16 +227,25 @@
+             if id_ not in installed:
+                 raise
+             d = {}
++        if not isinstance(d, dict):
++            d = {}
+         shots = []
+-        for s in d.get("screenshots", [])[:6]:
+-            sizes = [z for z in s.get("sizes", []) if isinstance(z, dict) and z.get("src")]
++        for s in (d.get("screenshots", []) or [])[:6]:
++            if not isinstance(s, dict):
++                continue
++            sizes = [z for z in (s.get("sizes", []) or []) if isinstance(z, dict) and z.get("src")]
+             # la más cercana a 750 px de ancho (nítida y liviana)
+-            sizes.sort(key=lambda z: abs(int(z.get("width") or 0) - 750))
++            sizes.sort(key=lambda z: abs(_safe_int(z.get("width")) - 750))
+             if sizes:
+                 shots.append(sizes[0]["src"])
+-        desc = re.sub(r"<[^>]+>", " ", d.get("description", "")).strip()
+-        desc = re.sub(r"\s+", " ", desc)
+-        rel = (d.get("releases") or [{}])[0]
++        raw_desc = d.get("description", "")
++        if not isinstance(raw_desc, str):
++            raw_desc = str(raw_desc or "")
++        # Acotar antes del regex: `<[^>]+>` con '<' repetidos es cuadratico (ReDoS).
++        desc = re.sub(r"<[^>]{0,512}>", " ", raw_desc[:8000])
++        desc = re.sub(r"\s+", " ", desc).strip()[:8000]
++        rels = d.get("releases") or [{}]
++        rel = rels[0] if isinstance(rels, list) and rels and isinstance(rels[0], dict) else {}
+         return {**item("flathub", id_, d.get("name") or local_name, d.get("summary"),
+                        d.get("icon") or f"theme:{id_}", id_ in installed,
+                        local_version or rel.get("version", ""), _("Flathub")),
+@@ -233,7 +283,11 @@
+         d = http_json(f"{self.API}/search/{urllib.parse.quote(q)}?by=name-desc", ttl=1800,
+                       cache_name=f"aur-{safe_name(q)}.json")
+         inst = self.installed()
+-        rs = sorted(d.get("results", []), key=lambda r: -float(r.get("Popularity") or 0))[:limit]
++        results = d.get("results", []) if isinstance(d, dict) else []
++        if not isinstance(results, list):
++            results = []
++        rs = sorted((r for r in results if isinstance(r, dict) and r.get("Name")),
++                    key=lambda r: -_safe_float(r.get("Popularity")))[:limit]
+         return [item("aur", r["Name"], r["Name"], r.get("Description"), f"theme:{r['Name']}",
+                      r["Name"] in inst, r.get("Version"), _("Comunidad")) for r in rs]
+ 
+diff -ruN a/usr/lib/quantum-store/quantum_store/qml/AppCard.qml b/usr/lib/quantum-store/quantum_store/qml/AppCard.qml
+--- a/usr/lib/quantum-store/quantum_store/qml/AppCard.qml	2026-12-25 15:20:52.000000000 -0800
++++ b/usr/lib/quantum-store/quantum_store/qml/AppCard.qml	2027-01-01 16:41:19.765688692 -0800
+@@ -9,10 +9,17 @@
+     property int index: 0
+     width: 236
+     height: 128
+-    radius: 22
++    radius: theme.radiusLarge
++    activeFocusOnTab: true
++    Accessible.role: Accessible.Button
++    Accessible.name: app.name + (app.summary ? ". " + app.summary : "")
++    Accessible.description: theme.sourceName(app.source) + (app.installed ? tr.t(" · instalada") : "")
++    Accessible.onPressAction: window.openApp(card.app.key)
++    Keys.onReturnPressed: window.openApp(card.app.key)
++    Keys.onSpacePressed: window.openApp(card.app.key)
+     color: area.containsMouse ? theme.high : theme.card
+-    border.width: 1
+-    border.color: theme.alpha(theme.fg, area.containsMouse ? 0.10 : 0.05)
++    border.width: card.activeFocus ? 2 : 1
++    border.color: card.activeFocus ? theme.primary : theme.alpha(theme.fg, area.containsMouse ? 0.10 : 0.05)
+     scale: area.pressed ? 0.97 : area.containsMouse ? 1.03 : 1
+     Behavior on color { ColorAnimation { duration: 150 } }
+     Behavior on scale { NumberAnimation { duration: 320; easing.type: Easing.OutBack } }
+@@ -57,7 +64,7 @@
+                 Layout.fillHeight: true
+                 text: card.app.summary
+                 color: theme.muted
+-                font.pixelSize: 12
++                font.pixelSize: 13
+                 wrapMode: Text.WordWrap
+                 maximumLineCount: 2
+                 verticalAlignment: Text.AlignTop
+@@ -76,4 +83,9 @@
+         cursorShape: Qt.PointingHandCursor
+         onClicked: window.openApp(card.app.key)
+     }
++    Rectangle {
++        anchors.fill: parent; radius: parent.radius; color: "transparent"
++        border.width: card.activeFocus ? 2 : 0; border.color: theme.primary
++        z: 4; visible: card.activeFocus
++    }
+ }
+diff -ruN a/usr/lib/quantum-store/quantum_store/qml/Btn.qml b/usr/lib/quantum-store/quantum_store/qml/Btn.qml
+--- a/usr/lib/quantum-store/quantum_store/qml/Btn.qml	2026-12-25 15:20:52.000000000 -0800
++++ b/usr/lib/quantum-store/quantum_store/qml/Btn.qml	2027-01-01 16:41:13.468771568 -0800
+@@ -13,6 +13,12 @@
+     implicitWidth: row.implicitWidth + (small ? 28 : 40)
+     implicitHeight: small ? 36 : 46
+     radius: height / 2
++    activeFocusOnTab: true
++    Accessible.role: Accessible.Button
++    Accessible.name: b.text !== "" ? b.text : (b.icon !== "" ? b.icon : "Botón")
++    Accessible.onPressAction: b.clicked()
++    Keys.onReturnPressed: b.clicked()
++    Keys.onSpacePressed: b.clicked()
+     color: style === "filled" ? theme.primary
+          : style === "danger" ? theme.alpha(theme.error, area.containsMouse ? 0.28 : 0.18)
+          : style === "tonal" ? (area.containsMouse ? theme.highest : theme.high)
+@@ -49,4 +55,9 @@
+         cursorShape: Qt.PointingHandCursor
+         onClicked: b.clicked()
+     }
++    Rectangle {
++        anchors.fill: parent; radius: parent.radius
++        color: "transparent"; border.width: b.activeFocus ? 2 : 0; border.color: theme.primary
++        z: 6; visible: b.activeFocus
++    }
+ }
+diff -ruN a/usr/lib/quantum-store/quantum_store/qml/HomePage.qml b/usr/lib/quantum-store/quantum_store/qml/HomePage.qml
+--- a/usr/lib/quantum-store/quantum_store/qml/HomePage.qml	2026-12-25 15:20:52.000000000 -0800
++++ b/usr/lib/quantum-store/quantum_store/qml/HomePage.qml	2027-01-01 16:41:19.765855024 -0800
+@@ -6,6 +6,7 @@
+ 
+ // Explorar: «¿Qué quieres hacer hoy?», un buscador grande que entiende lo que quieres hacer,
+ // categorías en mosaico y abajo las filas de apps de Flathub.
++// Mientras carga muestra esqueletos y, si no hay conexión, tarjeta con botón de reintentar.
+ Flickable {
+     id: pg
+     objectName: "flick-inicio"
+@@ -20,6 +21,9 @@
+     property int ej: 0
+     Timer { interval: 3200; repeat: true; running: window.page === "inicio" && !campo.text && pg.contentY < 300 && Qt.application.state === Qt.ApplicationActive; onTriggered: pg.ej = (pg.ej + 1) % pg.ejemplos.length }
+     onVisibleChanged: if (visible) { campo.text = ""; contentY = 0; }
++    readonly property bool loading: (store?.busy ?? []).indexOf("home") >= 0
++    readonly property bool hasContent: ["popular", "games", "create", "office", "trending"].some(k => (pg.h[k] || []).length > 0)
++    readonly property bool failed: !loading && !hasContent && !!(store?.homeError ?? false)
+ 
+     ColumnLayout {
+         id: col
+@@ -227,13 +231,55 @@
+                 icons: ["spotify-client", "org.videolan.VLC"]; onClicked: window.buscarIntent("musica", tr.t("música y video")) }
+         }
+ 
+-        // carga inicial
++        // carga inicial: esqueletos con la forma del contenido real
+         ColumnLayout {
+-            visible: (store?.busy ?? []).indexOf("home") >= 0 && !(pg.h.popular || []).length
+-            Layout.alignment: Qt.AlignHCenter
+-            Layout.topMargin: 40
+-            BusyIndicator { Layout.alignment: Qt.AlignHCenter; running: true }
+-            T { text: tr.t("Cargando la tienda…"); color: theme.muted }
++            visible: pg.loading && !pg.hasContent
++            Layout.fillWidth: true
++            Layout.topMargin: 32
++            spacing: 24
++            Repeater {
++                model: 2
++                ColumnLayout {
++                    Layout.fillWidth: true
++                    spacing: 12
++                    Skeleton { Layout.preferredWidth: 210; Layout.preferredHeight: 26; radius: 8 }
++                    RowLayout {
++                        Layout.fillWidth: true
++                        spacing: 14
++                        Repeater {
++                            model: 4
++                            Skeleton { Layout.fillWidth: true; Layout.preferredHeight: 128; radius: theme.radiusLarge }
++                        }
++                    }
++                }
++            }
++        }
++
++        // sin conexión: estado vacío útil y botón de reintentar
++        Rectangle {
++            visible: pg.failed
++            Layout.fillWidth: true
++            Layout.topMargin: 32
++            Layout.preferredHeight: 280
++            radius: theme.radiusLarge
++            color: theme.card
++            border.width: 1
++            border.color: theme.alpha(theme.fg, 0.08)
++            ColumnLayout {
++                anchors.centerIn: parent
++                width: Math.min(parent.width - 60, 520)
++                spacing: 12
++                Sym { Layout.alignment: Qt.AlignHCenter; text: "cloud_off"; size: 56; fill: 1; color: theme.primary }
++                T { Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; text: tr.t("No pudimos cargar la tienda"); font.pixelSize: 22; font.weight: Font.ExtraBold }
++                T { Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap; color: theme.muted; font.pixelSize: 14
++                    text: tr.t("Revisa tu conexión a internet y vuelve a intentarlo. Mientras tanto puedes usar la búsqueda.") }
++                Btn {
++                    Layout.alignment: Qt.AlignHCenter
++                    Layout.topMargin: 6
++                    icon: "refresh"; text: tr.t("Reintentar")
++                    onClicked: store.loadHome()
++                }
++            }
+         }
+ 
+         ColumnLayout {
+diff -ruN a/usr/lib/quantum-store/quantum_store/qml/Main.qml b/usr/lib/quantum-store/quantum_store/qml/Main.qml
+--- a/usr/lib/quantum-store/quantum_store/qml/Main.qml	2026-12-25 15:20:52.000000000 -0800
++++ b/usr/lib/quantum-store/quantum_store/qml/Main.qml	2027-01-01 16:41:19.766000466 -0800
+@@ -143,6 +143,13 @@
+                             objectName: "nav-" + modelData.id
+                             readonly property bool on: tabs.actual === modelData.id
+                             width: navRow.implicitWidth + 32; height: 36
++                            activeFocusOnTab: true
++                            Accessible.role: Accessible.Button
++                            Accessible.name: navItem.modelData.text + (navItem.on ? tr.t(", sección activa") : "")
++                            Accessible.onPressAction: { window.go(navItem.modelData.id); search.text = ""; }
++                            Keys.onReturnPressed: { window.go(navItem.modelData.id); search.text = ""; }
++                            Keys.onSpacePressed: { window.go(navItem.modelData.id); search.text = ""; }
++                            Rectangle { anchors.fill: parent; radius: 18; color: "transparent"; border.width: navItem.activeFocus ? 2 : 0; border.color: theme.primary; visible: navItem.activeFocus }
+                             function marcar() { tabInd.x = x + tabsRow.x; tabInd.width = width; }
+                             onOnChanged: if (on) marcar()
+                             onXChanged: if (on) marcar()
+@@ -172,6 +179,9 @@
+                     implicitWidth: 42; implicitHeight: 42; radius: 21
+                     color: backArea.containsMouse ? theme.high : theme.alpha(theme.fg, 0.05)
+                     Sym { anchors.centerIn: parent; text: "arrow_back"; size: 20 }
++                    activeFocusOnTab: true
++                    Accessible.role: Accessible.Button; Accessible.name: tr.t("Volver")
++                    Keys.onReturnPressed: { window.page = window.prevPage === "detalle" || window.prevPage === "buscar" ? "inicio" : window.prevPage; search.text = ""; }
+                     MouseArea { id: backArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                         onClicked: { window.page = window.prevPage === "detalle" || window.prevPage === "buscar" ? "inicio" : window.prevPage; search.text = ""; } }
+                 }
+diff -ruN a/usr/lib/quantum-store/quantum_store/qml/SearchPage.qml b/usr/lib/quantum-store/quantum_store/qml/SearchPage.qml
+--- a/usr/lib/quantum-store/quantum_store/qml/SearchPage.qml	2026-12-25 15:20:52.000000000 -0800
++++ b/usr/lib/quantum-store/quantum_store/qml/SearchPage.qml	2027-01-01 16:41:19.766154144 -0800
+@@ -13,6 +13,8 @@
+     ScrollBar.vertical: ScrollBar {}
+     readonly property var r: store?.results ?? ({})
+     readonly property var it: window.intent
++    readonly property bool anyResults: ["flathub", "arch", "aur"].some(s => (pg.r[s] || []).length > 0)
++    readonly property bool searching: (store?.busy ?? []).some(b => b.startsWith("search"))
+     readonly property var groups: [
+         { src: "flathub", title: tr.t("Apps (Flathub)"), note: "" },
+         { src: "arch", title: tr.t("Paquetes de Arch"), note: "" },
+@@ -70,15 +72,56 @@
+                     T { text: grp.modelData.title; font.pixelSize: 17; font.weight: Font.Bold }
+                     T { text: grp.loading ? tr.t("buscando…") : grp.apps.length + tr.t(" resultados"); color: theme.muted; font.pixelSize: 13 }
+                 }
+-                T { visible: grp.modelData.note !== ""; text: grp.modelData.note; color: theme.muted; font.pixelSize: 12 }
+-                AppGrid { apps: grp.apps.slice(0, pg.it ? 6 : 12) }
++                T { visible: grp.modelData.note !== ""; text: grp.modelData.note; color: theme.muted; font.pixelSize: 13 }
++                AppGrid { visible: grp.apps.length > 0; apps: grp.apps.slice(0, pg.it ? 6 : 12) }
++                RowLayout {
++                    visible: grp.loading && grp.apps.length === 0
++                    Layout.fillWidth: true
++                    spacing: 14
++                    Repeater {
++                        model: 3
++                        Skeleton { Layout.fillWidth: true; Layout.preferredHeight: 128; radius: theme.radiusLarge }
++                    }
++                }
+             }
+         }
+-        T {
+-            visible: !pg.it && (store?.busy ?? []).length === 0 && ["flathub", "arch", "aur"].every(s => !(pg.r[s] || []).length)
+-            text: tr.t("No encontré nada. Prueba con otra palabra o con lo que quieres hacer, por ejemplo «editar fotos».")
+-            color: theme.muted
+-            font.pixelSize: 16
++        // vacío / sin conexión
++        Rectangle {
++            visible: !pg.it && !pg.searching && !pg.anyResults
++            Layout.fillWidth: true
++            Layout.preferredHeight: 250
++            radius: theme.radiusLarge
++            color: theme.card
++            border.width: 1
++            border.color: theme.alpha(theme.fg, 0.08)
++            ColumnLayout {
++                anchors.centerIn: parent
++                width: Math.min(parent.width - 60, 500)
++                spacing: 10
++                Sym {
++                    Layout.alignment: Qt.AlignHCenter
++                    text: pg.r.error ? "wifi_off" : "search_off"
++                    size: 48; fill: 1; color: theme.primary
++                }
++                T {
++                    Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter
++                    text: pg.r.error ? tr.t("No pudimos completar la búsqueda") : tr.t("No encontramos nada")
++                    font.pixelSize: 20; font.weight: Font.ExtraBold
++                }
++                T {
++                    Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap
++                    color: theme.muted; font.pixelSize: 14
++                    text: pg.r.error ? tr.t("Revisa tu conexión a internet y vuelve a intentarlo.")
++                                     : tr.t("Prueba con otra palabra o con menos filtros.")
++                }
++                Btn {
++                    visible: !!pg.r.error
++                    Layout.alignment: Qt.AlignHCenter
++                    Layout.topMargin: 6
++                    icon: "refresh"; text: tr.t("Reintentar")
++                    onClicked: store.search(pg.r.query || "")
++                }
++            }
+         }
+     }
+ 
+diff -ruN a/usr/lib/quantum-store/quantum_store/qml/Skeleton.qml b/usr/lib/quantum-store/quantum_store/qml/Skeleton.qml
+--- a/usr/lib/quantum-store/quantum_store/qml/Skeleton.qml	1969-12-31 16:00:00.000000000 -0800
++++ b/usr/lib/quantum-store/quantum_store/qml/Skeleton.qml	2027-01-01 16:41:13.469865768 -0800
+@@ -0,0 +1,34 @@
++import QtQuick
++
++// Bloque de esqueleto para estados de carga: una tarjeta con un brillo que recorre
++// su superficie. Se usa mientras llegan los datos de la tienda.
++Rectangle {
++    id: sk
++    property real sheen: 0
++    radius: theme.radius
++    color: theme.high
++    clip: true
++    opacity: 0.85
++
++    Rectangle {
++        width: parent.width * 0.45
++        height: parent.height * 1.8
++        y: -parent.height * 0.4
++        x: -width + (parent.width + width) * sk.sheen
++        rotation: 18
++        gradient: Gradient {
++            orientation: Gradient.Horizontal
++            GradientStop { position: 0.0; color: theme.alpha(theme.fg, 0.0) }
++            GradientStop { position: 0.5; color: theme.alpha(theme.fg, 0.07) }
++            GradientStop { position: 1.0; color: theme.alpha(theme.fg, 0.0) }
++        }
++    }
++
++    NumberAnimation on sheen {
++        from: 0
++        to: 1
++        duration: 1400
++        loops: Animation.Infinite
++        running: sk.visible
++    }
++}
+diff -ruN a/usr/lib/quantum-store/quantum_store/qml/SourceChip.qml b/usr/lib/quantum-store/quantum_store/qml/SourceChip.qml
+--- a/usr/lib/quantum-store/quantum_store/qml/SourceChip.qml	2026-12-25 15:20:52.000000000 -0800
++++ b/usr/lib/quantum-store/quantum_store/qml/SourceChip.qml	2027-01-01 16:41:13.470034615 -0800
+@@ -11,7 +11,7 @@
+         id: lbl
+         anchors.centerIn: parent
+         text: theme.sourceName(parent.source)
+-        font.pixelSize: 11
++        font.pixelSize: 12
+         font.weight: Font.Bold
+         color: theme.sourceColor(parent.source)
+     }
+diff -ruN a/usr/lib/quantum-store/quantum_store/qml/Theme.qml b/usr/lib/quantum-store/quantum_store/qml/Theme.qml
+--- a/usr/lib/quantum-store/quantum_store/qml/Theme.qml	2026-12-25 15:20:52.000000000 -0800
++++ b/usr/lib/quantum-store/quantum_store/qml/Theme.qml	2027-01-01 16:41:13.470199675 -0800
+@@ -29,6 +29,16 @@
+     readonly property string icons: "Material Symbols Rounded"
+     readonly property int anim: 260
+ 
++    // Medidas comunes (las mismas que el shell y el resto de apps)
++    readonly property int radiusSmall: 10
++    readonly property int radius: 16
++    readonly property int radiusLarge: 24
++    readonly property int textSmall: 12
++    readonly property int textNormal: 14
++    readonly property int textTitle: 22
++    readonly property int controlHeight: 44
++    readonly property int minTarget: 36
++
+     function alpha(k, a) { const q = Qt.color(k); return Qt.rgba(q.r, q.g, q.b, a); }
+     function iconSource(icon) {
+         if (!icon) return "image://icon/package-x-generic";
+diff -ruN a/usr/lib/quantum-store/quantum_store/quarki.py b/usr/lib/quantum-store/quantum_store/quarki.py
+--- a/usr/lib/quantum-store/quantum_store/quarki.py	2026-12-25 15:20:52.000000000 -0800
++++ b/usr/lib/quantum-store/quantum_store/quarki.py	2027-01-01 16:41:13.641862572 -0800
+@@ -159,10 +159,12 @@
+ 
+ 
+ def launch(src, id_):
++    if not id_ or str(id_).startswith("-"):
++        return 1
+     if src == "flathub":
+         cmd = ["flatpak", "run", id_]
+     else:
+-        desk = [l for l in run(["pacman", "-Qlq", id_]).splitlines() if re.match(r"/usr/share/applications/.*\.desktop$", l)]
++        desk = [l for l in run(["pacman", "-Qlq", "--", id_]).splitlines() if re.match(r"/usr/share/applications/.*\.desktop$", l)]
+         if not desk:
+             return 1
+         cmd = ["gtk-launch", os.path.basename(desk[0])]

@@ -1,0 +1,69 @@
+diff -ruN --no-dereference a/usr/lib/quantum/actualizaciones/actualizar b/usr/lib/quantum/actualizaciones/actualizar
+--- a/usr/lib/quantum/actualizaciones/actualizar	2026-12-30 18:24:00.000000000 -0800
++++ b/usr/lib/quantum/actualizaciones/actualizar	2027-01-01 17:41:07.637047940 -0800
+@@ -12,19 +12,28 @@
+ i=0
+ while pgrep -x pacman >/dev/null; do
+     [ $i -eq 0 ] && echo "AVISO esperando"
+-    i=$((i + 1)); [ $i -gt 300 ] && break; sleep 2
++    i=$((i + 1)); [ $i -gt 300 ] && { echo "ERROR pacman sigue ocupado"; exit 10; }; sleep 2
+ done
+ lock=/var/lib/pacman/db.lck
+-if [ -e $lock ] && ! pgrep -x pacman >/dev/null; then
+-    rm -f $lock && echo "AVISO bloqueo"
++if [ -e "$lock" ] && ! pgrep -x pacman >/dev/null; then
++    if ! command -v fuser >/dev/null || ! fuser "$lock" >/dev/null 2>&1; then
++        rm -f "$lock" && echo "AVISO bloqueo"
++    fi
+ fi
+ if ! pacman -Sy --noprogressbar; then
+     echo "AVISO servidores"
+-    command -v reflector >/dev/null && reflector --latest 20 --protocol https --sort rate --save /etc/pacman.d/mirrorlist
++    cp -f /etc/pacman.d/mirrorlist /etc/pacman.d/mirrorlist.quantum-respaldo 2>/dev/null || true
++    tmp_ml=$(mktemp /etc/pacman.d/mirrorlist.XXXXXX)
++    if command -v reflector >/dev/null && reflector --latest 20 --protocol https --sort rate --save "$tmp_ml" 2>/dev/null && grep -q '^Server = ' "$tmp_ml"; then
++        mv -f "$tmp_ml" /etc/pacman.d/mirrorlist
++    else
++        rm -f "$tmp_ml"
++        grep -q '^Server = ' /etc/pacman.d/mirrorlist 2>/dev/null || printf 'Server = https://geo.mirror.pkgbuild.com/$repo/os/$arch\n' > /etc/pacman.d/mirrorlist
++    fi
+     pacman -Syy --noprogressbar || exit 10
+ fi
+-# primero las llaves de Arch: con llaves vencidas la actualización falla por «firma inválida»
+-pacman -S --needed --noconfirm --noprogressbar archlinux-keyring
++# primero las llaves de Arch y Quantum: con llaves vencidas la actualización falla por «firma inválida»
++pacman -S --needed --noconfirm --noprogressbar archlinux-keyring quantum-keyring
+ 
+ echo "ETAPA descargar"
+ stdbuf -oL pacman -Suw --noconfirm --noprogressbar || exit 11
+Binary files a/usr/lib/quantum-actualizaciones/quantum_actualizaciones/__pycache__/app.cpython-314.pyc and b/usr/lib/quantum-actualizaciones/quantum_actualizaciones/__pycache__/app.cpython-314.pyc differ
+diff -ruN --no-dereference a/usr/lib/quantum-actualizaciones/quantum_actualizaciones/app.py b/usr/lib/quantum-actualizaciones/quantum_actualizaciones/app.py
+--- a/usr/lib/quantum-actualizaciones/quantum_actualizaciones/app.py	2026-12-30 18:24:00.000000000 -0800
++++ b/usr/lib/quantum-actualizaciones/quantum_actualizaciones/app.py	2027-01-01 17:41:07.637307342 -0800
+@@ -108,11 +108,13 @@
+     if not s:
+         return {}
+     url = s.rstrip("/") + "/novedades.json"
++    if not url.startswith(("https://", "http://", "file://")):
++        return {}
+     try:
+         if url.startswith("file://"):
+-            return json.loads(Path(url[7:]).read_text())
++            return json.loads(Path(url[7:]).read_bytes()[:2 * 1024 * 1024].decode("utf-8", "replace"))
+         with urllib.request.urlopen(url, timeout=6) as r:
+-            return json.loads(r.read().decode())
++            return json.loads(r.read(2 * 1024 * 1024).decode("utf-8", "replace"))
+     except (OSError, ValueError):
+         return {}
+ 
+diff -ruN --no-dereference a/usr/lib/quantum-actualizaciones/quantum_actualizaciones/qml/T.qml b/usr/lib/quantum-actualizaciones/quantum_actualizaciones/qml/T.qml
+--- a/usr/lib/quantum-actualizaciones/quantum_actualizaciones/qml/T.qml	2026-12-30 18:24:00.000000000 -0800
++++ b/usr/lib/quantum-actualizaciones/quantum_actualizaciones/qml/T.qml	2027-01-01 17:41:07.637412867 -0800
+@@ -1,6 +1,7 @@
+ import QtQuick
+ 
+ Text {
++    textFormat: Text.PlainText
+     font.family: theme.font
+     font.pixelSize: 14
+     color: theme.fg

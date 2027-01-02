@@ -26,6 +26,9 @@ Singleton {
     property alias mouse: adapter.mouse
     property alias touchpad: adapter.touchpad
 
+    // el fondo de fábrica (1.8): «Onda» animado, una línea de luz celeste a azul
+    readonly property string defaultWallpaper: (Quickshell.env("QUANTUM_WALLPAPERS") || "/usr/share/backgrounds/quantum") + "/quasar.jpg"
+
     // ---------------------------------------------------- fondos animados (video o GIF)
     // Para lo que no reproduce video (bloqueo, bienvenida, vistas previas, colores del
     // fondo) se usa un cuadro fijo del video, guardado en ~/.local/state/quantum/stills.
@@ -88,13 +91,13 @@ Singleton {
     // aplican encima de esto, así un estilo siempre se ve igual.
     readonly property var defaults: ({
         appearance: { mode: "dark", dynamicColors: false, accent: "#6A5CFF", panelOpacity: 0.86, blur: true, textScale: 1.0, glassTint: "",
-                      glass: { bar: true, dock: true, panels: true, windows: false }, windowOpacity: 0.9, cursorTrail: false },
-        layout: { style: "split", topBar: { floating: true, showApp: true, island: true } },
-        dock: { floating: true, align: "center", size: "medium", autohide: false, showSearch: true, showStart: true, showTray: true, showUpdates: true, showQuarki: true,
+                      glass: { bar: true, dock: true, panels: true, windows: false }, windowOpacity: 0.9, cursorTrail: false, snow: "season" },
+        layout: { style: "split", launcher: "quantum", topBar: { floating: true, showApp: true, island: true, autohide: false, opacity: -1, nimbusHide: false, nimbusKeep: [], islandHide: true } },
+        dock: { floating: true, align: "center", size: "medium", autohide: false, smartHide: true, showSearch: true, showStart: true, showTray: true, showUpdates: true, showQuarki: true,
                 position: "bottom", shape: "auto", opacity: -1, showClock: true, showDesktop: false, showSysmon: false, showWeather: false,
-                order: ["start", "search", "quarki", "apps", "weather", "sysmon", "tray", "clock", "desktop"] },
+                order: ["start", "search", "quarki", "apps", "weather", "sysmon", "perf", "tray", "clock", "desktop"] },
         clock: { format24h: true, showDate: true, showSeconds: false },
-        lock: { left: ["weather", "fetch", "media"], right: ["stats", "notifs"], showNotifContent: false, city: "" },
+        lock: { left: ["weather", "fetch", "media"], right: ["stats", "notifs"], showNotifContent: false, city: "", idleMinutes: 10, screenOffMinutes: 15 },
         windows: { tiling: false, corners: "soft", animations: "normal", openAnimation: "zoom", minimizeAnimation: "squeezimize", buttonsLeft: false,
                    wobbly: false, titleHeight: 34, borderSize: 1 }
     })
@@ -166,11 +169,11 @@ Singleton {
         if (adapter[section] === undefined)
             return;
         adapter[section][key] = value;
-        if (key !== "wallpaper" && key !== "iconTheme" && key !== "customWallpapers" && key !== "desktopIcons" && !["display", "mouse", "touchpad", "sounds"].includes(section))   // no son parte de los estilos
+        if (key !== "wallpaper" && key !== "iconTheme" && key !== "customWallpapers" && key !== "desktopIcons" && key !== "desktopWidgets" && key !== "desktopIconSize" && !["display", "mouse", "touchpad", "sounds", "lock", "ai"].includes(section))   // no son parte de los estilos
             adapter.ui.style = "custom";
         changed = true;
         file.writeAdapter();
-        if (key !== "customWallpapers" && key !== "desktopIcons") applyTheme();     // la lista de fondos propios no cambia el tema
+        if (section !== "ai" && key !== "customWallpapers" && key !== "desktopIcons" && key !== "desktopWidgets" && key !== "desktopIconSize") applyTheme();     // la lista de fondos propios no cambia el tema
     }
 
     // Cambia una clave anidada: setPath("layout.topBar.floating", false)
@@ -184,6 +187,22 @@ Singleton {
         changed = true;
         file.writeAdapter();
         applyTheme();
+    }
+
+    // Para Shade (la IA de Quantum): lee y cambia ajustes por su ruta, con el valor en JSON.
+    //   qs -c quantum ipc call settings set display.nightLight true
+    IpcHandler {
+        target: "settings"
+        function set(path: string, value: string): void {
+            let v;
+            try { v = JSON.parse(value); } catch (e) { v = value; }
+            root.setPath(path, v);
+        }
+        function get(path: string): string {
+            let node = adapter;
+            for (const p of path.split(".")) { if (node === undefined || node === null) return "null"; node = node[p]; }
+            return JSON.stringify(node === undefined ? null : node);
+        }
     }
 
     // Mezcla varios ajustes de una vez (una sola escritura y un solo quantum-theme).
@@ -202,15 +221,41 @@ Singleton {
 
     // Aplica un estilo (valores parciales) sobre los de fábrica; el fondo se conserva
     // salvo que el estilo traiga uno.
-    function applyStyle(id: string, values: var): void {
-        const v = _deepMerge(defaults, values || {});
+    function applyStyle(id: string, values: var, shell: string): void {
+        const merged = _deepMerge(defaults, values || {});
+        // Un estilo —incluso uno importado o descargado de otra persona— es solo
+        // aspecto visual: se descartan las secciones ajenas (ai, keyboard, mouse,
+        // display, sounds…) y las claves que no vienen de fábrica, para que un
+        // estilo no pueda redirigir el proveedor de IA ni inyectar en wayfire.ini.
+        const v = {};
+        for (const sec of visualSections) {
+            v[sec] = {};
+            const src = merged[sec] || {}, tpl = defaults[sec] || {};
+            for (const k of Object.keys(src)) {
+                if (k in tpl || (sec === "appearance" && k === "wallpaper")) v[sec][k] = src[k];
+            }
+        }
         v.ui = { style: id };
+        // con forma del shell (estilos de la galería): todo en una sola escritura, y el color del estilo gana
+        if (shell && ["caelestial", "serpantium", "nimbus", "aurora"].includes(shell)) v.ui.shell = shell;
+        // lo tuyo no es parte del aspecto: la ciudad del clima y los minutos de bloqueo/apagado se conservan
+        for (const k of personalLockKeys) v.lock[k] = adapter.lock[k];
         setMany(v);
+    }
+    readonly property var personalLockKeys: ["city", "idleMinutes", "screenOffMinutes"]
+    // El aspecto para compartir (exportar o subir a la galería): sin el fondo, sin tu ciudad ni tus tiempos de
+    // bloqueo, y con la forma del shell (Nimbus, Caelestial…)
+    function shareableState(): var {
+        const v = visualState();
+        delete v.appearance.wallpaper;
+        delete v.ui;
+        for (const k of personalLockKeys) delete v.lock[k];
+        return v;
     }
 
     // Vuelve todo lo visual a como viene Quantum (incluido el fondo).
     function resetAll(): void {
-        const v = _deepMerge(defaults, { appearance: { wallpaper: "quantum:live" } });
+        const v = _deepMerge(defaults, { appearance: { wallpaper: root.defaultWallpaper } });
         v.ui = { style: "quantum" };
         setMany(v);
     }
@@ -226,15 +271,22 @@ Singleton {
         file.writeAdapter();
     }
 
+    // Una sola aplicación a la vez: si llega otro cambio mientras corre, se vuelve a aplicar al terminar
+    // (antes ese cambio se perdía, y muchos toques seguidos reconfiguraban Wayfire una y otra vez).
+    property bool _applyAgain: false
     Timer {
         id: applyTimer
-        interval: 250
-        onTriggered: themeProc.running = true
+        interval: 350
+        onTriggered: {
+            if (themeProc.running) { root._applyAgain = true; return; }
+            themeProc.running = true;
+        }
     }
 
     Process {
         id: themeProc
         command: ["quantum-theme", "apply"]
+        onExited: if (root._applyAgain) { root._applyAgain = false; applyTimer.restart(); }
     }
 
     // Quien prefiere editar archivos: ~/.config/quantum/wayfire-user.ini se aplica al guardarlo
@@ -245,12 +297,19 @@ Singleton {
         onFileChanged: root.applyTheme()
     }
 
+    // Releer el archivo cuando lo cambia otro programa, una vez que las escrituras se calmaron
+    Timer { id: reloadTimer; interval: 150; onTriggered: file.reload() }
+
     FileView {
         id: file
         path: root.path
         watchChanges: true
         printErrors: false
-        onFileChanged: reload()
+        // Cada escritura termina antes de seguir. En segundo plano, con varias seguidas (al cerrar la bienvenida),
+        // el aviso de cambio de la primera hacía releer una versión vieja del archivo a medio camino y se perdía
+        // lo último: «welcomed» volvía a false y la bienvenida salía otra vez al reiniciar (29-dic-2026, VM).
+        blockWrites: true
+        onFileChanged: reloadTimer.restart()
         // En un sistema nuevo el archivo aún no existe y no se puede vigilar: se crea
         // con los valores de fábrica para que los cambios de otros programas
         // (quantum-theme, Centro Quantum) lleguen al shell.
@@ -267,6 +326,8 @@ Singleton {
             if (pins.join(",") !== (adapter.dock.pinned ?? []).join(","))
                 root.setPinned(pins);
             if (!adapter.ui.filesPinned) root.setUi("filesPinned", true);
+            // el shell Atomic ya no existe (1.8): quien lo tenía pasa a Caelestial
+            if (adapter.ui.shell === "atomic") root.setUi("shell", "caelestial");
             root.loaded = true;
             root.rememberWallpaper(adapter.appearance.wallpaper);
         }
@@ -278,14 +339,17 @@ Singleton {
                 property string mode: "dark"
                 property bool dynamicColors: false
                 property string accent: "#6A5CFF"
-                property string wallpaper: "quantum:live"
+                property string wallpaper: root.defaultWallpaper
                 property var customWallpapers: []        // fondos propios guardados en el selector
                 property bool desktopIcons: true         // íconos en el escritorio (carpeta Escritorio + Papelera)
+                property string desktopIconSize: "medium"  // tamaño de los íconos del escritorio: small | medium | large
+                property var desktopWidgets: []          // widgets del escritorio: [{id, type: clock|weather|notes|sysmon, x, y, text}]
                 property string glassTint: ""            // color del vidrio de barras y paneles ("" = neutro, "accent" o #RRGGBB)
                 property string iconTheme: "papirus"     // papirus | tela | fluent | whitesur | colloid | candy
                 property real panelOpacity: 0.86
                 property bool blur: true
                 property bool cursorTrail: false         // estela de luz detrás del mouse (modules/CursorTrail)
+                property string snow: "season"          // nieve sobre el fondo: season (24-dic a 6-ene) | always | off
                 property real textScale: 1.0
                 // Efecto vidrio (Personalizar): qué partes son translúcidas con desenfoque
                 property JsonObject glass: JsonObject {
@@ -295,6 +359,7 @@ Singleton {
                     property bool windows: false
                 }
                 property real windowOpacity: 0.9
+                property real terminalOpacity: 0.92        // transparencia de la terminal (kitty); 1 = sólida
             }
             property JsonObject windows: JsonObject {
                 property bool tiling: false
@@ -332,6 +397,7 @@ Singleton {
                 property real scrollSpeed: 1.0
                 property bool leftHanded: false
                 property int cursorSize: 24
+                property string cursorTheme: "Adwaita"     // Personalizar → Cursores (quantum-theme lo aplica en Wayfire, GTK y XWayland)
             }
             property JsonObject touchpad: JsonObject {
                 property real speed: 0
@@ -351,27 +417,37 @@ Singleton {
                 property string align: "center"          // center | left
                 property string size: "medium"           // small | medium | large
                 property bool autohide: false
+                property bool smartHide: true          // Nimbus: el dock se esconde mientras usas una ventana
                 property bool showSearch: true
                 property bool showStart: true
                 property bool showTray: true
                 property bool showUpdates: true
-                property bool showQuarki: true           // Quarki (el asistente) en la barra de tareas
+                property bool showQuarki: true           // Shade (la IA de Quantum) en la barra de tareas (antes Quarki)
                 property string position: "bottom"       // bottom | top (arriba: siempre en modo «una sola barra»)
                 property string shape: "auto"            // auto (según el estilo) | floating | attached | dock
                 property real opacity: -1                // fondo de la barra 0..1 (0 = totalmente transparente); -1 = según «vidrio»
                 property bool showClock: true            // reloj en la barra (modo «una sola barra»)
                 property bool showDesktop: false         // botón «Mostrar escritorio»
                 property bool showSysmon: false          // uso del procesador y la memoria
+                property bool showPerf: false            // Rendimiento: Ahorro · Equilibrado · Máximo (perfil Gaming)
                 property bool showWeather: false         // clima
                 // orden de los elementos; los que van después de «apps» se alinean a la derecha
-                property var order: ["start", "search", "quarki", "apps", "weather", "sysmon", "tray", "clock", "desktop"]
+                property var order: ["start", "search", "quarki", "apps", "weather", "sysmon", "perf", "tray", "clock", "desktop"]
             }
             property JsonObject layout: JsonObject {
                 property string style: "split"           // split (barra arriba + dock) | single (una barra abajo)
+                // cómo sale el menú de apps: quantum | windows (Windows 10) | full (pantalla completa) |
+                // spotlight (barra de búsqueda) | side (panel lateral) | top (desde arriba)
+                property string launcher: "quantum"
                 property JsonObject topBar: JsonObject {
                     property bool floating: true
                     property bool showApp: true
                     property bool island: true             // isla dinámica arriba al centro (modules/island)
+                    property bool autohide: false          // se esconde y aparece al llevar el mouse arriba
+                    property real opacity: -1              // transparencia elegida; -1 = la del efecto vidrio
+                    property var nimbusKeep: []            // Nimbus: píldoras visibles con la barra escondida
+                    property bool nimbusHide: false        // Nimbus: las píldoras se esconden mientras usas una ventana
+                    property bool islandHide: true         // la isla se esconde con la ventana activa maximizada
                 }
             }
             property JsonObject clock: JsonObject {
@@ -385,10 +461,16 @@ Singleton {
                 property var right: ["stats", "notifs"]
                 property bool showNotifContent: false
                 property string city: ""
+                property int idleMinutes: 10           // bloquear tras N minutos sin usar el PC (0 = nunca)
+                property int screenOffMinutes: 15      // apagar la pantalla tras N minutos (0 = nunca)
             }
-            // Asistente con IA local (Ollama): modelo elegido ("" = el primero instalado)
+            // Asistente de Quarki: IA local (Ollama) o BYOK (clave propia en la nube)
             property JsonObject ai: JsonObject {
-                property string model: ""
+                property string model: ""             // modelo local de Ollama ("" = el primero instalado)
+                property string provider: "local"     // local | openai | anthropic | gemini | groq | openrouter | custom
+                property string byokModel: ""         // modelo del proveedor en la nube
+                property string baseUrl: ""           // URL base para "custom" (compatible OpenAI)
+                property string systemPrompt: ""      // System Prompt propio ("" = el de fábrica)
             }
             // Sonidos del sistema
             property JsonObject sounds: JsonObject {
@@ -399,10 +481,25 @@ Singleton {
             }
             property JsonObject ui: JsonObject {
                 property bool welcomed: false            // ya pasó por la bienvenida del primer inicio
-                property string shell: "caelestial"      // caelestial | atomic (de cristal) | serpantium
+                property string profile: ""            // perfil: work | gaming | full ("" = full)
+                property string language: ""             // "" = el del sistema | es | en | …  (lo usan el shell y las apps)
+                property string shell: "caelestial"      // caelestial | serpantium | nimbus
                 property bool filesPinned: false         // ya se cambió Nautilus por Archivos en la barra
                 property string serpApps: "bar"          // Serpantium: apps en la barra de arriba (bar) o en un dock abajo (dock)
+                // Mezclar partes de estilos (Personalizar → Estilos): vacío = según el estilo. Ver services/Parts.qml
+                property string mixTop: ""               // caelestial | serpantium | nimbus | aurora | none
+                property string mixDock: ""              // quantum | aurora | none
+                property string mixDesk: ""              // quantum | aurora | none
+                property string mixCc: ""                // centro de control: quantum | aurora (estilo macOS)
+                property string mixLauncher: ""          // menú Inicio: quantum (con su forma en layout.launcher) | aurora (Spotlight)
                 property var before: ({})                // fondo y colores de antes de Serpantium (para volver)
+                property string activeMode: ""           // modo activo (Relajación, Concentración, Noche o uno propio)
+                property string lastVersion: ""          // última versión cuyas Novedades se vieron («fresh» = recién instalado)
+                property string lastMode: "relax"        // el último que se usó (el botón del panel rápido lo enciende)
+                property var modeBefore: ({})            // cómo estaba todo antes de activarlo (para volver)
+                property var customModes: []             // los modos que creó la persona
+                property var hiddenApps: []              // apps quitadas del menú Inicio (ids de .desktop)
+                property var recentEmojis: []
                 property bool advanced: false
                 property string style: "quantum"
                 property string page: "styles"

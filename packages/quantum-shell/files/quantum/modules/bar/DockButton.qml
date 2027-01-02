@@ -23,6 +23,14 @@ Rectangle {
     implicitHeight: Math.round(44 * Theme.dockScale)
     radius: Math.max(6, Theme.radiusSmall + 2)
     color: active ? Theme.alpha(Theme.fg, 0.12) : area.containsMouse ? Theme.alpha(Theme.fg, 0.07) : "transparent"
+    border.width: activeFocus ? 2 : 0
+    border.color: Theme.primary
+    activeFocusOnTab: true
+    Accessible.role: Accessible.Button
+    Accessible.name: tip !== "" ? tip : "Aplicación"
+    Accessible.onPressAction: root.clicked()
+    Keys.onReturnPressed: root.clicked()
+    Keys.onSpacePressed: root.clicked()
     Behavior on color { ColorAnimation { duration: Theme.animFast } }
 
     Item {

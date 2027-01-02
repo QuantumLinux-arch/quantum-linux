@@ -29,6 +29,16 @@ QtObject {
     readonly property string icons: "Material Symbols Rounded"
     readonly property int anim: 260
 
+    // Medidas comunes (las mismas que el shell y el resto de apps)
+    readonly property int radiusSmall: 10
+    readonly property int radius: 16
+    readonly property int radiusLarge: 24
+    readonly property int textSmall: 12
+    readonly property int textNormal: 14
+    readonly property int textTitle: 22
+    readonly property int controlHeight: 44
+    readonly property int minTarget: 36
+
     function alpha(k, a) { const q = Qt.color(k); return Qt.rgba(q.r, q.g, q.b, a); }
     function iconSource(icon) {
         if (!icon) return "image://icon/package-x-generic";
@@ -39,6 +49,6 @@ QtObject {
         return s === "flathub" ? "#4A90E2" : s === "arch" ? "#1793D1" : s === "aur" ? "#E5A50A" : "#3DDC84";
     }
     function sourceName(s) {
-        return s === "flathub" ? "Flathub" : s === "arch" ? "Arch" : s === "aur" ? "Comunidad" : "Android";
+        return s === "flathub" ? tr.t("Flathub") : s === "arch" ? tr.t("Arch") : s === "aur" ? tr.t("Comunidad") : tr.t("Android");
     }
 }

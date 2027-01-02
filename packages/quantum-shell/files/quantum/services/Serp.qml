@@ -10,7 +10,7 @@ import qs.services
 Singleton {
     id: root
 
-    readonly property bool on: Settings.ui.shell === "serpantium"
+    readonly property bool on: Parts.top === "serpantium"   // la barra de arriba es la de Serpantium (también al mezclar)
 
     // Colores (fijos: así Serpantium siempre se ve como Serpantium)
     readonly property color bg: "#17111A"
@@ -18,9 +18,10 @@ Singleton {
     readonly property color cardHi: "#2A2027"
     readonly property color pill: Qt.rgba(0.11, 0.08, 0.10, 0.88)
     readonly property color line: Qt.rgba(1, 1, 1, 0.07)
-    readonly property color pink: "#F4A7C9"
-    readonly property color pinkSoft: Qt.rgba(0.96, 0.65, 0.79, 0.16)
-    readonly property color pinkFg: "#3A1028"
+    // el acento de Personalizar (al elegir Serpantium se pone su rosado)
+    readonly property color pink: Settings.appearance.dynamicColors ? Theme.primary : Settings.appearance.accent
+    readonly property color pinkSoft: Qt.rgba(pink.r, pink.g, pink.b, 0.16)
+    readonly property color pinkFg: Qt.darker(pink, 4.2)
     readonly property color fg: "#F3E7ED"
     readonly property color muted: "#A3919B"
     readonly property string font: "JetBrains Mono"
@@ -48,17 +49,23 @@ Singleton {
         if (id === Settings.ui.shell) return;
         const a = Settings.appearance;
         // todo en una sola escritura: dos seguidas se pisaban al recargar el archivo
-        if (id === "serpantium") {
-            Settings.ui.before = { wallpaper: a.wallpaper, accent: a.accent, dynamicColors: a.dynamicColors, mode: a.mode };
+        if (id === "serpantium" || id === "nimbus") {
+            // lo de antes se guarda solo al salir de Caelestial (entre Serpantium y Nimbus se conserva)
+            if (Settings.ui.shell !== "serpantium" && Settings.ui.shell !== "nimbus")
+                Settings.ui.before = { wallpaper: a.wallpaper, accent: a.accent, dynamicColors: a.dynamicColors, mode: a.mode };
             const look = {};
-            if (!keepLook) Object.assign(look, { mode: "dark", dynamicColors: false, accent: "#F4A7C9" });
-            if (!keepWallpaper) look.wallpaper = root.wallpaper;
+            if (!keepLook) Object.assign(look, { mode: "dark", dynamicColors: false, accent: id === "serpantium" ? "#F4A7C9" : "#9FE0CC" });
+            if (!keepWallpaper && id === "serpantium") look.wallpaper = root.wallpaper;
+            if (!keepWallpaper && id === "nimbus" && a.wallpaper === root.wallpaper) look.wallpaper = (Settings.ui.before ?? {}).wallpaper ?? Settings.defaultWallpaper;
             Settings.setMany(Object.keys(look).length ? { appearance: look, ui: { shell: id } } : { ui: { shell: id } });
+        } else if (id === "aurora" && Settings.ui.shell === "caelestial") {
+            // de Caelestial a Aurora: tus colores y tu fondo se quedan como están
+            Settings.setMany({ ui: { shell: id } });
         } else {
             const b = Settings.ui.before ?? {};
             const back = { accent: b.accent ?? Settings.defaults.appearance.accent, dynamicColors: b.dynamicColors ?? false, mode: b.mode ?? "dark" };
             // si el fondo de ahora no es el rosado de Serpantium, lo eligió la persona: se queda
-            if (a.wallpaper === root.wallpaper) back.wallpaper = b.wallpaper ?? "quantum:live";
+            if (a.wallpaper === root.wallpaper) back.wallpaper = b.wallpaper ?? Settings.defaultWallpaper;
             Settings.setMany({ appearance: back, ui: { shell: id } });
         }
         panel = "";

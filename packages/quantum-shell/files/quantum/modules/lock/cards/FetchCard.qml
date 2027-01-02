@@ -1,7 +1,6 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
-import Quickshell.Services.UPower
 import qs.services
 import qs.components
 
@@ -10,14 +9,13 @@ LockCard {
     id: card
     implicitHeight: 290
     property string uptime: ""
-    readonly property var battery: UPower.displayDevice
     FileView {
         path: "/proc/uptime"
         printErrors: false
         onLoaded: {
             const s = Math.floor(Number(text().split(" ")[0]));
             const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
-            card.uptime = (d ? d + (d === 1 ? " día, " : " días, ") : "") + (h ? h + " h " : "") + m + " min";
+            card.uptime = (d ? d + (d === 1 ? I18n.t(" día, ") : I18n.t(" días, ")) : "") + (h ? h + " h " : "") + m + " min";
         }
     }
     Row {
@@ -42,11 +40,11 @@ LockCard {
             spacing: 8
             Repeater {
                 model: [
-                    ["SO  ", "Quantum Linux 1.0"],
-                    ["WM  ", "Wayfire"],
+                    ["SO  ", I18n.t("Quantum Linux 2.7")],
+                    ["WM  ", I18n.t("Wayfire")],
                     ["USER", Quickshell.env("USER") ?? ""],
                     ["UP  ", card.uptime],
-                    (card.battery?.isLaptopBattery ? ["BAT ", Math.round(card.battery.percentage * 100) + "%"] : ["PC  ", "Escritorio"])
+                    (Battery.present ? ["BAT ", Battery.label] : ["PC  ", I18n.t("Escritorio")])
                 ]
                 Txt {
                     required property var modelData

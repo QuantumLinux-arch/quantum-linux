@@ -186,7 +186,7 @@ def open_url(url):
 def pack_command(pack):
     parts = []
     if pack["pacman"]:
-        parts.append("sudo pacman -S --needed " + " ".join(map(shlex.quote, pack["pacman"])))
+        parts.append("sudo pacman -Syu --needed " + " ".join(map(shlex.quote, pack["pacman"])))
     if pack["flatpak"]:
         parts.append("flatpak install -y flathub " + " ".join(map(shlex.quote, pack["flatpak"])))
     return " && ".join(parts)

@@ -11,10 +11,10 @@ Item {
     property string name: ""
     property int size: 24
 
-    readonly property string path: {
-        const own = root.name ? Quickshell.iconPath(root.name, true) : "";
-        return own || Quickshell.iconPath("application-x-executable", true);
-    }
+    // Un ícono que ya es un archivo (apps Android de Andrómeda, AppImages…) se carga directo: pasarlo por el
+    // proveedor de íconos del tema hacía caer el shell al crear listas largas (QIcon::pixmap, reporte #37).
+    readonly property string path: Icons.src(root.name, "application-x-executable")
+    readonly property bool isFile: path.startsWith("file:")
 
     implicitWidth: size
     implicitHeight: size
@@ -23,12 +23,25 @@ Item {
         id: img
         anchors.fill: parent
         implicitSize: root.size
-        source: root.path
-        visible: root.path !== "" && status !== Image.Error
+        source: root.isFile ? "" : root.path
+        visible: status === Image.Ready
+        asynchronous: false
+        backer.cache: true
+    }
+    Image {
+        id: fileImg
+        anchors.fill: parent
+        visible: root.isFile && status === Image.Ready
+        source: root.isFile ? root.path : ""
+        sourceSize: Qt.size(root.size * 2, root.size * 2)
+        fillMode: Image.PreserveAspectFit
+        asynchronous: true
+        cache: true
+        smooth: true
     }
     Icon {
         anchors.centerIn: parent
-        visible: !img.visible
+        visible: !img.visible && !fileImg.visible
         text: "apps"
         size: root.size
         color: Theme.fgMuted

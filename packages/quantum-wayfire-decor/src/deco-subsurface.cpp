@@ -22,6 +22,12 @@
 #include "deco-layout.hpp"
 #include "deco-theme.hpp"
 #include <wayfire/window-manager.hpp>
+#include <wayfire/util.hpp>
+extern "C" {
+#include <wlr/util/edges.h>
+#include <wlr/xcursor.h>
+}
+#include <algorithm>
 
 #include <wayfire/plugins/common/cairo-util.hpp>
 
@@ -356,12 +362,184 @@ class simple_decoration_node_t : public wf::scene::node_t, public wf::pointer_in
     }
 };
 
+// Agarre invisible de 8 px en los bordes y esquinas de la ventana (estilo Windows).
+// Va como nodo de entrada DELANTE del contenido para que funcione en cualquier ventana
+// decorada por Wayfire (Wayland, XWayland y las apps de Waydroid/APK en multi-ventana),
+// sin engordar el borde visible de 1 px.
+class resize_grab_node_t : public wf::scene::node_t, public wf::pointer_interaction_t
+{
+    std::weak_ptr<wf::toplevel_view_interface_t> _view;
+    std::weak_ptr<simple_decoration_node_t> _deco;
+    wf::option_wrapper_t<int> resize_edge{"quantum-decor/resize_edge"};
+    wf::pointf_t last_local{-1.0, -1.0};
+    uint32_t last_edges = 0;
+
+    wf::pointf_t get_offset() const
+    {
+        if (auto deco = _deco.lock())
+        {
+            return {-(double)deco->current_thickness, -(double)deco->current_titlebar};
+        }
+        return {0.0, 0.0};
+    }
+
+    bool active() const
+    {
+        auto view = _view.lock();
+        if (!view || !view->is_mapped())
+        {
+            return false;
+        }
+        auto deco = _deco.lock();
+        if (!deco || deco->current_titlebar <= 0 || deco->current_thickness <= 0)
+        {
+            return false;
+        }
+        const auto &state = view->toplevel()->current();
+        // En pantalla completa o maximizada/mosaico no se agarra el borde: manda el contenido.
+        return !state.fullscreen && (state.tiled_edges == 0);
+    }
+
+    uint32_t edges_at(wf::pointf_t local) const
+    {
+        auto view = _view.lock();
+        if (!view)
+        {
+            return 0;
+        }
+        const int grip = std::max(1, (int)resize_edge);
+        const auto geo = view->get_geometry();
+        if ((local.x < 0) || (local.y < 0) || (local.x >= geo.width) || (local.y >= geo.height))
+        {
+            return 0;
+        }
+        auto deco = _deco.lock();
+        const double titlebar = deco ? (double)deco->current_titlebar : 0.0;
+        // En la barra de título solo se agarra el borde superior (y las esquinas): así los
+        // botones de ventana (cerrar, maximizar, minimizar) siguen recibiendo sus clics.
+        const bool in_titlebar = (titlebar > 0.0) && (local.y < titlebar);
+        const bool near_top = local.y < grip;
+        uint32_t edges = 0;
+        if (!in_titlebar || near_top)
+        {
+            if (local.x < grip) edges |= WLR_EDGE_LEFT;
+            if (local.x >= geo.width - grip) edges |= WLR_EDGE_RIGHT;
+        }
+        if (near_top) edges |= WLR_EDGE_TOP;
+        if (local.y >= geo.height - grip) edges |= WLR_EDGE_BOTTOM;
+        return edges;
+    }
+
+    void update_cursor(uint32_t edges)
+    {
+        if (edges)
+        {
+            wf::get_core().set_cursor(wlr_xcursor_get_resize_name((wlr_edges)edges));
+        }
+        else
+        {
+            wf::get_core().set_cursor("default");
+        }
+    }
+
+  public:
+    resize_grab_node_t(wayfire_toplevel_view view, std::shared_ptr<simple_decoration_node_t> deco) :
+        node_t(false), _deco(deco)
+    {
+        this->_view = view->weak_from_this();
+    }
+
+    wf::pointer_interaction_t& pointer_interaction() override
+    {
+        return *this;
+    }
+
+    std::optional<wf::scene::input_node_t> find_node_at(const wf::pointf_t& at) override
+    {
+        if (!active())
+        {
+            return {};
+        }
+        const wf::pointf_t local = at - get_offset();
+        if (edges_at(local) == 0)
+        {
+            return {};
+        }
+        // Wayfire pasa a pointer_interaction() las coordenadas locales del nodo
+        // (to_local por defecto = coordenadas del padre); nuestro nodo no tiene
+        // transformación propia, así que devolvemos 'at' y restamos el offset en
+        // handle_pointer_enter/motion.
+        return wf::scene::input_node_t{.node = this, .local_coords = at};
+    }
+
+    wf::geometry_t get_bounding_box() override
+    {
+        auto view = _view.lock();
+        if (!view)
+        {
+            return {0.0, 0.0, 0.0, 0.0};
+        }
+        const auto off = get_offset();
+        const auto geo = view->get_geometry();
+        return {(double)off.x, (double)off.y, (double)geo.width, (double)geo.height};
+    }
+
+    std::string stringify() const override
+    {
+        return "quantum-resize-grab";
+    }
+
+    void handle_pointer_enter(wf::pointf_t position) override
+    {
+        last_local = position - get_offset();
+        last_edges = edges_at(last_local);
+        update_cursor(last_edges);
+    }
+
+    void handle_pointer_motion(wf::pointf_t position, uint32_t) override
+    {
+        last_local = position - get_offset();
+        last_edges = edges_at(last_local);
+        update_cursor(last_edges);
+    }
+
+    void handle_pointer_leave() override
+    {
+        if (last_edges)
+        {
+            update_cursor(0);
+        }
+        last_edges = 0;
+    }
+
+    void handle_pointer_button(const wlr_pointer_button_event& event) override
+    {
+        if (event.state != WL_POINTER_BUTTON_STATE_PRESSED || event.button != BTN_LEFT)
+        {
+            return;
+        }
+        auto view = _view.lock();
+        if (!view)
+        {
+            return;
+        }
+        uint32_t edges = last_edges ? last_edges : edges_at(last_local);
+        if (edges)
+        {
+            wf::get_core().default_wm->resize_request(view, edges);
+        }
+    }
+};
+
 wf::simple_decorator_t::simple_decorator_t(wayfire_toplevel_view view)
 {
     this->view = view;
     deco = std::make_shared<simple_decoration_node_t>(view);
     deco->resize(wf::dimensions(view->get_pending_geometry()));
-    wf::scene::add_back(view->get_surface_root_node(), deco);
+    auto root = view->get_surface_root_node();
+    wf::scene::add_back(root, deco);
+    resize_grab = std::make_shared<resize_grab_node_t>(view, deco);
+    wf::scene::add_front(root, resize_grab);
 
     view->connect(&on_view_activated);
     view->connect(&on_view_geometry_changed);
@@ -389,6 +567,10 @@ wf::simple_decorator_t::simple_decorator_t(wayfire_toplevel_view view)
 
 wf::simple_decorator_t::~simple_decorator_t()
 {
+    if (resize_grab)
+    {
+        wf::scene::remove_child(resize_grab);
+    }
     wf::scene::remove_child(deco);
 }
 

@@ -1,0 +1,4 @@
+[Thumbnailer Entry]
+TryExec=/usr/bin/quantum-exe-thumbnailer
+Exec=/usr/bin/quantum-exe-thumbnailer -s %s %u %o
+MimeType=application/x-msdownload;application/x-ms-dos-executable;application/vnd.microsoft.portable-executable;application/x-dosexec;

@@ -2,7 +2,7 @@
 
 pkgname=quantum-files
 pkgver=1.0.0
-pkgrel=4
+pkgrel=6
 pkgdesc="Archivos: el explorador de archivos de Quantum Linux, fácil como el de Windows"
 arch=('any')
 url="https://github.com/quantum-linux"
@@ -24,4 +24,6 @@ package() {
   install -Dm755 "$startdir/files/quantum-files" "$pkgdir/usr/bin/quantum-files"
   install -Dm644 "$startdir/files/quantum-files.desktop" "$pkgdir/usr/share/applications/quantum-files.desktop"
   install -Dm644 "$startdir/files/quantum-files.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/quantum-files.svg"
+  install -Dm755 "$startdir/files/quantum-exe-thumbnailer" "$pkgdir/usr/bin/quantum-exe-thumbnailer"
+  install -Dm644 "$startdir/files/quantum-exe.thumbnailer" "$pkgdir/usr/share/thumbnailers/quantum-exe.thumbnailer"
 }

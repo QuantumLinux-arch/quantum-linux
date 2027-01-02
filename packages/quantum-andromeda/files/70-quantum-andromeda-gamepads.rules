@@ -1,0 +1,3 @@
+# Quantum Andrómeda: sincroniza mandos de juego del host con el contenedor Waydroid.
+SUBSYSTEM=="input", KERNEL=="event*", ACTION=="add", RUN+="/usr/lib/quantum-andromeda/andromeda-gamepad-sync --quiet"
+SUBSYSTEM=="input", KERNEL=="event*", ACTION=="remove", RUN+="/usr/lib/quantum-andromeda/andromeda-gamepad-sync --quiet"

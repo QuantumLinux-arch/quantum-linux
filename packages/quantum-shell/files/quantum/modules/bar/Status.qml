@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Layouts
-import Quickshell.Services.UPower
 import qs.services
 import qs.components
 
@@ -8,12 +7,17 @@ import qs.components
 Rectangle {
     id: root
 
-    readonly property var battery: UPower.displayDevice
-    readonly property bool hasBattery: battery?.isLaptopBattery ?? false
-
     implicitWidth: row.implicitWidth + 20
     implicitHeight: 34
     radius: height / 2
+    activeFocusOnTab: true
+    border.width: activeFocus ? 2 : 0
+    border.color: Theme.primary
+    Accessible.role: Accessible.Button
+    Accessible.name: I18n.t("Red, Bluetooth, volumen y batería. Abrir el centro de control")
+    Accessible.onPressAction: Shell.toggleControlCenter()
+    Keys.onReturnPressed: Shell.toggleControlCenter()
+    Keys.onSpacePressed: Shell.toggleControlCenter()
     color: area.containsMouse || Shell.controlCenterOpen ? Theme.alpha(Theme.fg, 0.10) : "transparent"
     Behavior on color { ColorAnimation { duration: Theme.animFast } }
 
@@ -38,20 +42,14 @@ Rectangle {
         Icon { text: Audio.icon; size: 18 }
         Icon { text: "sports_esports"; size: 18; color: Theme.primary; visible: Shell.gameMode; fill: 1 }
         RowLayout {
-            visible: root.hasBattery
+            visible: Battery.present
             spacing: 2
             Icon {
                 size: 18
-                text: {
-                    const p = root.battery?.percentage ?? 0;
-                    if (root.battery?.state === UPowerDeviceState.Charging)
-                        return "battery_charging_full";
-                    const level = Math.min(6, Math.floor(p * 7));
-                    return p > 0.95 ? "battery_full" : "battery_" + level + "_bar";
-                }
+                text: Battery.icon
             }
             Txt {
-                text: Math.round((root.battery?.percentage ?? 0) * 100) + "%"
+                text: Battery.label
                 font.pixelSize: Theme.textSmall
             }
         }

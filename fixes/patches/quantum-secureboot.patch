@@ -1,0 +1,11 @@
+--- a/usr/lib/quantum/secureboot/setup
++++ b/usr/lib/quantum/secureboot/setup
+@@ -59,7 +59,7 @@
+     if [ ${#need[@]} -gt 0 ]; then
+         pw=$(cat /var/lib/quantum/answers/mok-password 2>/dev/null || echo quantum)
+         printf '%s\n%s\n' "$pw" "$pw" | mokutil --import "${need[@]}" >/dev/null 2>&1 \
+-            && log "llave pedida: al reiniciar, confirma con la clave «$pw»" || log "no pude pedir el registro de la llave"
++            && log "llave pedida: al reiniciar, confirma el registro con la clave que elegiste" || log "no pude pedir el registro de la llave"
+     fi
+ fi
+ log "listo"

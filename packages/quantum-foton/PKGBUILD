@@ -2,11 +2,11 @@
 
 pkgname=quantum-foton
 pkgver=1.0.0
-pkgrel=6
+pkgrel=10
 pkgdesc="Fotón: la biblioteca y tienda de juegos de Quantum Linux (Steam, Epic, GOG, Windows y juegos gratis)"
 arch=('any')
 url="https://quantumlinux-arch.github.io"
-license=('GPL-3.0-or-later')
+license=('GPL-3.0-or-later' 'Apache-2.0')
 depends=('python' 'python-pyqt6' 'qt6-declarative' 'qt6-svg' 'quantum-store' 'quantum-desktop'
          'gamemode' 'mangohud' 'flatpak' 'umu-launcher')
 optdepends=('steam: juegos de Steam'
@@ -23,7 +23,7 @@ package() {
   install -Dm644 "$startdir/files/foton.desktop" "$pkgdir/usr/share/applications/foton.desktop"
   install -Dm644 "$startdir/files/foton.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/foton.svg"
   install -Dm644 "$startdir/files/foton-symbolic.svg" "$pkgdir/usr/share/icons/hicolor/symbolic/apps/foton-symbolic.svg"
-  # catálogo de la tienda (juegos gratis y legales) y su arte
+  # catálogo de la tienda (juegos gratis y legales) y su arte (dibujos propios, con íconos de Material Symbols)
   install -Dm644 "$startdir/files/catalog/catalog.json" "$pkgdir/usr/share/quantum/foton/catalog.json"
   install -d "$pkgdir/usr/share/quantum/foton/art"
   install -m644 "$startdir/files/catalog/art/"*.jpg "$pkgdir/usr/share/quantum/foton/art/"

@@ -1,0 +1,34 @@
+Binary files a/usr/lib/quantum/__pycache__/quantum-windows-checkcpython-314.pyc and b/usr/lib/quantum/__pycache__/quantum-windows-checkcpython-314.pyc differ
+diff -ruN --no-dereference a/usr/lib/quantum/quantum-windows-check b/usr/lib/quantum/quantum-windows-check
+--- a/usr/lib/quantum/quantum-windows-check	2026-12-25 09:52:07.000000000 -0800
++++ b/usr/lib/quantum/quantum-windows-check	2027-01-01 17:41:13.694891652 -0800
+@@ -9,6 +9,7 @@
+ import re
+ import subprocess
+ import sys
++import tempfile
+ 
+ try:
+     from quantum_i18n import _
+@@ -140,11 +141,16 @@
+             for p, s, _gb in bad:
+                 if s != "hibernado":
+                     continue
+-                d = "/tmp/quantum-win"
+-                os.makedirs(d, exist_ok=True)
+-                r = sh(["mount", "-t", "ntfs-3g", "-o", "remove_hiberfile", p["path"], d])
+-                sh(["umount", d])
+-                ok = ok and r.returncode == 0
++                d = tempfile.mkdtemp(prefix="quantum-win-")
++                try:
++                    r = sh(["mount", "-t", "ntfs-3g", "-o", "remove_hiberfile", p["path"], d])
++                    sh(["umount", d])
++                    ok = ok and r.returncode == 0
++                finally:
++                    try:
++                        os.rmdir(d)
++                    except OSError:
++                        pass
+             if ok:
+                 dlg.done(0)
+             else:

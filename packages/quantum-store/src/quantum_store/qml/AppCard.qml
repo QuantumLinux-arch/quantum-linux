@@ -9,22 +9,29 @@ Rectangle {
     property int index: 0
     width: 236
     height: 128
-    radius: 22
+    radius: theme.radiusLarge
+    activeFocusOnTab: true
+    Accessible.role: Accessible.Button
+    Accessible.name: app.name + (app.summary ? ". " + app.summary : "")
+    Accessible.description: theme.sourceName(app.source) + (app.installed ? tr.t(" · instalada") : "")
+    Accessible.onPressAction: window.openApp(card.app.key)
+    Keys.onReturnPressed: window.openApp(card.app.key)
+    Keys.onSpacePressed: window.openApp(card.app.key)
     color: area.containsMouse ? theme.high : theme.card
-    border.width: 1
-    border.color: theme.alpha(theme.fg, area.containsMouse ? 0.10 : 0.05)
-    scale: area.pressed ? 0.97 : 1
+    border.width: card.activeFocus ? 2 : 1
+    border.color: card.activeFocus ? theme.primary : theme.alpha(theme.fg, area.containsMouse ? 0.10 : 0.05)
+    scale: area.pressed ? 0.97 : area.containsMouse ? 1.03 : 1
     Behavior on color { ColorAnimation { duration: 150 } }
-    Behavior on scale { NumberAnimation { duration: 120 } }
+    Behavior on scale { NumberAnimation { duration: 320; easing.type: Easing.OutBack } }
 
     // entrada escalonada
     opacity: 0
-    transform: Translate { id: tr; y: 16 }
+    transform: Translate { id: slide; y: 16 }
     Component.onCompleted: { appear.start(); }
     ParallelAnimation {
         id: appear
         NumberAnimation { target: card; property: "opacity"; to: 1; duration: 280; easing.type: Easing.OutCubic }
-        NumberAnimation { target: tr; property: "y"; to: 0; duration: 340; easing.type: Easing.OutCubic }
+        NumberAnimation { target: slide; property: "y"; to: 0; duration: 340; easing.type: Easing.OutCubic }
     }
 
     RowLayout {
@@ -57,7 +64,7 @@ Rectangle {
                 Layout.fillHeight: true
                 text: card.app.summary
                 color: theme.muted
-                font.pixelSize: 12
+                font.pixelSize: 13
                 wrapMode: Text.WordWrap
                 maximumLineCount: 2
                 verticalAlignment: Text.AlignTop
@@ -75,5 +82,10 @@ Rectangle {
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
         onClicked: window.openApp(card.app.key)
+    }
+    Rectangle {
+        anchors.fill: parent; radius: parent.radius; color: "transparent"
+        border.width: card.activeFocus ? 2 : 0; border.color: theme.primary
+        z: 4; visible: card.activeFocus
     }
 }

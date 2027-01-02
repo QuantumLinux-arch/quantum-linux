@@ -9,8 +9,8 @@ Flickable {
     clip: true
     boundsBehavior: Flickable.StopAtBounds
     ScrollBar.vertical: ScrollBar {}
-    readonly property var d: store.details || ({})
-    readonly property var job: (store.jobs || []).find(j => j.key === d.key && j.state === "running")
+    readonly property var d: store?.details ?? ({})
+    readonly property var job: (store?.jobs ?? []).find(j => j.key === d.key && j.state === "running")
     onDChanged: contentY = 0
 
     BusyIndicator { anchors.centerIn: parent; running: !!pg.d.loading; visible: running }
@@ -55,20 +55,20 @@ Flickable {
                     objectName: "btn-install"
                     visible: !pg.job && !pg.d.installed
                     Layout.preferredWidth: 180
-                    text: "Instalar"; icon: "download"
+                    text: tr.t("Instalar"); icon: "download"
                     onClicked: store.install(pg.d.key, pg.d.name)
                 }
                 Btn {
                     objectName: "btn-open"
                     visible: !pg.job && !!pg.d.installed
                     Layout.preferredWidth: 180
-                    text: "Abrir"; icon: "open_in_new"
+                    text: tr.t("Abrir"); icon: "open_in_new"
                     onClicked: store.launch(pg.d.key)
                 }
                 Btn {
                     visible: !pg.job && !!pg.d.installed
                     Layout.preferredWidth: 180
-                    text: "Desinstalar"; icon: "delete"; style: "danger"
+                    text: tr.t("Desinstalar"); icon: "delete"; style: "danger"
                     onClicked: store.remove(pg.d.key, pg.d.name)
                 }
                 // progreso
@@ -77,7 +77,7 @@ Flickable {
                     Layout.preferredWidth: 220
                     spacing: 6
                     RowLayout {
-                        T { Layout.fillWidth: true; text: pg.job ? (pg.job.kind === "remove" ? "Desinstalando…" : "Instalando…") : ""; font.weight: Font.Bold }
+                        T { Layout.fillWidth: true; text: pg.job?.line ?? ""; font.weight: Font.Bold; wrapMode: Text.WordWrap }
                         T { text: pg.job && pg.job.progress >= 0 ? Math.round(pg.job.progress * 100) + "%" : ""; color: theme.muted }
                     }
                     Rectangle {
@@ -86,7 +86,7 @@ Flickable {
                             width: parent.width * (pg.job && pg.job.progress >= 0 ? pg.job.progress : 0.15)
                             Behavior on width { NumberAnimation { duration: 200 } } }
                     }
-                    Btn { small: true; style: "outline"; text: "Cancelar"; onClicked: store.cancel(pg.d.key) }
+                    Btn { small: true; style: "outline"; text: tr.t("Cancelar"); onClicked: store.cancel(pg.d.key) }
                 }
             }
         }
@@ -138,7 +138,7 @@ Flickable {
                 Layout.fillWidth: true
                 Layout.alignment: Qt.AlignTop
                 spacing: 10
-                T { text: "Descripción"; font.pixelSize: 20; font.weight: Font.ExtraBold }
+                T { text: tr.t("Descripción"); font.pixelSize: 20; font.weight: Font.ExtraBold }
                 T { Layout.fillWidth: true; text: pg.d.description || pg.d.summary || ""; wrapMode: Text.WordWrap; color: theme.muted; font.pixelSize: 14; lineHeight: 1.3; elide: Text.ElideNone }
             }
             Rectangle {

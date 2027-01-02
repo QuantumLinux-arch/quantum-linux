@@ -1,0 +1,45 @@
+# Maintainer: Quantum Linux <https://github.com/quantum-linux>
+
+pkgname=quantum-andromeda
+pkgver=1.0.0
+pkgrel=5
+pkgdesc="Andrómeda: apps y juegos de Android en Quantum Linux (Waydroid, APK/XAPK, fichas, iconos y mandos)"
+arch=('any')
+url="https://quantumlinux-arch.github.io"
+license=('GPL-3.0-or-later')
+depends=('quantum-settings' 'quantum-store' 'python' 'python-pyqt6' 'qt6-declarative' 'qt6-svg'
+         'waydroid' 'waydroid-script-git' 'polkit')
+optdepends=('android-tools: instalar APK divididos (.xapk/.apkm/.apks) y OBB con adb')
+
+_src="$startdir/src"
+
+package() {
+  install -d "$pkgdir/usr/lib/quantum-andromeda"
+  cp -r "$_src/andromeda" "$pkgdir/usr/lib/quantum-andromeda/"
+  rm -rf "$pkgdir/usr/lib/quantum-andromeda/andromeda/__pycache__"
+  python -m compileall -q -j 0 -o 0 -o 1 -s "$pkgdir" -p / "$pkgdir/usr/lib/quantum-andromeda"
+  install -Dm755 "$_src/andromeda-setup" "$pkgdir/usr/lib/quantum-andromeda/andromeda-setup"
+  install -Dm755 "$startdir/files/andromeda-gamepad-sync" "$pkgdir/usr/lib/quantum-andromeda/andromeda-gamepad-sync"
+  # Mapas de teclas de Android: plantilla genérica + mandos conocidos (DualSense,
+  # DualShock, Xbox, Switch, 8BitDo, Logitech, Steam, Razer, Hori, PowerA...)
+  local kldir="$pkgdir/usr/lib/quantum-andromeda/keylayout"
+  install -Dm644 "$startdir/files/andromeda-gamepad.kl" "$kldir/generic.kl"
+  local id vendor
+  for id in 054c:0ce6 054c:0df2 054c:05c4 054c:09cc 054c:0ba0 054c:05c5 054c:0268 \
+            045e:028e 045e:02d1 045e:02ea 045e:02fd 045e:0b12 \
+            057e:2009 057e:2006 057e:2007 \
+            2dc8:3106 2dc8:3105 28de:1142 046d:c21d 046d:c21f 046d:c242 \
+            20d6:4001 0f0d:00c1 0e6f:0139 1532:1000 2563:3106; do
+    vendor=${id%%:*}
+    install -Dm644 "$startdir/files/andromeda-gamepad.kl" "$kldir/Vendor_${vendor}_Product_${id#*:}.kl"
+  done
+  for vendor in 054c 045e 057e 2dc8 28de 046d 044f 24c6 1bad 2f24 0079 20d6 0f0d 0e6f 1532 0b05 17ef 2563; do
+    install -Dm644 "$startdir/files/andromeda-gamepad.kl" "$kldir/Vendor_${vendor}.kl"
+  done
+  install -Dm644 "$startdir/files/70-quantum-andromeda-gamepads.rules" "$pkgdir/usr/lib/udev/rules.d/70-quantum-andromeda-gamepads.rules"
+  install -Dm644 "$startdir/files/50-quantum-andromeda-gamepads.conf" "$pkgdir/usr/lib/systemd/system/waydroid-container.service.d/50-quantum-andromeda-gamepads.conf"
+  install -Dm755 "$startdir/files/andromeda" "$pkgdir/usr/bin/andromeda"
+  install -Dm644 "$startdir/files/andromeda.desktop" "$pkgdir/usr/share/applications/andromeda.desktop"
+  install -Dm644 "$startdir/files/andromeda.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/andromeda.svg"
+  install -Dm644 "$startdir/files/andromeda-symbolic.svg" "$pkgdir/usr/share/icons/hicolor/symbolic/apps/andromeda-symbolic.svg"
+}

@@ -15,6 +15,13 @@ Rectangle {
     implicitWidth: label ? row.implicitWidth + (icon ? 28 : 28) : 36
     radius: theme.pillR
     opacity: enabled_ ? 1 : 0.38
+    activeFocusOnTab: enabled_
+    Accessible.role: Accessible.Button
+    Accessible.name: b.tip !== "" ? b.tip : (b.label !== "" ? b.label : (b.icon !== "" ? b.icon : "Botón"))
+    Accessible.description: b.tip
+    Accessible.onPressAction: if (b.enabled_) b.clicked()
+    Keys.onReturnPressed: if (b.enabled_) b.clicked()
+    Keys.onSpacePressed: if (b.enabled_) b.clicked()
     color: primary ? theme.accentStrong : on ? theme.accentSoft : ma.containsMouse && enabled_ ? theme.alpha(theme.fg, 0.07) : "transparent"
     border.width: theme.serp && !primary && !flat ? 1 : 0
     border.color: theme.line
@@ -34,6 +41,16 @@ Rectangle {
         hoverEnabled: true
         cursorShape: b.enabled_ ? Qt.PointingHandCursor : Qt.ArrowCursor
         onClicked: if (b.enabled_) b.clicked()
+    }
+    // anillo de foco visible para navegación con teclado (Tab)
+    Rectangle {
+        anchors.fill: parent
+        radius: b.radius
+        color: "transparent"
+        border.width: b.activeFocus ? 2 : 0
+        border.color: theme.accent
+        z: 5
+        visible: b.activeFocus
     }
     // globito con el nombre (para los botones de solo ícono)
     Rectangle {

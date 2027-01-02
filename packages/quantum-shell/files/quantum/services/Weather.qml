@@ -3,6 +3,7 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import qs.services
 
 // Clima para la pantalla de bloqueo (Open-Meteo: gratis y sin cuenta).
 // La ubicación sale de la IP (aproximada) o de la ciudad escrita en Personalizar.
@@ -24,16 +25,16 @@ Singleton {
 
     // Códigos WMO → texto en español
     function describe(c: int): string {
-        if (c === 0) return "Despejado";
-        if (c <= 2) return "Parcialmente nublado";
-        if (c === 3) return "Nublado";
-        if (c <= 48) return "Niebla";
-        if (c <= 57) return "Llovizna";
-        if (c <= 67) return "Lluvia";
-        if (c <= 77) return "Nieve";
-        if (c <= 82) return "Chubascos";
-        if (c <= 86) return "Nevadas";
-        return "Tormenta";
+        if (c === 0) return I18n.t("Despejado");
+        if (c <= 2) return I18n.t("Parcialmente nublado");
+        if (c === 3) return I18n.t("Nublado");
+        if (c <= 48) return I18n.t("Niebla");
+        if (c <= 57) return I18n.t("Llovizna");
+        if (c <= 67) return I18n.t("Lluvia");
+        if (c <= 77) return I18n.t("Nieve");
+        if (c <= 82) return I18n.t("Chubascos");
+        if (c <= 86) return I18n.t("Nevadas");
+        return I18n.t("Tormenta");
     }
     function iconFor(c: int, isDay: bool): string {
         if (c === 0) return isDay ? "clear_day" : "clear_night";
@@ -66,17 +67,17 @@ Singleton {
         command: ["sh", "-c",
             "city=\"$1\"; " +
             "if [ -n \"$city\" ]; then " +
-            "  loc=$(curl -sf -m 10 --get --data-urlencode \"name=$city\" -d count=1 -d language=es https://geocoding-api.open-meteo.com/v1/search) || exit 1; " +
+            "  loc=$(curl -sf -m 10 --max-filesize 300000 --get --data-urlencode \"name=$city\" -d count=1 -d language=es https://geocoding-api.open-meteo.com/v1/search) || exit 1; " +
             "  lat=$(printf '%s' \"$loc\" | grep -o '\"latitude\":[-0-9.]*' | head -1 | cut -d: -f2); " +
             "  lon=$(printf '%s' \"$loc\" | grep -o '\"longitude\":[-0-9.]*' | head -1 | cut -d: -f2); " +
             "else " +
-            "  loc=$(curl -sf -m 10 https://ipapi.co/json/ || curl -sf -m 10 https://ipwho.is/) || exit 1; " +
+            "  loc=$(curl -sf -m 10 --max-filesize 300000 https://ipapi.co/json/ || curl -sf -m 10 --max-filesize 300000 https://ipwho.is/) || exit 1; " +
             "  lat=$(printf '%s' \"$loc\" | grep -o '\"latitude\": *[-0-9.]*' | head -1 | grep -o '[-0-9.]*$'); " +
             "  lon=$(printf '%s' \"$loc\" | grep -o '\"longitude\": *[-0-9.]*' | head -1 | grep -o '[-0-9.]*$'); " +
             "fi; [ -n \"$lat\" ] && [ -n \"$lon\" ] || exit 1; " +
             // la luz nocturna «al atardecer» (quantum-display) usa esta ubicación
             "mkdir -p \"$2\" && printf '%s %s\\n' \"$lat\" \"$lon\" > \"$2/location\"; " +
-            "curl -sf -m 10 \"https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon" +
+            "curl -sf -m 10 --max-filesize 300000 \"https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon" +
             "&current=temperature_2m,apparent_temperature,weather_code,is_day" +
             "&daily=temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1\"",
             "sh", Settings.lock.city, Theme.stateDir]

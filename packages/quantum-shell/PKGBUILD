@@ -4,11 +4,11 @@
 
 pkgname=quantum-shell
 pkgver=1.0.0
-pkgrel=54
+pkgrel=55
 pkgdesc="El shell de escritorio de Quantum Linux (Quickshell)"
 arch=('any')
 url="https://github.com/quantum-linux"
-license=('GPL-3.0-or-later' 'Apache-2.0')
+license=('GPL-3.0-or-later' 'Apache-2.0' 'MIT' 'OFL-1.1')
 depends=('quickshell' 'pacman-contrib' 'libnotify' 'qt6-declarative' 'qt6-svg' 'qt6-multimedia' 'qt6-multimedia-ffmpeg' 'inter-font' 'ttf-jetbrains-mono'
          'networkmanager' 'bluez' 'upower' 'power-profiles-daemon' 'pipewire' 'pipewire-audio'
          'brightnessctl' 'cliphist' 'wl-clipboard' 'pam')
@@ -23,6 +23,8 @@ sha256sums=('32e4011709e055596eb8d2dd0f7cb547b47c1d40ac9ecb8fad54f7f7eac202e7'
 package() {
   install -d "$pkgdir/etc/xdg/quickshell"
   cp -r "$startdir/files/quantum" "$pkgdir/etc/xdg/quickshell/quantum"
+  cp -r "$startdir/files/aurora" "$pkgdir/etc/xdg/quickshell/aurora"
+  install -Dm755 "$startdir/files/quantum-ai" "$pkgdir/usr/bin/quantum-ai"
   find "$pkgdir/etc/xdg/quickshell/quantum" -type f -exec chmod 644 {} +
   # Personalizar aparece en el menú de apps (y su ventana toma este nombre e ícono)
   install -Dm644 "$startdir/files/quantum/assets/quantum-personalize.desktop" \
@@ -37,4 +39,6 @@ package() {
 
   install -Dm644 "$srcdir/MaterialSymbolsRounded.ttf" "$pkgdir/usr/share/fonts/quantum/MaterialSymbolsRounded.ttf"
   install -Dm644 "$srcdir/MaterialSymbols-LICENSE" "$pkgdir/usr/share/licenses/$pkgname/MaterialSymbols-LICENSE"
+  install -Dm644 "$startdir/files/aurora/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/MacShell-LICENSE"
+  install -Dm644 "$startdir/files/aurora/assets/fonts/OpenRunde-LICENSE.txt" "$pkgdir/usr/share/licenses/$pkgname/OpenRunde-LICENSE"
 }

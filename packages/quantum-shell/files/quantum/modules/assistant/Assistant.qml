@@ -32,13 +32,71 @@ Scope {
             property bool setup: false          // eligiendo el tamaño de la IA para instalar
             readonly property bool empty: Quarki.messages.length === 0
 
-            // modelos para instalar la IA
+            // modelos para instalar la IA local (Ollama)
             readonly property var tiers: [
-                { m: "gemma3:1b", t: "Ligero", h: "0,8 GB · PCs con 4 GB de RAM" },
-                { m: "gemma3:4b", t: "Equilibrado", h: "3,4 GB · 8 GB de RAM" },
-                { m: "qwen3:8b", t: "Avanzado", h: "5,2 GB · 16 GB de RAM o buena gráfica" },
+                { m: "hf.co/LiquidAI/LFM2.5-230M-GGUF:Q4_K_M", t: I18n.t("Ultraligero (230M)"), h: I18n.t("0,15 GB · PCs con 2–4 GB de RAM · español y herramientas") },
+                { m: "gemma3:1b", t: I18n.t("Ligero"), h: I18n.t("0,8 GB · PCs con 4 GB de RAM") },
+                { m: "gemma3:4b", t: I18n.t("Equilibrado (recomendado)"), h: I18n.t("3,4 GB · 8 GB de RAM") },
+                { m: "qwen3:8b", t: I18n.t("Avanzado"), h: I18n.t("5,2 GB · 16 GB de RAM o buena gráfica") },
             ]
             property string tier: "gemma3:4b"
+            // Ajustes de IA: pestaña (local | cloud | prompt) y borrador del proveedor BYOK
+            property string setupTab: "local"
+            property string provider: "openai"
+            property string byokModel: ""
+            property string baseUrl: ""
+            property string apiKey: ""
+            property string promptText: ""
+            readonly property var cloudProviders: [
+                ["openai", "OpenAI"], ["anthropic", "Claude"], ["gemini", "Gemini"],
+                ["groq", "Groq"], ["openrouter", "OpenRouter"], ["custom", I18n.t("Otro (OpenAI)")]
+            ]
+            function selectProvider(id: string): void {
+                provider = id;
+                byokModel = Ai.providerCatalog[id]?.model ?? "";
+                if (id !== "custom") baseUrl = "";
+                apiKey = "";
+                keyMsg = "";
+            }
+            property string keyMsg: ""
+            function saveCloud(): void {
+                Settings.set("ai", "provider", provider);
+                Settings.set("ai", "byokModel", byokModel.trim());
+                Settings.set("ai", "baseUrl", provider === "custom" ? baseUrl.trim() : "");
+                keyMsg = "";
+                if (apiKey.trim() !== "") {
+                    Ai.saveKey(apiKey.trim());
+                    apiKey = "";
+                } else {
+                    Ai.check();
+                }
+            }
+            function savePrompt(): void {
+                Settings.set("ai", "systemPrompt", promptText.trim());
+                keyMsg = I18n.t("System Prompt guardado.");
+            }
+            function resetPrompt(): void {
+                promptText = "";
+                Settings.set("ai", "systemPrompt", "");
+                keyMsg = I18n.t("System Prompt de fábrica restaurado.");
+            }
+            Component.onCompleted: {
+                provider = Settings.ai.provider && Settings.ai.provider !== "local" ? Settings.ai.provider : "openai";
+                byokModel = Settings.ai.byokModel || (Ai.providerCatalog[provider]?.model ?? "");
+                baseUrl = Settings.ai.baseUrl || "";
+                promptText = Settings.ai.systemPrompt || "";
+                setupTab = Settings.ai.provider && Settings.ai.provider !== "local" ? "cloud" : "local";
+                if (Ai.installing || Ai.installError) {
+                    tier = Ai.installTarget;
+                    setupTab = "local";
+                    setup = true;
+                }
+                Ai.check();
+            }
+            Connections {
+                target: Ai
+                function onInstalled() { win.setup = false; }
+            }
 
             Card {
                 id: card
@@ -73,7 +131,7 @@ Scope {
                             visible: !win.empty || win.setup
                             Layout.fillWidth: true
                             spacing: 0
-                            Txt { text: "Quarki"; font.pixelSize: Theme.textLarge + 1; font.weight: Font.Bold }
+                            Txt { text: I18n.t("Quarki"); font.pixelSize: Theme.textLarge + 1; font.weight: Font.Bold }
                             Txt { Layout.fillWidth: true; text: Quarki.statusText; color: Theme.fgMuted; font.pixelSize: Theme.textSmall }
                         }
                         Item { visible: win.empty && !win.setup; Layout.fillWidth: true }
@@ -102,7 +160,7 @@ Scope {
                         }
                         Txt {
                             Layout.alignment: Qt.AlignHCenter
-                            text: "Soy Quarki. ¿En qué te ayudo?"
+                            text: I18n.t("Soy Quarki. ¿En qué te ayudo?")
                             color: Theme.fgMuted
                         }
                         Item { implicitHeight: 10 }
@@ -112,12 +170,12 @@ Scope {
                             columnSpacing: 8; rowSpacing: 8
                             Repeater {
                                 model: [
-                                    { i: "public", t: "Abre Firefox" },
-                                    { i: "download", t: "Instala Minecraft" },
-                                    { i: "sports_esports", t: "Activa el modo juego" },
-                                    { i: "wallpaper", t: "Cambia el fondo" },
-                                    { i: "volume_up", t: "Sube el volumen" },
-                                    { i: "system_update_alt", t: "Busca actualizaciones" },
+                                    { i: "public", t: I18n.t("Abre Firefox") },
+                                    { i: "download", t: I18n.t("Instala Minecraft") },
+                                    { i: "sports_esports", t: I18n.t("Activa el modo juego") },
+                                    { i: "wallpaper", t: I18n.t("Cambia el fondo") },
+                                    { i: "volume_up", t: I18n.t("Sube el volumen") },
+                                    { i: "system_update_alt", t: I18n.t("Busca actualizaciones") },
                                 ]
                                 Rectangle {
                                     id: chip
@@ -219,59 +277,242 @@ Scope {
                         }
                     }
 
-                    // ------------------------------------------ instalar la IA
+                    // ------------------------------------------ IA: local, nube (BYOK) y prompt
                     ColumnLayout {
                         visible: win.setup
                         Layout.fillWidth: true
                         Layout.fillHeight: true
-                        spacing: 12
-                        Item { Layout.fillHeight: true }
-                        Txt { Layout.alignment: Qt.AlignHCenter; text: "Dale un cerebro a Quarki"; font.pixelSize: Theme.textTitle; font.weight: Font.Bold }
-                        Txt {
-                            Layout.fillWidth: true
-                            horizontalAlignment: Text.AlignHCenter
-                            text: "Con la IA puedes conversar conmigo de cualquier tema. Funciona en tu PC: no necesita cuentas ni envía tus datos a nadie. Elige un tamaño según tu equipo."
-                            color: Theme.fgMuted; wrapMode: Text.WordWrap; elide: Text.ElideNone
-                        }
-                        Repeater {
-                            model: win.tiers
-                            Rectangle {
-                                id: tc
-                                required property var modelData
-                                readonly property bool on: win.tier === modelData.m
-                                Layout.fillWidth: true
-                                implicitHeight: 62; radius: Theme.radius
-                                color: on ? Theme.alpha(Theme.primary, 0.14) : Theme.surfaceHigh
-                                border.width: on ? 2 : 0; border.color: Theme.primary
-                                ColumnLayout {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    x: 16
-                                    spacing: 0
-                                    Txt { text: tc.modelData.t + (tc.modelData.m === "gemma3:4b" ? "  (recomendado)" : ""); font.weight: Font.Bold }
-                                    Txt { text: tc.modelData.h; color: Theme.fgMuted; font.pixelSize: Theme.textSmall }
-                                }
-                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.tier = tc.modelData.m }
-                            }
-                        }
-                        PillButton {
+                        spacing: 8
+                        Txt { Layout.alignment: Qt.AlignHCenter; text: I18n.t("Ajustes de IA"); font.pixelSize: Theme.textTitle; font.weight: Font.Bold }
+                        RowLayout {
                             Layout.alignment: Qt.AlignHCenter
-                            text: "Instalar la IA"
-                            icon: "download"
-                            primary: true
-                            onClicked: {
-                                // instala Ollama (si falta), lo activa y descarga el modelo, en una terminal visible
-                                Quickshell.execDetached(["kitty", "--class", "quantum-update", "--title", "Instalando la IA de Quarki", "bash", "-c",
-                                    "echo -e '\\e[1;38;2;143;123;255mQuarki: instalando la IA\\e[0m\\n'; " +
-                                    "command -v ollama >/dev/null || sudo pacman -S --needed --noconfirm ollama; " +
-                                    "sudo systemctl enable --now ollama && sleep 2 && ollama pull " + win.tier +
-                                    " && echo -e '\\n\\e[1;32mListo. Ya puedes cerrar esta ventana y conversar con Quarki.\\e[0m'; " +
-                                    "read -rp 'Presiona Enter para cerrar…'"]);
-                                Settings.ai.model = win.tier;
-                                win.setup = false;
+                            spacing: 6
+                            PillButton { text: I18n.t("Local"); primary: win.setupTab === "local"; onClicked: { win.setupTab = "local"; win.keyMsg = ""; } }
+                            PillButton { text: "Nube (BYOK)"; primary: win.setupTab === "cloud"; onClicked: { win.setupTab = "cloud"; win.keyMsg = ""; } }
+                            PillButton { text: "Prompt"; primary: win.setupTab === "prompt"; onClicked: { win.setupTab = "prompt"; win.keyMsg = ""; } }
+                        }
+
+                        // ---- Local (Ollama en tu PC)
+                        Item {
+                            visible: win.setupTab === "local"
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            ColumnLayout {
+                                anchors.fill: parent
+                                spacing: 8
+                                Item { Layout.fillHeight: true }
+                                Txt {
+                                    Layout.fillWidth: true
+                                    horizontalAlignment: Text.AlignHCenter
+                                    text: I18n.t("Funciona en tu PC: sin cuentas y sin enviar tus datos. Elige un tamaño según tu equipo.")
+                                    color: Theme.fgMuted; wrapMode: Text.WordWrap; elide: Text.ElideNone
+                                }
+                                Repeater {
+                                    model: win.tiers
+                                    Rectangle {
+                                        id: tc
+                                        required property var modelData
+                                        readonly property bool on: win.tier === modelData.m
+                                        Layout.fillWidth: true
+                                        implicitHeight: 54; radius: Theme.radius
+                                        color: on ? Theme.alpha(Theme.primary, 0.14) : Theme.surfaceHigh
+                                        border.width: on ? 2 : 0; border.color: Theme.primary
+                                        ColumnLayout {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            x: 14
+                                            spacing: 0
+                                            Txt { text: tc.modelData.t; font.weight: Font.Bold }
+                                            Txt { text: tc.modelData.h; color: Theme.fgMuted; font.pixelSize: Theme.textSmall }
+                                        }
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            enabled: !Ai.installing
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: win.tier = tc.modelData.m
+                                        }
+                                    }
+                                }
+                                Txt {
+                                    Layout.fillWidth: true
+                                    visible: Ai.installing || Ai.installError !== ""
+                                    text: Ai.installing ? Ai.installMessage : Ai.installError
+                                    textFormat: Text.PlainText
+                                    wrapMode: Text.Wrap
+                                    elide: Text.ElideNone
+                                    color: Ai.installing ? Theme.fgMuted : Theme.error
+                                }
+                                PillButton {
+                                    Layout.alignment: Qt.AlignHCenter
+                                    text: Ai.installError && win.tier === Ai.installTarget ? I18n.t("Reintentar") : I18n.t("Instalar la IA")
+                                    icon: "download"
+                                    primary: true
+                                    enabled_: !Ai.installing
+                                    onClicked: Ai.install(win.tier)
+                                }
+                                PillButton {
+                                    Layout.alignment: Qt.AlignHCenter
+                                    text: I18n.t("Ya la instalé, revisar otra vez")
+                                    enabled_: !Ai.installing
+                                    onClicked: { Ai.check(); win.setup = false; }
+                                }
+                                Item { Layout.fillHeight: true }
                             }
                         }
-                        PillButton { Layout.alignment: Qt.AlignHCenter; text: "Ya la instalé, revisar otra vez"; onClicked: { Ai.check(); win.setup = false; } }
-                        Item { Layout.fillHeight: true }
+
+                        // ---- Nube (BYOK: tu propia clave)
+                        Item {
+                            visible: win.setupTab === "cloud"
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            ColumnLayout {
+                                anchors.fill: parent
+                                spacing: 8
+                                Txt {
+                                    Layout.fillWidth: true
+                                    text: I18n.t("Usa tu propia clave (BYOK). Se guarda en el llavero del sistema o en ~/.config/quantum/byok (permisos 0600); nunca se escribe en settings.json.")
+                                    color: Theme.fgMuted; font.pixelSize: Theme.textSmall; wrapMode: Text.WordWrap; elide: Text.ElideNone
+                                }
+                                Flow {
+                                    Layout.fillWidth: true
+                                    spacing: 6
+                                    Repeater {
+                                        model: win.cloudProviders
+                                        Rectangle {
+                                            id: pv
+                                            required property var modelData
+                                            readonly property bool on: win.provider === modelData[0]
+                                            width: pvT.implicitWidth + 20; height: 30; radius: 15
+                                            color: on ? Theme.primary : pvArea.containsMouse ? Theme.surfaceHighest : Theme.surfaceHigh
+                                            border.width: on ? 0 : 1; border.color: Theme.alpha(Theme.fg, 0.08)
+                                            Txt { id: pvT; anchors.centerIn: parent; text: pv.modelData[1]; color: pv.on ? Theme.primaryFg : Theme.fg; font.pixelSize: Theme.textSmall; font.weight: Font.DemiBold }
+                                            MouseArea { id: pvArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: win.selectProvider(pv.modelData[0]) }
+                                        }
+                                    }
+                                }
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 6
+                                    Txt { text: I18n.t("Modelo"); color: Theme.fgMuted; font.pixelSize: Theme.textSmall; Layout.preferredWidth: 58 }
+                                    Field {
+                                        Layout.fillWidth: true
+                                        value: win.byokModel
+                                        placeholder: Ai.providerCatalog[win.provider]?.model ?? "modelo"
+                                        onEdited: v => win.byokModel = v
+                                    }
+                                }
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    visible: win.provider === "custom"
+                                    spacing: 6
+                                    Txt { text: I18n.t("URL base"); color: Theme.fgMuted; font.pixelSize: Theme.textSmall; Layout.preferredWidth: 58 }
+                                    Field {
+                                        Layout.fillWidth: true
+                                        value: win.baseUrl
+                                        placeholder: "https://…/v1"
+                                        onEdited: v => win.baseUrl = v
+                                    }
+                                }
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 6
+                                    Txt { text: I18n.t("Clave API"); color: Theme.fgMuted; font.pixelSize: Theme.textSmall; Layout.preferredWidth: 58 }
+                                    Field {
+                                        Layout.fillWidth: true
+                                        value: win.apiKey
+                                        secret: true
+                                        placeholder: (win.provider === Ai.provider && Ai.hasKey) ? I18n.t("Clave guardada (escribe otra para cambiarla)") : "sk-…"
+                                        onEdited: v => win.apiKey = v
+                                        onAccepted: win.saveCloud()
+                                    }
+                                }
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 8
+                                    PillButton {
+                                        text: I18n.t("Guardar y usar")
+                                        icon: "save"
+                                        primary: true
+                                        enabled_: !Ai.keyBusy
+                                        onClicked: win.saveCloud()
+                                    }
+                                    PillButton {
+                                        visible: win.provider === Ai.provider && Ai.hasKey
+                                        text: I18n.t("Borrar clave")
+                                        icon: "key_off"
+                                        danger: true
+                                        enabled_: !Ai.keyBusy
+                                        onClicked: { Ai.deleteKey(); win.apiKey = ""; }
+                                    }
+                                }
+                                Txt {
+                                    Layout.fillWidth: true
+                                    font.pixelSize: Theme.textSmall
+                                    color: win.keyMsg.indexOf("No se pudo") >= 0 || Ai.keyMessage.indexOf("No se pudo") >= 0 ? Theme.error : Theme.fgMuted
+                                    wrapMode: Text.WordWrap
+                                    text: win.keyMsg || Ai.keyMessage
+                                        || (win.provider === Ai.provider && Ai.hasKey
+                                            ? I18n.t("Clave guardada (") + Ai.keyStorage + I18n.t("). Listo para conversar.")
+                                            : (Ai.providerCatalog[win.provider]?.key !== false
+                                                ? I18n.t("Falta guardar la clave para este proveedor.")
+                                                : I18n.t("Puedes guardar sin clave si tu servidor local no la pide.")))
+                                }
+                                Item { Layout.fillHeight: true }
+                            }
+                        }
+
+                        // ---- System Prompt
+                        Item {
+                            visible: win.setupTab === "prompt"
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            ColumnLayout {
+                                anchors.fill: parent
+                                spacing: 8
+                                Txt {
+                                    Layout.fillWidth: true
+                                    text: I18n.t("Personaliza el System Prompt de Quarki. Vacío = el de fábrica. Los datos reales del PC se agregan solos.")
+                                    color: Theme.fgMuted; font.pixelSize: Theme.textSmall; wrapMode: Text.WordWrap; elide: Text.ElideNone
+                                }
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    Layout.fillHeight: true
+                                    radius: Theme.radius
+                                    color: Theme.surfaceHigh
+                                    border.width: promptEdit.activeFocus ? 2 : 1
+                                    border.color: promptEdit.activeFocus ? Theme.primary : Theme.alpha(Theme.fg, 0.1)
+                                    Flickable {
+                                        anchors.fill: parent
+                                        anchors.margins: 10
+                                        clip: true
+                                        contentWidth: width
+                                        contentHeight: promptEdit.contentHeight
+                                        boundsBehavior: Flickable.StopAtBounds
+                                        TextEdit {
+                                            id: promptEdit
+                                            width: parent.width
+                                            wrapMode: TextEdit.Wrap
+                                            text: win.promptText
+                                            color: Theme.fg
+                                            selectionColor: Theme.primary
+                                            font.family: Theme.font
+                                            font.pixelSize: Theme.textSmall + 1
+                                            onTextChanged: if (text !== win.promptText) win.promptText = text
+                                        }
+                                    }
+                                }
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 8
+                                    PillButton { text: I18n.t("Guardar prompt"); icon: "save"; primary: true; onClicked: win.savePrompt() }
+                                    PillButton { text: I18n.t("Usar el de fábrica"); icon: "restart_alt"; onClicked: win.resetPrompt() }
+                                }
+                                Txt {
+                                    Layout.fillWidth: true
+                                    text: win.keyMsg || (Settings.ai.systemPrompt ? I18n.t("El prompt actual es personalizado.") : I18n.t("El prompt actual es el de fábrica."))
+                                    color: Theme.fgMuted; font.pixelSize: Theme.textSmall; wrapMode: Text.WordWrap
+                                }
+                            }
+                        }
                     }
 
                     // ---------------------------------------------- escribir
@@ -298,7 +539,7 @@ Scope {
                                 Quarki.ask(text); text = "";
                             }
                             Keys.onEscapePressed: Shell.aiOpen = false
-                            Txt { visible: !input.text; text: "Pídeme algo, como «abre Firefox»…"; color: Theme.fgMuted }
+                            Txt { visible: !input.text; text: I18n.t("Pídeme algo, como «abre Firefox»…"); color: Theme.fgMuted }
                         }
                         Rectangle {
                             id: sendBtn
@@ -319,12 +560,13 @@ Scope {
                         Layout.alignment: Qt.AlignHCenter
                         spacing: 6
                         Txt {
-                            text: Ai.status === "ready" ? "IA local · " + Ai.model + " · puede equivocarse" : "Entiendo órdenes como «instala Minecraft»."
+                            text: Ai.status === "ready"
+                                ? (Ai.cloud ? I18n.t("IA en la nube · ") + Ai.providerName + " · " + Ai.byokModel : I18n.t("IA local · ") + Ai.model) + I18n.t(" · puede equivocarse")
+                                : (Ai.cloud && Ai.needsKey && !Ai.hasKey ? I18n.t("IA en la nube · falta la clave API") : I18n.t("Entiendo órdenes como «instala Minecraft»."))
                             color: Theme.fgMuted; font.pixelSize: Theme.textSmall - 1
                         }
                         Txt {
-                            visible: Ai.status === "missing" || Ai.status === "nomodel"
-                            text: "<a href='#'>Instalar IA</a>"
+                            text: "<a href='#'>" + I18n.t("Ajustes de IA") + "</a>"
                             textFormat: Text.StyledText
                             linkColor: Theme.primary
                             font.pixelSize: Theme.textSmall - 1
@@ -357,6 +599,44 @@ Scope {
                             }
                         }
                     }
+                }
+            }
+
+            // campo de texto sencillo para Ajustes de IA (sin QtQuick.Controls)
+            component Field: Rectangle {
+                id: fld
+                property string value: ""
+                property string placeholder: ""
+                property bool secret: false
+                signal edited(string newValue)
+                signal accepted()
+                implicitHeight: 40
+                radius: 12
+                color: Theme.surfaceHigh
+                border.width: ti.activeFocus ? 2 : 1
+                border.color: ti.activeFocus ? Theme.primary : Theme.alpha(Theme.fg, 0.1)
+                TextInput {
+                    id: ti
+                    anchors.fill: parent
+                    anchors.leftMargin: 12; anchors.rightMargin: 12
+                    verticalAlignment: TextInput.AlignVCenter
+                    color: Theme.fg
+                    selectionColor: Theme.primary
+                    font.family: Theme.font; font.pixelSize: Theme.textSmall + 1
+                    echoMode: fld.secret ? TextInput.Password : TextInput.Normal
+                    inputMethodHints: fld.secret ? Qt.ImhSensitiveData | Qt.ImhNoPredictiveText : Qt.ImhNone
+                    clip: true
+                    text: fld.value
+                    onTextChanged: if (text !== fld.value) fld.edited(text)
+                    onAccepted: fld.accepted()
+                }
+                Txt {
+                    visible: ti.text.length === 0
+                    anchors.left: parent.left; anchors.leftMargin: 12
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: fld.placeholder
+                    color: Theme.fgMuted
+                    font.pixelSize: Theme.textSmall + 1
                 }
             }
 
@@ -457,8 +737,8 @@ Scope {
                         }
                         Txt {
                             visible: ac.cd.status === "working" || ac.cd.status === "cancelled" || ac.cd.status === "error"
-                            text: ac.cd.status === "working" ? (ac.remove ? "Desinstalando… te pedirá tu contraseña." : "Instalando… te pedirá tu contraseña. Puede tardar unos minutos.")
-                                : ac.cd.status === "cancelled" ? "Cancelado" : "No se pudo terminar"
+                            text: ac.cd.status === "working" ? (ac.remove ? I18n.t("Desinstalando… te pedirá tu contraseña.") : I18n.t("Instalando… te pedirá tu contraseña. Puede tardar unos minutos."))
+                                : ac.cd.status === "cancelled" ? I18n.t("Cancelado") : I18n.t("No se pudo terminar")
                             color: Theme.fgMuted; font.pixelSize: Theme.textSmall
                         }
                         RowLayout {
@@ -466,37 +746,37 @@ Scope {
                             visible: ac.cd.status === "ask" || (ac.cd.status === "done" && !ac.remove) || ac.cd.type === "installed"
                             PillButton {
                                 visible: ac.cd.status === "ask"
-                                text: ac.remove ? "Desinstalar" : "Instalar"
+                                text: ac.remove ? I18n.t("Desinstalar") : I18n.t("Instalar")
                                 icon: ac.remove ? "delete" : "download"
                                 primary: !ac.remove
                                 danger: ac.remove
                                 onClicked: Quarki.confirm(ac.mid)
                             }
-                            PillButton { visible: ac.cd.status === "ask"; text: "Cancelar"; onClicked: Quarki.cancel(ac.mid) }
+                            PillButton { visible: ac.cd.status === "ask"; text: I18n.t("Cancelar"); onClicked: Quarki.cancel(ac.mid) }
                             PillButton {
                                 visible: (ac.cd.status === "done" && !ac.remove) || ac.cd.type === "installed"
-                                text: "Abrir"; icon: "open_in_new"; primary: true
+                                text: I18n.t("Abrir"); icon: "open_in_new"; primary: true
                                 onClicked: Quarki.launchItem(ac.it)
                             }
                             Row {
                                 visible: ac.cd.status === "done" && !ac.remove
                                 spacing: 4
                                 Icon { anchors.verticalCenter: parent.verticalCenter; text: "check_circle"; size: 18; fill: 1; color: Theme.primary }
-                                Txt { anchors.verticalCenter: parent.verticalCenter; text: "Instalado"; color: Theme.primary; font.weight: Font.DemiBold }
+                                Txt { anchors.verticalCenter: parent.verticalCenter; text: I18n.t("Instalado"); color: Theme.primary; font.weight: Font.DemiBold }
                             }
                         }
                         Row {
                             visible: ac.cd.status === "done" && ac.remove
                             spacing: 4
                             Icon { anchors.verticalCenter: parent.verticalCenter; text: "check_circle"; size: 18; fill: 1; color: Theme.primary }
-                            Txt { anchors.verticalCenter: parent.verticalCenter; text: "Desinstalado"; color: Theme.primary; font.weight: Font.DemiBold }
+                            Txt { anchors.verticalCenter: parent.verticalCenter; text: I18n.t("Desinstalado"); color: Theme.primary; font.weight: Font.DemiBold }
                         }
                         // ¿no era esta? otras opciones
                         Flow {
                             visible: ac.cd.status === "ask" && (ac.cd.alts?.length ?? 0) > 0
                             Layout.fillWidth: true
                             spacing: 6
-                            Txt { height: 28; verticalAlignment: Text.AlignVCenter; text: "¿No es esta?"; color: Theme.fgMuted; font.pixelSize: Theme.textSmall }
+                            Txt { height: 28; verticalAlignment: Text.AlignVCenter; text: I18n.t("¿No es esta?"); color: Theme.fgMuted; font.pixelSize: Theme.textSmall }
                             Repeater {
                                 model: ac.cd.alts ?? []
                                 Rectangle {
@@ -504,7 +784,7 @@ Scope {
                                     required property var modelData
                                     width: altT.implicitWidth + 20; height: 28; radius: 14
                                     color: altArea.containsMouse ? Theme.surfaceHighest : Theme.alpha(Theme.fg, 0.06)
-                                    Txt { id: altT; anchors.centerIn: parent; text: alt.modelData.name + " · " + (alt.modelData.source === "flathub" ? "Flathub" : alt.modelData.source === "aur" ? "AUR" : "Arch"); font.pixelSize: Theme.textSmall }
+                                    Txt { id: altT; anchors.centerIn: parent; text: alt.modelData.name + " · " + (alt.modelData.source === "flathub" ? I18n.t("Flathub") : alt.modelData.source === "aur" ? "AUR" : I18n.t("Arch")); font.pixelSize: Theme.textSmall }
                                     MouseArea { id: altArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Quarki.chooseItem(ac.mid, alt.modelData) }
                                 }
                             }
@@ -543,7 +823,7 @@ Scope {
                             MouseArea { id: rowArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Quarki.chooseItem(cc.mid, row.modelData) }
                         }
                     }
-                    PillButton { text: "Buscar en Steam"; icon: "sports_esports"; onClicked: win.steamSearch(cc.cd.query) }
+                    PillButton { text: I18n.t("Buscar en Steam"); icon: "sports_esports"; onClicked: win.steamSearch(cc.cd.query) }
                 }
             }
 
@@ -576,7 +856,7 @@ Scope {
                     id: xc
                     readonly property var cd: parent.card
                     readonly property int mid: parent.msgId
-                    readonly property var labels: ({ poweroff: ["Apagar", "power_settings_new"], reboot: ["Reiniciar", "restart_alt"], suspend: ["Suspender", "bedtime"] })
+                    readonly property var labels: ({ poweroff: [I18n.t("Apagar"), "power_settings_new"], reboot: [I18n.t("Reiniciar"), "restart_alt"], suspend: [I18n.t("Suspender"), "bedtime"] })
                     spacing: 8
                     PillButton {
                         visible: xc.cd.type === "power" && xc.cd.status === "ask"
@@ -584,14 +864,14 @@ Scope {
                         danger: true
                         onClicked: Quarki.confirm(xc.mid)
                     }
-                    PillButton { visible: xc.cd.type === "power" && xc.cd.status === "ask"; text: "Cancelar"; onClicked: Quarki.cancel(xc.mid) }
-                    PillButton { visible: xc.cd.type === "steam"; text: "Buscar en Steam"; icon: "sports_esports"; primary: true; onClicked: win.steamSearch(xc.cd.query) }
+                    PillButton { visible: xc.cd.type === "power" && xc.cd.status === "ask"; text: I18n.t("Cancelar"); onClicked: Quarki.cancel(xc.mid) }
+                    PillButton { visible: xc.cd.type === "steam"; text: I18n.t("Buscar en Steam"); icon: "sports_esports"; primary: true; onClicked: win.steamSearch(xc.cd.query) }
                     PillButton {
                         visible: xc.cd.type === "steam" || xc.cd.type === "store"
-                        text: "Abrir Quantum Store"; icon: "storefront"
+                        text: I18n.t("Abrir Quantum Store"); icon: "storefront"
                         onClicked: { Quickshell.execDetached(["quantum-store"]); Shell.aiOpen = false; }
                     }
-                    PillButton { visible: xc.cd.type === "aiSetup"; text: "Instalar mi IA"; icon: "psychology"; primary: true; onClicked: win.setup = true }
+                    PillButton { visible: xc.cd.type === "aiSetup"; text: I18n.t("Instalar mi IA"); icon: "psychology"; primary: true; onClicked: { win.setupTab = "local"; win.setup = true; } }
                     PillButton { visible: xc.cd.type === "app"; text: xc.cd.label ?? ""; icon: xc.cd.icon ?? "open_in_new"; primary: true; onClicked: Quarki.openId(xc.cd.id) }
                 }
             }

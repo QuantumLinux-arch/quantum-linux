@@ -14,6 +14,12 @@ import sqlite3
 import subprocess
 import time
 from pathlib import Path
+try:
+    from quantum_i18n import _
+except ImportError:          # sin el módulo de idiomas: en español
+    def _(s):
+        return s
+
 
 HOME = Path.home()
 CONFIG = Path(os.environ.get("XDG_CONFIG_HOME", HOME / ".config"))
@@ -55,56 +61,56 @@ KEYBOARDS = {
 
 # Programas de Windows → lo que se instala en Quantum. (patrón, nombre, id de Flathub o None si ya viene, nota)
 APPS = [
-    (r"google chrome", "Google Chrome", "com.google.Chrome", "El mismo de siempre"),
-    (r"microsoft edge(?! webview)", "Microsoft Edge", "com.microsoft.Edge", "El mismo de siempre"),
-    (r"\bbrave\b", "Brave", "com.brave.Browser", "El mismo de siempre"),
-    (r"\bopera\b(?! gx)", "Opera", "com.opera.Opera", "El mismo de siempre"),
-    (r"opera gx", "Opera", "com.opera.Opera", "Opera GX no existe para Linux: Opera es lo más cercano"),
-    (r"vivaldi", "Vivaldi", "com.vivaldi.Vivaldi", "El mismo de siempre"),
-    (r"firefox", "Firefox", None, "Ya viene en Quantum"),
-    (r"\bsteam\b", "Steam", None, "Ya viene en Quantum"),
-    (r"discord", "Discord", "com.discordapp.Discord", "El mismo de siempre"),
-    (r"spotify", "Spotify", "com.spotify.Client", "El mismo de siempre"),
-    (r"telegram", "Telegram", "org.telegram.desktop", "El mismo de siempre"),
-    (r"whatsapp", "WhatsApp", "com.github.eneshecan.WhatsAppForLinux", "Versión para Linux hecha por la comunidad"),
-    (r"zoom", "Zoom", "us.zoom.Zoom", "El mismo de siempre"),
-    (r"obs studio", "OBS Studio", "com.obsproject.Studio", "El mismo de siempre"),
-    (r"\bvlc\b", "VLC", "org.videolan.VLC", "El mismo de siempre"),
-    (r"epic games", "Heroic (Epic Games)", "com.heroicgameslauncher.hgl", "Tus juegos de Epic, en una app para Linux"),
-    (r"gog galaxy", "Heroic (GOG)", "com.heroicgameslauncher.hgl", "Tus juegos de GOG, en una app para Linux"),
-    (r"battle\.net|ea app|origin|ubisoft connect|uplay", "Lutris", "net.lutris.Lutris", "Para Battle.net, EA y Ubisoft"),
-    (r"minecraft", "Minecraft (Prism Launcher)", "org.prismlauncher.PrismLauncher", "Con tu misma cuenta de Minecraft"),
-    (r"roblox", "Roblox (Sober)", "org.vinegarhq.Sober", "Con tu misma cuenta de Roblox"),
-    (r"microsoft office|microsoft 365|word|excel|powerpoint", "LibreOffice", "org.libreoffice.LibreOffice", "Abre y guarda archivos de Office"),
-    (r"adobe photoshop|paint\.net|photoscape", "GIMP", "org.gimp.GIMP", "Editor de fotos"),
-    (r"clip studio|krita", "Krita", "org.kde.krita", "Para dibujar y pintar"),
-    (r"illustrator|coreldraw|inkscape", "Inkscape", "org.inkscape.Inkscape", "Diseño vectorial"),
-    (r"premiere|vegas|capcut|filmora|davinci", "Kdenlive", "org.kde.kdenlive", "Editor de video"),
-    (r"audacity", "Audacity", "org.audacityteam.Audacity", "El mismo de siempre"),
-    (r"blender", "Blender", "org.blender.Blender", "El mismo de siempre"),
-    (r"gimp", "GIMP", "org.gimp.GIMP", "El mismo de siempre"),
-    (r"visual studio code|vs ?code", "Visual Studio Code", "com.visualstudio.code", "El mismo de siempre"),
-    (r"notepad\+\+", "Kate", "org.kde.kate", "Editor de texto para programar"),
-    (r"thunderbird|outlook", "Thunderbird", "org.mozilla.Thunderbird", "Correo"),
-    (r"qbittorrent|utorrent|bittorrent", "qBittorrent", "org.qbittorrent.qBittorrent", "Descargas por torrent"),
-    (r"handbrake", "HandBrake", "fr.handbrake.ghb", "El mismo de siempre"),
-    (r"anydesk", "AnyDesk", "com.anydesk.Anydesk", "El mismo de siempre"),
-    (r"teamviewer", "TeamViewer", "com.teamviewer.TeamViewer", "El mismo de siempre"),
-    (r"obsidian", "Obsidian", "md.obsidian.Obsidian", "El mismo de siempre"),
-    (r"signal", "Signal", "org.signal.Signal", "El mismo de siempre"),
-    (r"slack", "Slack", "com.slack.Slack", "El mismo de siempre"),
-    (r"postman", "Postman", "com.getpostman.Postman", "El mismo de siempre"),
-    (r"android studio", "Android Studio", "com.google.AndroidStudio", "El mismo de siempre"),
-    (r"7-zip|winrar|winzip", "Archivos comprimidos", None, "Ya viene en Quantum: doble clic en el archivo"),
-    (r"acrobat reader|foxit", "Visor de documentos", None, "Ya viene en Quantum"),
+    (r"google chrome", _("Google Chrome"), "com.google.Chrome", _("El mismo de siempre")),
+    (r"microsoft edge(?! webview)", _("Microsoft Edge"), "com.microsoft.Edge", _("El mismo de siempre")),
+    (r"\bbrave\b", _("Brave"), "com.brave.Browser", _("El mismo de siempre")),
+    (r"\bopera\b(?! gx)", _("Opera"), "com.opera.Opera", _("El mismo de siempre")),
+    (r"opera gx", _("Opera"), "com.opera.Opera", _("Opera GX no existe para Linux: Opera es lo más cercano")),
+    (r"vivaldi", _("Vivaldi"), "com.vivaldi.Vivaldi", _("El mismo de siempre")),
+    (r"firefox", _("Firefox"), None, _("Ya viene en Quantum")),
+    (r"\bsteam\b", _("Steam"), None, _("Ya viene en Quantum")),
+    (r"discord", _("Discord"), "com.discordapp.Discord", _("El mismo de siempre")),
+    (r"spotify", _("Spotify"), "com.spotify.Client", _("El mismo de siempre")),
+    (r"telegram", _("Telegram"), "org.telegram.desktop", _("El mismo de siempre")),
+    (r"whatsapp", _("WhatsApp"), "com.github.eneshecan.WhatsAppForLinux", _("Versión para Linux hecha por la comunidad")),
+    (r"zoom", _("Zoom"), "us.zoom.Zoom", _("El mismo de siempre")),
+    (r"obs studio", _("OBS Studio"), "com.obsproject.Studio", _("El mismo de siempre")),
+    (r"\bvlc\b", "VLC", "org.videolan.VLC", _("El mismo de siempre")),
+    (r"epic games", _("Heroic (Epic Games)"), "com.heroicgameslauncher.hgl", _("Tus juegos de Epic, en una app para Linux")),
+    (r"gog galaxy", _("Heroic (GOG)"), "com.heroicgameslauncher.hgl", _("Tus juegos de GOG, en una app para Linux")),
+    (r"battle\.net|ea app|origin|ubisoft connect|uplay", _("Lutris"), "net.lutris.Lutris", _("Para Battle.net, EA y Ubisoft")),
+    (r"minecraft", _("Minecraft (Prism Launcher)"), "org.prismlauncher.PrismLauncher", _("Con tu misma cuenta de Minecraft")),
+    (r"roblox", _("Roblox (Sober)"), "org.vinegarhq.Sober", _("Con tu misma cuenta de Roblox")),
+    (r"microsoft office|microsoft 365|word|excel|powerpoint", _("LibreOffice"), "org.libreoffice.LibreOffice", _("Abre y guarda archivos de Office")),
+    (r"adobe photoshop|paint\.net|photoscape", "GIMP", "org.gimp.GIMP", _("Editor de fotos")),
+    (r"clip studio|krita", _("Krita"), "org.kde.krita", _("Para dibujar y pintar")),
+    (r"illustrator|coreldraw|inkscape", _("Inkscape"), "org.inkscape.Inkscape", _("Diseño vectorial")),
+    (r"premiere|vegas|capcut|filmora|davinci", _("Kdenlive"), "org.kde.kdenlive", _("Editor de video")),
+    (r"audacity", _("Audacity"), "org.audacityteam.Audacity", _("El mismo de siempre")),
+    (r"blender", _("Blender"), "org.blender.Blender", _("El mismo de siempre")),
+    (r"gimp", "GIMP", "org.gimp.GIMP", _("El mismo de siempre")),
+    (r"visual studio code|vs ?code", _("Visual Studio Code"), "com.visualstudio.code", _("El mismo de siempre")),
+    (r"notepad\+\+", _("Kate"), "org.kde.kate", _("Editor de texto para programar")),
+    (r"thunderbird|outlook", _("Thunderbird"), "org.mozilla.Thunderbird", _("Correo")),
+    (r"qbittorrent|utorrent|bittorrent", "qBittorrent", "org.qbittorrent.qBittorrent", _("Descargas por torrent")),
+    (r"handbrake", _("HandBrake"), "fr.handbrake.ghb", _("El mismo de siempre")),
+    (r"anydesk", _("AnyDesk"), "com.anydesk.Anydesk", _("El mismo de siempre")),
+    (r"teamviewer", _("TeamViewer"), "com.teamviewer.TeamViewer", _("El mismo de siempre")),
+    (r"obsidian", _("Obsidian"), "md.obsidian.Obsidian", _("El mismo de siempre")),
+    (r"signal", _("Signal"), "org.signal.Signal", _("El mismo de siempre")),
+    (r"slack", _("Slack"), "com.slack.Slack", _("El mismo de siempre")),
+    (r"postman", _("Postman"), "com.getpostman.Postman", _("El mismo de siempre")),
+    (r"android studio", _("Android Studio"), "com.google.AndroidStudio", _("El mismo de siempre")),
+    (r"7-zip|winrar|winzip", _("Archivos comprimidos"), None, _("Ya viene en Quantum: doble clic en el archivo")),
+    (r"acrobat reader|foxit", _("Visor de documentos"), None, _("Ya viene en Quantum")),
 ]
 
 # Navegadores de Linux: clave → (nombres de la app, carpetas de perfil nativa y flatpak)
 CHROMIUM = {
-    "chrome": ("Google Chrome", "com.google.Chrome", [CONFIG / "google-chrome", HOME / ".var/app/com.google.Chrome/config/google-chrome"]),
-    "edge": ("Microsoft Edge", "com.microsoft.Edge", [CONFIG / "microsoft-edge", HOME / ".var/app/com.microsoft.Edge/config/microsoft-edge"]),
-    "brave": ("Brave", "com.brave.Browser", [CONFIG / "BraveSoftware/Brave-Browser", HOME / ".var/app/com.brave.Browser/config/BraveSoftware/Brave-Browser"]),
-    "opera": ("Opera", "com.opera.Opera", [CONFIG / "opera", HOME / ".var/app/com.opera.Opera/config/opera"]),
+    "chrome": (_("Google Chrome"), "com.google.Chrome", [CONFIG / "google-chrome", HOME / ".var/app/com.google.Chrome/config/google-chrome"]),
+    "edge": (_("Microsoft Edge"), "com.microsoft.Edge", [CONFIG / "microsoft-edge", HOME / ".var/app/com.microsoft.Edge/config/microsoft-edge"]),
+    "brave": (_("Brave"), "com.brave.Browser", [CONFIG / "BraveSoftware/Brave-Browser", HOME / ".var/app/com.brave.Browser/config/BraveSoftware/Brave-Browser"]),
+    "opera": (_("Opera"), "com.opera.Opera", [CONFIG / "opera", HOME / ".var/app/com.opera.Opera/config/opera"]),
 }
 
 
@@ -137,6 +143,29 @@ def save_settings(s):
     tmp = SETTINGS.with_suffix(".tmp")
     tmp.write_text(json.dumps(s, indent=4, ensure_ascii=False))
     tmp.replace(SETTINGS)
+
+
+def _safe_subpath(base, rel):
+    """Resuelve una ruta relativa de manifest.json garantizando contención dentro de base (sin traversal ni symlinks externos)."""
+    if not isinstance(rel, str) or not rel or "\x00" in rel:
+        return None
+    p = Path(rel)
+    if p.is_absolute() or ".." in p.parts:
+        return None
+    try:
+        root = Path(base).resolve()
+        cand = (root / p).resolve()
+        if cand != root and root not in cand.parents:
+            return None
+        return cand
+    except OSError:
+        return None
+
+
+def _safe_name(text, fallback="archivo"):
+    clean = re.sub(r"[\x00-\x1f\x7f/\\]+", "-", str(text or "")).strip(" .-")
+    clean = clean.replace("..", "_")
+    return clean[:120] or fallback
 
 
 def running(name):
@@ -208,16 +237,20 @@ def summary(base, m):
     size = sum(f.get("bytes", 0) for f in m.get("folders", []))
     wifi = []
     if m.get("wifi"):
-        try:
-            wifi = json.loads((base / m["wifi"]).read_text())
-        except (OSError, ValueError):
-            pass
+        wf = _safe_subpath(base, m["wifi"])
+        if wf and wf.is_file() and not wf.is_symlink():
+            try:
+                wifi = json.loads(wf.read_text())
+            except (OSError, ValueError):
+                pass
+    pic_p = _safe_subpath(base, m.get("account", {}).get("picture")) if m.get("account", {}).get("picture") else None
+    wall_p = _safe_subpath(base, m.get("account", {}).get("wallpaper")) if m.get("account", {}).get("wallpaper") else None
     return {
         "computer": m.get("computer", ""), "name": m.get("user", {}).get("name", ""),
         "created": m.get("created", ""), "complete": bool(m.get("complete")),
         "files": files, "bytes": size, "folders": [f["title"] for f in m.get("folders", [])],
-        "picture": str(base / m["account"]["picture"]) if m.get("account", {}).get("picture") else "",
-        "wallpaper": str(base / m["account"]["wallpaper"]) if m.get("account", {}).get("wallpaper") else "",
+        "picture": str(pic_p) if pic_p and pic_p.is_file() else "",
+        "wallpaper": str(wall_p) if wall_p and wall_p.is_file() else "",
         "settings": bool(m.get("settings")),
         "browsers": [b["title"] for b in m.get("browsers", [])],
         "wifi": [w.get("ssid", "") for w in wifi],
@@ -252,9 +285,12 @@ class Copier:
             cand = dst.with_name(f"{stem} (Windows{'' if i == 1 else ' ' + str(i)}){suf}")
             if not cand.exists():
                 return cand, False
-            if cand.stat().st_size == size:
-                return cand, True
-        return dst.with_name(f"{stem} (Windows {int(time.time())}){suf}"), False
+            try:
+                if cand.stat().st_size == size:
+                    return cand, True
+            except OSError:
+                continue
+        return dst.with_name("{0} (Windows {1}){2}".format(stem, int(time.time()), suf)), False
 
     def _stream(self, sources, dst, label):
         tmp = dst.with_name(dst.name + ".pasando")
@@ -278,23 +314,31 @@ class Copier:
 
     def tree(self, rel_src, dst_root, label, errors):
         """Copia base/rel_src/* a dst_root. Devuelve cuántos archivos pasó."""
-        src_root = self.base / rel_src
+        src_root = _safe_subpath(self.base, rel_src)
         n = 0
-        if not src_root.is_dir():
+        if not src_root or not src_root.is_dir():
             return 0
+        dst_base = Path(dst_root).resolve()
         for dirpath, _dirs, files in os.walk(src_root):
             for name in sorted(files):
                 if name.endswith(".copiando"):
                     continue
                 src = Path(dirpath) / name
+                if src.is_symlink():
+                    continue
                 rel = src.relative_to(src_root)
                 m = re.match(r"(.*)\.qpart(\d{3})$", name)
                 try:
                     if m:
                         if m.group(2) != "001":
                             continue
-                        whole = rel.with_name(m.group(1))
-                        parts = sorted(src.parent.glob(re.escape(m.group(1)) + ".qpart[0-9][0-9][0-9]"))
+                        stem_q = m.group(1)
+                        if not stem_q or stem_q in (".", "..") or "/" in stem_q or "\\" in stem_q:
+                            continue
+                        whole = rel.with_name(stem_q)
+                        if dst_base not in (dst_base / whole).resolve().parents:
+                            continue
+                        parts = [p for p in sorted(src.parent.glob(re.escape(stem_q) + ".qpart[0-9][0-9][0-9]")) if not p.is_symlink()]
                         size = sum(p.stat().st_size for p in parts)
                         dst, same = self._target(dst_root / whole, size)
                         if same:
@@ -361,7 +405,7 @@ def merge_chromium(src_json, profile_dir, title):
     for k in ("bookmark_bar", "other", "synced"):
         folder["children"] += new.get("roots", {}).get(k, {}).get("children", [])
     cur.pop("checksum", None)
-    cur.setdefault("roots", {}).setdefault("other", {"type": "folder", "name": "Otros favoritos", "children": []})
+    cur.setdefault("roots", {}).setdefault("other", {"type": "folder", "name": _("Otros favoritos"), "children": []})
     cur["roots"]["other"].setdefault("children", []).append(folder)
     shutil.copy2(dst, dst.with_name("Bookmarks.antes-de-windows"))
     dst.write_text(json.dumps(cur, ensure_ascii=False, indent=3))
@@ -421,7 +465,7 @@ def firefox_prefs(profile, prefs):
     f = profile / "prefs.js"
     text = f.read_text() if f.exists() else ""
     for k, v in prefs.items():
-        line = f'user_pref("{k}", {json.dumps(v)});'
+        line = 'user_pref("{0}", {1});'.format(k, json.dumps(v))
         text = re.sub(rf'^user_pref\("{re.escape(k)}",.*\);\n?', "", text, flags=re.M)
         text += line + "\n"
     f.write_text(text)
@@ -449,14 +493,19 @@ def vdf_load(text):
     return root
 
 
+def _vdf_esc(s):
+    return str(s).replace("\\", "\\\\").replace('"', '\\"').replace("\n", " ").replace("\r", " ")
+
+
 def vdf_dump(d, depth=0):
     out = ""
     for k, v in d.items():
         pad = "\t" * depth
+        ek = _vdf_esc(k)
         if isinstance(v, dict):
-            out += f'{pad}"{k}"\n{pad}{{\n{vdf_dump(v, depth + 1)}{pad}}}\n'
+            out += f'{pad}"{ek}"\n{pad}{{\n{vdf_dump(v, depth + 1)}{pad}}}\n'
         else:
-            out += f'{pad}"{k}"\t\t"{v}"\n'
+            out += f'{pad}"{ek}"\t\t"{_vdf_esc(v)}"\n'
     return out
 
 
@@ -475,7 +524,9 @@ def steam_use_proton(root, appids):
     steam = d.setdefault("InstallConfigStore", {}).setdefault("Software", {}).setdefault("Valve", {}).setdefault("Steam", {})
     m = steam.setdefault("CompatToolMapping", {})
     for a in appids:
-        m.setdefault(a, {"name": "proton_experimental", "config": "", "priority": "250"})
+        sa = str(a)
+        if sa.isdigit():
+            m.setdefault(sa, {"name": "proton_experimental", "config": "", "priority": "250"})
     if cfg.exists():
         shutil.copy2(cfg, cfg.with_name("config.vdf.antes-de-windows"))
     cfg.write_text(vdf_dump(d))
@@ -510,17 +561,17 @@ class Importer:
     def steps(self):
         s = []
         if self.c.get("folders") and self.m.get("folders"):
-            s.append(("folders", "Tus archivos"))
+            s.append(("folders", _("Tus archivos")))
         if self.c.get("account") and (self.m.get("account") or self.m.get("settings")):
-            s.append(("account", "Tu cuenta y tus ajustes"))
+            s.append(("account", _("Tu cuenta y tus ajustes")))
         if self.c.get("wifi") and self.m.get("wifi"):
-            s.append(("wifi", "Redes Wi-Fi"))
+            s.append(("wifi", _("Redes Wi-Fi")))
         if self.c.get("browsers") and self.m.get("browsers"):
-            s.append(("browsers", "Favoritos y contraseñas"))
+            s.append(("browsers", _("Favoritos y contraseñas")))
         if self.c.get("steam") and self.m.get("steam"):
-            s.append(("steam", "Juegos de Steam"))
+            s.append(("steam", _("Juegos de Steam")))
         if self.c.get("apps"):
-            s.append(("apps", "Tus apps"))
+            s.append(("apps", _("Tus apps")))
         return s
 
     def run(self):
@@ -531,9 +582,9 @@ class Importer:
             try:
                 ok, detail = getattr(self, "do_" + key)()
             except InterruptedError:
-                ok, detail = False, "Cancelado"
+                ok, detail = False, _("Cancelado")
             except Exception as e:      # un paso que falla no frena a los demás
-                ok, detail = False, f"No se pudo: {e}"
+                ok, detail = False, _("No se pudo: {0}").format(e)
             self.results[key] = (ok, detail)
             self.on_step(key, "ok" if ok else "error", detail)
         self.on_progress(1.0, "")
@@ -544,9 +595,9 @@ class Importer:
     # ---- archivos
     def do_folders(self):
         dest = {
-            "desktop": user_dir("DESKTOP", "Escritorio"), "documents": user_dir("DOCUMENTS", "Documentos"),
-            "pictures": user_dir("PICTURES", "Imágenes"), "music": user_dir("MUSIC", "Música"),
-            "videos": user_dir("VIDEOS", "Vídeos"), "downloads": user_dir("DOWNLOAD", "Descargas"),
+            "desktop": user_dir("DESKTOP", _("Escritorio")), "documents": user_dir("DOCUMENTS", _("Documentos")),
+            "pictures": user_dir("PICTURES", _("Imágenes")), "music": user_dir("MUSIC", _("Música")),
+            "videos": user_dir("VIDEOS", _("Vídeos")), "downloads": user_dir("DOWNLOAD", _("Descargas")),
         }
         errors, n = [], 0
         for f in self.m.get("folders", []):
@@ -554,70 +605,73 @@ class Importer:
             target.mkdir(parents=True, exist_ok=True)
             n += self.copier.tree(f["dir"], target, f["title"], errors)
         self.errors = errors
-        detail = f"{n} archivos en sus carpetas" if n != 1 else "1 archivo en su carpeta"
+        detail = _("{0} archivos en sus carpetas").format(n) if n != 1 else _("1 archivo en su carpeta")
         if errors:
-            detail += f" · {len(errors)} no se pudieron pasar"
+            detail += _(" · {0} no se pudieron pasar").format(len(errors))
         return not errors or n > 0, detail
 
     # ---- cuenta
     def do_account(self):
         done, s = [], load_settings()
         acc, st = self.m.get("account", {}), self.m.get("settings") or {}
-        pic = acc.get("picture")
-        if pic and (self.base / pic).is_file():
+        pic_p = _safe_subpath(self.base, acc.get("picture")) if acc.get("picture") else None
+        if pic_p and pic_p.is_file() and not pic_p.is_symlink():
             face = HOME / ".face"
             if face.exists():
                 shutil.copy2(face, HOME / ".face.antes-de-windows")
             # .face se guarda como PNG (lo leen la pantalla de bloqueo y el inicio de sesión)
-            if run(["magick", str(self.base / pic), "-resize", "512x512^", "-gravity", "center", "-extent", "512x512", f"png:{face}"])[0] != 0:
-                shutil.copy2(self.base / pic, face)
+            if run(["magick", str(pic_p), "-resize", "512x512^", "-gravity", "center", "-extent", "512x512", f"png:{face}"])[0] != 0:
+                shutil.copy2(pic_p, face)
             uid = os.getuid()
             run(["busctl", "call", "--system", "org.freedesktop.Accounts", f"/org/freedesktop/Accounts/User{uid}",
                  "org.freedesktop.Accounts.User", "SetIconFile", "s", str(face)], timeout=30)
-            done.append("tu foto")
+            done.append(_("tu foto"))
         name = self.m.get("user", {}).get("name", "")
         login = self.m.get("user", {}).get("login", "")
         if name and name != login:
             uid = os.getuid()
             run(["busctl", "call", "--system", "org.freedesktop.Accounts", f"/org/freedesktop/Accounts/User{uid}",
                  "org.freedesktop.Accounts.User", "SetRealName", "s", name], timeout=30)
-        wall = acc.get("wallpaper")
-        if wall and (self.base / wall).is_file():
+        wall_p = _safe_subpath(self.base, acc.get("wallpaper")) if acc.get("wallpaper") else None
+        if wall_p and wall_p.is_file() and not wall_p.is_symlink():
             d = user_dir("PICTURES", "Imágenes") / "Fondos"
             d.mkdir(parents=True, exist_ok=True)
-            ext = Path(wall).suffix or ".jpg"
-            target = d / f"Fondo de Windows{ext}"
-            shutil.copy2(self.base / wall, target)
+            ext = wall_p.suffix.lower() if wall_p.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp", ".bmp") else ".jpg"
+            target = d / "Fondo de Windows{0}".format(ext)
+            shutil.copy2(wall_p, target)
             s.setdefault("appearance", {})["wallpaper"] = str(target)
-            done.append("tu fondo")
+            done.append(_("tu fondo"))
         if st:
             s.setdefault("appearance", {})["mode"] = "dark" if st.get("dark") else "light"
             s.setdefault("clock", {})["format24h"] = bool(st.get("clock24h", True))
-            done.append("modo oscuro" if st.get("dark") else "modo claro")
+            done.append(_("modo oscuro") if st.get("dark") else _("modo claro"))
             kb = next((KEYBOARDS[k.lower()[-8:]] for k in st.get("keyboards", []) if k.lower()[-8:] in KEYBOARDS), None)
             if kb:
                 s.setdefault("keyboard", {})["layout"], s["keyboard"]["variant"] = kb
-                done.append("tu teclado")
+                done.append(_("tu teclado"))
         save_settings(s)
         run(["quantum-theme", "apply"], timeout=120)
         tz = TIMEZONES.get((st or {}).get("timezone", ""))
         if tz:
             cur = run(["timedatectl", "show", "-p", "Timezone", "--value"])[1]
             if cur != tz and run(["timedatectl", "set-timezone", tz], timeout=120)[0] == 0:
-                done.append("tu zona horaria")
+                done.append(_("tu zona horaria"))
         if not done:
-            return True, "Nada que cambiar"
+            return True, _("Nada que cambiar")
         return True, ", ".join(done).capitalize()
 
     # ---- Wi-Fi
     def do_wifi(self):
-        nets = json.loads((self.base / self.m["wifi"]).read_text())
+        wf = _safe_subpath(self.base, self.m.get("wifi"))
+        if not wf or not wf.is_file() or wf.is_symlink():
+            return False, _("Archivo de redes Wi-Fi inválido")
+        nets = json.loads(wf.read_text())
         code, out = run(["nmcli", "-t", "-f", "NAME", "connection", "show"])
         have = set(out.splitlines()) if code == 0 else set()
         added, failed = 0, 0
         for w in nets:
-            ssid, auth, key = w.get("ssid", ""), w.get("auth", "").lower(), w.get("key", "")
-            if not ssid or ssid in have:
+            ssid, auth, key = str(w.get("ssid", "")), str(w.get("auth", "")).lower(), str(w.get("key", ""))
+            if not ssid or ssid in have or ssid.startswith("-") or any(ord(ch) < 32 for ch in ssid + key):
                 continue
             cmd = ["nmcli", "connection", "add", "type", "wifi", "con-name", ssid, "ssid", ssid]
             if "sae" in auth or "wpa3" in auth:
@@ -628,28 +682,34 @@ class Importer:
                 added += 1
             else:
                 failed += 1
-        detail = f"{added} redes guardadas" if added != 1 else "1 red guardada"
+        detail = _("{0} redes guardadas").format(added) if added != 1 else _("1 red guardada")
         if failed:
-            detail += f" · {failed} no se pudieron agregar"
+            detail += _(" · {0} no se pudieron agregar").format(failed)
         return failed == 0, detail
 
     # ---- navegadores
     def do_browsers(self):
         done, notes = [], []
-        docs = user_dir("DOCUMENTS", "Documentos")
+        docs = user_dir("DOCUMENTS", _("Documentos"))
         browsers = self.m.get("browsers", [])
         fx_from_windows = any(b["kind"] == "firefox" for b in browsers)
         html_for_firefox = None
         for b in browsers:
-            src = self.base / b["dir"]
+            src = _safe_subpath(self.base, b.get("dir"))
+            if not src or not src.is_dir():
+                continue
             if b["kind"] == "chromium":
+                safe_btitle = _safe_name(b.get("title", "Navegador"), "Navegador")
                 for prof in b.get("profiles", []):
-                    bm = src / prof / "Bookmarks"
-                    if not bm.is_file():
+                    prof_p = _safe_subpath(src, prof)
+                    if not prof_p:
                         continue
-                    title = f"Favoritos de {b['title']} (Windows)"
+                    bm = prof_p / "Bookmarks"
+                    if not bm.is_file() or bm.is_symlink():
+                        continue
+                    title = _("Favoritos de {0} (Windows)").format(safe_btitle)
                     page = chromium_to_html(bm, title)
-                    out = docs / f"{title}.html"
+                    out = docs / f"{_safe_name(title, 'Favoritos')}.html"
                     out.write_text(page)
                     html_for_firefox = html_for_firefox or out
                     # si el mismo navegador está (o se instaló) en Quantum, van directo a él
@@ -660,33 +720,33 @@ class Importer:
                         if installed:
                             target = (dirs[0] if dirs else (info[2][1] if info[1] in installed_flatpaks() or info[1] in self.c.get("apps", []) else info[2][0]))
                             merge_chromium(bm, target / ("Default" if b["key"] != "opera" else ""), title)
-                done.append(f"{b['title']} ({count_bookmarks(src / b['profiles'][0] / 'Bookmarks') if b.get('profiles') else 0} favoritos)")
+                done.append(_("{0} ({1} favoritos)").format(b['title'], count_bookmarks(src / b['profiles'][0] / 'Bookmarks') if b.get('profiles') else 0))
             else:
                 if running("firefox"):
-                    notes.append("Cierra Firefox y vuelve a pasar los navegadores para traer tu perfil")
+                    notes.append(_("Cierra Firefox y vuelve a pasar los navegadores para traer tu perfil"))
                     continue
                 prof = firefox_profile()
                 if not prof:
-                    notes.append("No se pudo preparar Firefox")
+                    notes.append(_("No se pudo preparar Firefox"))
                     continue
                 stamp = time.strftime("%Y%m%d-%H%M%S")
                 keep = prof / f"antes-de-windows-{stamp}"
                 for f in ("places.sqlite", "favicons.sqlite", "logins.json", "key4.db"):
-                    if (src / f).is_file():
+                    if (src / f).is_file() and not (src / f).is_symlink():
                         if (prof / f).exists():
                             keep.mkdir(exist_ok=True)
                             shutil.move(str(prof / f), str(keep / f))
                         for side in ("-wal", "-shm"):
                             (prof / (f + side)).unlink(missing_ok=True)
                         shutil.copy2(src / f, prof / f)
-                done.append("Firefox (favoritos, historial y contraseñas)")
+                done.append(_("Firefox (favoritos, historial y contraseñas)"))
         # favoritos de Chrome/Edge en Firefox, si Firefox todavía no se usó y no vino su propio perfil
         if html_for_firefox and not fx_from_windows and not running("firefox"):
             prof = firefox_profile()
             if prof and firefox_is_fresh(prof):
                 firefox_prefs(prof, {"browser.places.importBookmarksHTML": True, "browser.bookmarks.file": str(html_for_firefox)})
-                done.append("y en Firefox")
-        detail = ", ".join(done) if done else "Nada que pasar"
+                done.append(_("y en Firefox"))
+        detail = ", ".join(done) if done else _("Nada que pasar")
         if notes:
             detail += " · " + "; ".join(notes)
         return not notes, detail
@@ -694,27 +754,31 @@ class Importer:
     # ---- Steam
     def do_steam(self):
         if running("steam"):
-            return False, "Cierra Steam y vuelve a intentarlo"
+            return False, _("Cierra Steam y vuelve a intentarlo")
         root = steam_root()
         apps = root / "steamapps"
         (apps / "common").mkdir(parents=True, exist_ok=True)
         errors, ids = [], []
         for g in self.m.get("steam", []):
-            target = apps / "common" / Path(g["dir"]).name
-            self.copier.tree(g["dir"], target, g["name"], errors)
-            man = self.base / g["manifest"]
-            if man.is_file():
+            gdir = _safe_subpath(self.base, g.get("dir"))
+            man = _safe_subpath(self.base, g.get("manifest"))
+            if not gdir:
+                continue
+            target = apps / "common" / _safe_name(gdir.name, "juego")
+            self.copier.tree(g["dir"], target, g.get("name", target.name), errors)
+            if man and man.is_file() and not man.is_symlink():
                 text = man.read_text(errors="ignore")
                 # que Steam no espere la carpeta de Windows (D:\SteamLibrary…)
                 text = re.sub(r'\t"LauncherPath"\t+"[^"]*"\n', "", text)
-                (apps / man.name).write_text(text)
-                ids.append(g["appid"])
+                (apps / _safe_name(man.name, "appmanifest.acf")).write_text(text)
+                if str(g.get("appid", "")).isdigit():
+                    ids.append(str(g["appid"]))
         if ids:
             steam_use_proton(root, ids)
         n = len(ids)
-        detail = (f"{n} juegos listos" if n != 1 else "1 juego listo") + ": Steam los revisa la primera vez"
+        detail = (_("{0} juegos listos").format(n) if n != 1 else _("1 juego listo")) + _(": Steam los revisa la primera vez")
         if errors:
-            detail += f" · {len(errors)} archivos no se pudieron pasar"
+            detail += _(" · {0} archivos no se pudieron pasar").format(len(errors))
         return not errors, detail
 
     # ---- apps
@@ -726,7 +790,7 @@ class Importer:
         for i, fid in enumerate(ids):
             if self.copier.cancelled:
                 raise InterruptedError
-            self.on_progress(i / max(1, len(ids)), f"Instalando {fid}")
+            self.on_progress(i / max(1, len(ids)), _("Instalando {0}").format(fid))
             if fid in have:
                 ok += 1
                 continue
@@ -734,7 +798,7 @@ class Importer:
                 ok += 1
             else:
                 bad.append(fid)
-        detail = f"{ok} apps instaladas" if ok != 1 else "1 app instalada"
+        detail = _("{0} apps instaladas").format(ok) if ok != 1 else _("1 app instalada")
         if bad:
-            detail += f" · {len(bad)} no se pudieron instalar (revisa tu internet)"
+            detail += _(" · {0} no se pudieron instalar (revisa tu internet)").format(len(bad))
         return not bad, detail

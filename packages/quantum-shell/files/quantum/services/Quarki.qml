@@ -19,6 +19,9 @@ Singleton {
     property var messages: []
     property int _next: 1
     property string userName: Quickshell.env("QUANTUM_USER_NAME") || ""
+    // Búsquedas web en tiempo real (herramienta search_web, asíncrona)
+    property var webQueue: []
+    property var webActive: null
 
     // ------------------------------------------------------------- ánimo
     property bool happy: false
@@ -26,8 +29,8 @@ Singleton {
     readonly property bool working: jobProc.running
     property string jobName: ""
     readonly property string mood: working ? "work" : thinking ? "think" : happy ? "done" : Shell.aiOpen ? "awake" : "sleep"
-    readonly property string statusText: working ? (jobKind === "remove" ? "Desinstalando " : "Instalando ") + jobName + "…"
-        : thinking ? "Pensando…" : Ai.status === "ready" ? "Listo para ayudarte" : "Listo para ayudarte · sin IA"
+    readonly property string statusText: working ? (jobKind === "remove" ? I18n.t("Desinstalando ") : I18n.t("Instalando ")) + jobName + "…"
+        : thinking ? I18n.t("Pensando…") : Ai.status === "ready" ? (Ai.cloud ? Ai.providerName + I18n.t(" · listo") : I18n.t("Listo para ayudarte")) : I18n.t("Listo para ayudarte · sin IA")
     function celebrate(): void { happy = true; happyTimer.restart(); }
     Timer { id: happyTimer; interval: 2400; onTriggered: root.happy = false }
 
@@ -45,12 +48,15 @@ Singleton {
     }
     function clear(): void {
         Ai.stop();
+        webQueue = [];
+        webActive = null;
+        if (webSearchProc.running) webSearchProc.running = false;
         messages = [];
     }
     function pick(list: var): string { return list[Math.floor(Math.random() * list.length)]; }
     function hello(): string {
         const h = new Date().getHours();
-        return (h < 6 ? "Hola" : h < 12 ? "Buenos días" : h < 20 ? "Buenas tardes" : "Buenas noches") + (userName ? ", " + userName : "");
+        return (h < 6 ? I18n.t("Hola") : h < 12 ? I18n.t("Buenos días") : h < 20 ? I18n.t("Buenas tardes") : I18n.t("Buenas noches")) + (userName ? ", " + userName : "");
     }
 
     // --------------------------------------------------------------- entrada
@@ -101,7 +107,7 @@ Singleton {
         let t = s.trim(), prev = "";
         while (t !== prev) {
             prev = t;
-            t = t.replace(/^(el|la|los|las|un|una|unos|mi|mis|algun|alguna|de|del|al|a)\s+/, "")
+            t = t.replace(/^(el|la|los|las|un|una|unos|mi|mis|algun|alguna|de|del|al|a|the|my|an|some)\s+/, "")
                  .replace(/^(juego|juegos|app|apps|aplicacion|programa|software)\s+/, "")
                  .replace(/\s+(en mi (pc|computador|computadora|compu)|en el (pc|computador)|para jugar|por favor)$/, "");
         }
@@ -114,24 +120,24 @@ Singleton {
     readonly property var appKinds: [
         { words: ["terminal", "consola", "cmd", "simbolo del sistema", "linea de comandos", "powershell", "terminal de comandos"],
           ids: ["kitty"], cats: ["TerminalEmulator"] },
-        { words: ["navegador", "internet", "navegador web", "explorador web", "edge", "microsoft edge", "el internet"],
+        { words: ["navegador", "browser", "web browser", "internet", "navegador web", "explorador web", "edge", "microsoft edge", "el internet"],
           ids: ["firefox"], cats: ["WebBrowser"] },
-        { words: ["archivos", "explorador", "explorador de archivos", "carpetas", "mis archivos", "explorador de windows",
+        { words: ["archivos", "files", "file explorer", "file manager", "my files", "explorador", "explorador de archivos", "carpetas", "mis archivos", "explorador de windows",
                   "administrador de archivos", "gestor de archivos"], ids: ["quantum-files"], cats: ["FileManager"] },
         { words: ["tienda", "store", "quantum store", "tienda de apps", "microsoft store", "app store", "play store"], ids: ["quantum-store"], cats: [] },
-        { words: ["ajustes", "configuracion", "panel de control", "centro quantum", "configuracion del sistema", "opciones"],
+        { words: ["ajustes", "settings", "control panel", "quantum center", "configuracion", "panel de control", "centro quantum", "configuracion del sistema", "opciones"],
           ids: ["quantum-center"], cats: ["Settings"] },
-        { words: ["juegos", "mis juegos", "foton", "biblioteca", "biblioteca de juegos"], ids: ["foton", "quantum-foton"], cats: [] },
-        { words: ["editor de texto", "bloc de notas", "notepad", "notas", "editor", "block de notas"], ids: [], cats: ["TextEditor"] },
+        { words: ["juegos", "games", "my games", "game library", "mis juegos", "foton", "biblioteca", "biblioteca de juegos"], ids: ["foton", "quantum-foton"], cats: [] },
+        { words: ["editor de texto", "text editor", "notes", "bloc de notas", "notepad", "notas", "editor", "block de notas"], ids: [], cats: ["TextEditor"] },
         { words: ["calculadora"], ids: [], cats: ["Calculator"] },
         { words: ["drivers", "driver", "controladores", "driver de nvidia", "drivers de nvidia", "driver de la grafica"], ids: ["quantum-drivers"], cats: [] },
-        { words: ["ayuda", "ayuda y sugerencias", "sugerencias", "reportar un problema"], ids: ["quantum-ayuda"], cats: [] },
-        { words: ["cronos", "maquina del tiempo", "restaurar", "restaurar el sistema", "punto de restauracion",
+        { words: ["ayuda", "help and feedback", "feedback", "ayuda y sugerencias", "sugerencias", "reportar un problema"], ids: ["quantum-ayuda"], cats: [] },
+        { words: ["cronos", "time machine", "restore", "system restore", "maquina del tiempo", "restaurar", "restaurar el sistema", "punto de restauracion",
                   "puntos de restauracion", "volver atras", "copias de seguridad"], ids: ["quantum-cronos"], cats: [] },
-        { words: ["administrador de tareas", "monitor del sistema", "task manager", "monitor", "procesos"], ids: [], cats: ["Monitor"] },
-        { words: ["reproductor de musica", "musica", "spotify"], ids: [], cats: ["Music"] },
-        { words: ["reproductor de video", "reproductor de videos", "reproductor", "peliculas", "vlc"], ids: [], cats: ["Video", "Player"] },
-        { words: ["visor de imagenes", "visor de fotos", "fotos", "galeria"], ids: [], cats: ["Viewer"] },
+        { words: ["administrador de tareas", "system monitor", "processes", "monitor del sistema", "task manager", "monitor", "procesos"], ids: [], cats: ["Monitor"] },
+        { words: ["reproductor de musica", "music player", "music", "musica", "spotify"], ids: [], cats: ["Music"] },
+        { words: ["reproductor de video", "video player", "movies", "reproductor de videos", "reproductor", "peliculas", "vlc"], ids: [], cats: ["Video", "Player"] },
+        { words: ["visor de imagenes", "image viewer", "photo viewer", "photos", "gallery", "visor de fotos", "fotos", "galeria"], ids: [], cats: ["Viewer"] },
     ]
     // páginas web que la gente abre como si fueran apps
     readonly property var sites: ({
@@ -144,13 +150,13 @@ Singleton {
         "google drive": "https://drive.google.com", "canva": "https://www.canva.com", "classroom": "https://classroom.google.com"
     })
     readonly property var installAliases: ({
-        "obs": ["obs studio", ""], "roblox": ["sober", "Roblox en Linux funciona con Sober."],
-        "word": ["libreoffice", "En Linux se usa LibreOffice: es gratis y abre tus archivos de Word, Excel y PowerPoint."],
-        "excel": ["libreoffice", "En Linux se usa LibreOffice: es gratis y abre tus archivos de Word, Excel y PowerPoint."],
-        "powerpoint": ["libreoffice", "En Linux se usa LibreOffice: es gratis y abre tus archivos de Word, Excel y PowerPoint."],
-        "office": ["libreoffice", "En Linux se usa LibreOffice: es gratis y abre tus archivos de Word, Excel y PowerPoint."],
-        "photoshop": ["gimp", "Photoshop no existe para Linux; GIMP es la alternativa gratis más parecida."],
-        "whatsapp": ["zapzap", "WhatsApp no tiene app para Linux; ZapZap es una muy buena para usarlo."],
+        "obs": ["obs studio", ""], "roblox": ["sober", I18n.t("Roblox en Linux funciona con Sober.")],
+        "word": ["libreoffice", I18n.t("En Linux se usa LibreOffice: es gratis y abre tus archivos de Word, Excel y PowerPoint.")],
+        "excel": ["libreoffice", I18n.t("En Linux se usa LibreOffice: es gratis y abre tus archivos de Word, Excel y PowerPoint.")],
+        "powerpoint": ["libreoffice", I18n.t("En Linux se usa LibreOffice: es gratis y abre tus archivos de Word, Excel y PowerPoint.")],
+        "office": ["libreoffice", I18n.t("En Linux se usa LibreOffice: es gratis y abre tus archivos de Word, Excel y PowerPoint.")],
+        "photoshop": ["gimp", I18n.t("Photoshop no existe para Linux; GIMP es la alternativa gratis más parecida.")],
+        "whatsapp": ["zapzap", I18n.t("WhatsApp no tiene app para Linux; ZapZap es una muy buena para usarlo.")],
         "chrome": ["google chrome", ""], "vs code": ["visual studio code", ""], "vscode": ["visual studio code", ""]
     })
     readonly property var folders: ({
@@ -159,155 +165,205 @@ Singleton {
     })
 
     // Devuelve true si lo entendió (y ya respondió)
+    // Si Quantum está en otro idioma, los pedidos más comunes en inglés se pasan a la forma en español que
+    // entienden las reglas de abajo: «open Firefox» → «abre firefox», «volume to 40» → «volumen al 40».
+    function fromEnglish(t: string): string {
+        if (I18n.lang === "es") return t;
+        t = t.replace(/^(hey |hi |ok |okay )?(quarki )?(can you |could you |would you |please |i want you to |i want to |i need to |help me )+/, "")
+             .replace(/ (please|thanks|now|for me|quarki)$/, "");
+        const R = [
+            [/^(hi|hello|hey|hey there|yo|good (morning|afternoon|evening)|whats up|how are you)$/, "hola"],
+            [/^(thanks|thank you|thanks a lot|thx|great|perfect|awesome|cool|nice|ok|okay)$/, "gracias"],
+            [/^(who are you|what are you|whats your name|what is your name)$/, "quien eres"],
+            [/^(help|what can you do|what can i ask you)$/, "ayuda"],
+            [/^(unmute|turn (the )?sound (back )?on)$/, "quita el silencio"],
+            [/^(mute|silence|turn (the )?sound off)$/, "silencia"],
+            [/^(set )?(the )?volume (to |at )?(\d{1,3})( percent)?$/, "volumen al $4"],
+            [/^(turn (it |the volume )?up|turn up the volume|volume up|louder|raise (the )?volume)$/, "sube el volumen"],
+            [/^(turn (it |the volume )?down|turn down the volume|volume down|quieter|lower (the )?volume)$/, "baja el volumen"],
+            [/^(set )?(the )?brightness (to |at )?(\d{1,3})( percent)?$/, "brillo al $4"],
+            [/^(brightness up|brighter|raise (the )?brightness)$/, "sube el brillo"],
+            [/^(brightness down|dimmer|lower (the )?brightness)$/, "baja el brillo"],
+            [/^(turn on |enable |switch to )?dark (mode|theme)$/, "modo oscuro"],
+            [/^(turn on |enable |switch to )?light (mode|theme)$/, "modo claro"],
+            [/^(turn off|disable|exit|stop|quit) game mode$/, "desactiva el modo juego"],
+            [/^(turn on |enable |start )?game mode$/, "activa el modo juego"],
+            [/^(turn on |enable )?night light$/, "luz nocturna"],
+            [/^(change|switch|new) (the |my )?(wallpaper|background)$/, "cambia el fondo"],
+            [/^(check for |look for |install )?updates?$|^update( (the )?(pc|computer|system))?$/, "busca actualizaciones"],
+            [/^(take a )?screenshot$/, "toma una captura"],
+            [/^lock( the)?( pc| screen| computer)?$/, "bloquea el pc"],
+            [/^(shut ?down|power off|turn off)( the)?( pc| computer)?$/, "apaga el pc"],
+            [/^(restart|reboot)( the)?( pc| computer)?$/, "reinicia el pc"],
+            [/^(sleep|suspend)( the)?( pc| computer)?$/, "suspende el pc"],
+            [/^(log out|sign out|logout)$/, "cierra sesion"],
+            [/^(what time is it|time)$/, "que hora es"],
+            [/^(what day is (it|today)|whats the date|date)$/, "que dia es"],
+            [/^(battery|how much battery( do i have)?)$/, "bateria"],
+            [/^(personalize|customize)( my desktop)?$/, "personalizar"],
+            [/^(wi ?fi|internet|connect to (the )?(wi ?fi|internet))$/, "wifi"],
+            [/^(report a (problem|bug)|something (is broken|isnt working))$/, "tengo un problema"],
+            [/^(what|which|my|show( me)?( my)?) games( do i have)?$/, "mis juegos"],
+            [/^(what|which|my|show( me)?( my)?) apps( do i have)?$/, "mis apps"],
+            [/^(uninstall|remove|delete) /, "desinstala "],
+            [/^(install|get|download) /, "instala "],
+            [/^(open|launch|start|run|play) /, "abre "],
+            [/^(search( for)?|look up|google) /, "busca "],
+        ];
+        const F = { downloads: "descargas", documents: "documentos", pictures: "imagenes", photos: "fotos", music: "musica", videos: "videos", desktop: "escritorio" };
+        const f = t.match(/^(?:open|show( me)?|go to) (?:my |the )?(downloads|documents|pictures|photos|music|videos|desktop)( folder)?$/);
+        if (f) return "abre mis " + F[f[2]];
+        if (/^(?:open|show( me)?|go to) (?:my )?(home|home folder|personal folder)$/.test(t)) return "abre mi carpeta personal";
+        for (const [re, es] of R) if (re.test(t)) return t.replace(re, es);
+        return t;
+    }
+
     function handle(raw: string): bool {
-        const t = clean(raw);
+        const t = fromEnglish(clean(raw));
         let m;
-        if (!t) { say(pick(["¿Sí? Aquí estoy.", "Dime, te escucho."])); return true; }
+        if (!t) { say(pick([I18n.t("¿Sí? Aquí estoy."), I18n.t("Dime, te escucho.")])); return true; }
 
         // --------------------------------------------------- conversación corta
         if (/^(hola|holi|holaa+|buenas|buenos dias|buenas tardes|buenas noches|hey|que tal|como estas|como andas|que onda)$/.test(t)) {
-            say(pick([hello() + ". ¿En qué te ayudo?", "Hola. Aquí estoy, ¿qué necesitas?", hello() + ". Dime qué hacemos."]));
+            say(pick([hello() + I18n.t(". ¿En qué te ayudo?"), I18n.t("Hola. Aquí estoy, ¿qué necesitas?"), hello() + I18n.t(". Dime qué hacemos.")]));
             return true;
         }
         if (/^(gracias|muchas gracias|mil gracias|grax|genial|perfecto|excelente|buenisimo|bien|ok|okay|vale|listo|eres el mejor|te quiero)$/.test(t)) {
-            say(pick(["De nada. Aquí estaré si me necesitas.", "Para eso estoy.", "Cuando quieras.", "Con gusto."]));
+            say(pick([I18n.t("De nada. Aquí estaré si me necesitas."), I18n.t("Para eso estoy."), I18n.t("Cuando quieras."), I18n.t("Con gusto.")]));
             celebrate();
             return true;
         }
         // un guiño para quien hizo Quantum: su personaje favorito
         if (/\b(beatrice|betty|beako|beatriz)\b/.test(t)) {
-            say(pick(["¿Beatrice? Es la favorita de quien creó Quantum. Por eso aquí todo se despide con un «…supongo».",
-                      "Betty no está aquí, pero dejó un guiño en el menú de apagado… supongo.",
-                      "¿Beako? Una guardiana de biblioteca con dos coletas y moños rosados. Le debemos más de una idea… supongo."]));
+            say(pick([I18n.t("¿Beatrice? Es la favorita de quien creó Quantum. Por eso aquí todo se despide con un «…supongo»."),
+                      I18n.t("Betty no está aquí, pero dejó un guiño en el menú de apagado… supongo."),
+                      I18n.t("¿Beako? Una guardiana de biblioteca con dos coletas y moños rosados. Le debemos más de una idea… supongo.")]));
             celebrate();
             return true;
         }
         if (/(quien eres|como te llamas|que eres|tu nombre)/.test(t)) {
-            say("Soy **Quarki**, el asistente de Quantum. Vivo en tu barra de tareas: me duermo cuando no me usas y despierto cuando me necesitas. Puedo abrir e instalar apps y juegos, cambiar ajustes y responder tus dudas.");
+            say(I18n.t("Soy **Quarki**, el asistente de Quantum. Vivo en tu barra de tareas: me duermo cuando no me usas y despierto cuando me necesitas. Puedo abrir e instalar apps y juegos, cambiar ajustes y responder tus dudas."));
             return true;
         }
         if (/^(ayuda|help|que puedes hacer|que sabes hacer|que haces|como funcionas|que te puedo pedir)/.test(t)) {
-            say("Puedo hacer cosas por ti. Prueba con:\n\n" +
-                "- «Abre Firefox» o «abre mis descargas»\n- «Instálame Minecraft» o «desinstala Discord»\n" +
-                "- «Sube el volumen», «brillo al 60», «modo oscuro»\n- «Activa el modo juego» o «cambia el fondo»\n" +
-                "- «Busca actualizaciones», «toma una captura», «bloquea el PC»\n\n" +
-                (Ai.status === "ready" ? "Y puedes preguntarme lo que quieras sobre Quantum o tu PC." : "Para conversar de cualquier tema, instala mi IA desde el botón de abajo."));
+            say(I18n.t("Puedo hacer cosas por ti. Prueba con:\n\n- «Abre Firefox» o «abre mis descargas»\n- «Instálame Minecraft» o «desinstala Discord»\n- «Sube el volumen», «brillo al 60», «modo oscuro»\n- «Activa el modo juego» o «cambia el fondo»\n- «Busca actualizaciones», «toma una captura», «bloquea el PC»\n\n") +
+                (Ai.status === "ready" ? I18n.t("Y puedes preguntarme lo que quieras sobre Quantum o tu PC.") : I18n.t("Para conversar de cualquier tema, instala mi IA desde el botón de abajo.")));
             return true;
         }
 
         // ------------------------------------------------------------- sonido
         if (/(silencia|mutea|quita el (sonido|audio)|sin (sonido|audio)|^mute$|^silencio$)/.test(t)) {
             if (Audio.sink?.audio) Audio.sink.audio.muted = true;
-            say("Listo, sin sonido."); return true;
+            say(I18n.t("Listo, sin sonido.")); return true;
         }
         if (/(activa|pon|devuelve|vuelve) el (sonido|audio)|quita el silencio|desmutea|desilencia/.test(t)) {
             if (Audio.sink?.audio) Audio.sink.audio.muted = false;
-            say("Sonido de vuelta, al " + Math.round(Audio.volume * 100) + " %."); return true;
+            say(I18n.t("Sonido de vuelta, al ") + Math.round(Audio.volume * 100) + " %."); return true;
         }
         if ((m = t.match(/(?:volumen|sonido)\s+(?:al|a|en)?\s*(\d{1,3})/)) || (m = t.match(/(\d{1,3})\s*(?:%|por ciento)?\s+de\s+(?:volumen|sonido)/))) {
             Audio.setVolume(Math.min(100, +m[1]) / 100);
-            say("Volumen al " + Math.min(100, +m[1]) + " %."); return true;
+            say(I18n.t("Volumen al ") + Math.min(100, +m[1]) + " %."); return true;
         }
         if (/(sube|subir|subas|aumenta|aumentar|mas) (el |un poco el |un poco )?(volumen|sonido)|mas fuerte|subele/.test(t)) {
             Audio.setVolume(Audio.volume + (/mucho|harto/.test(t) ? 0.25 : 0.1));
-            say("Subí el volumen al " + Math.round(Audio.volume * 100) + " %."); return true;
+            say(I18n.t("Subí el volumen al ") + Math.round(Audio.volume * 100) + " %."); return true;
         }
         if (/(baja|bajar|bajes|disminuye|menos) (el |un poco el |un poco )?(volumen|sonido)|mas bajo|mas despacio|bajale/.test(t)) {
             Audio.setVolume(Audio.volume - (/mucho|harto/.test(t) ? 0.25 : 0.1));
-            say("Bajé el volumen al " + Math.round(Audio.volume * 100) + " %."); return true;
+            say(I18n.t("Bajé el volumen al ") + Math.round(Audio.volume * 100) + " %."); return true;
         }
 
         // -------------------------------------------------------------- brillo
         if (/brillo/.test(t)) {
-            if (!Brightness.available) { say("Esta pantalla no deja cambiar el brillo desde el PC; usa los botones del monitor."); return true; }
+            if (!Brightness.available) { say(I18n.t("Esta pantalla no deja cambiar el brillo desde el PC; usa los botones del monitor.")); return true; }
             if ((m = t.match(/brillo\s+(?:al|a|en)?\s*(\d{1,3})/))) Brightness.set(Math.min(100, +m[1]) / 100);
             else if (/(sube|subir|subas|aumenta|mas)/.test(t)) Brightness.step(/mucho/.test(t) ? 0.25 : 0.1);
             else if (/(baja|bajar|bajes|disminuye|menos)/.test(t)) Brightness.step(/mucho/.test(t) ? -0.25 : -0.1);
-            else { say("El brillo está al " + Math.round(Brightness.value * 100) + " %. Dime «sube el brillo» o «brillo al 70»."); return true; }
-            say("Brillo al " + Math.round(Brightness.value * 100) + " %."); return true;
+            else { say(I18n.t("El brillo está al ") + Math.round(Brightness.value * 100) + I18n.t(" %. Dime «sube el brillo» o «brillo al 70».")); return true; }
+            say(I18n.t("Brillo al ") + Math.round(Brightness.value * 100) + " %."); return true;
         }
 
         // ------------------------------------------------------------ aspecto
         if (/(modo|tema) oscuro|pon(lo|me)? oscuro|oscurece/.test(t)) {
-            Settings.set("appearance", "mode", "dark"); say("Listo, modo oscuro."); celebrate(); return true;
+            Settings.set("appearance", "mode", "dark"); say(I18n.t("Listo, modo oscuro.")); celebrate(); return true;
         }
         if (/(modo|tema) claro|pon(lo|me)? claro/.test(t)) {
-            Settings.set("appearance", "mode", "light"); say("Listo, modo claro."); celebrate(); return true;
+            Settings.set("appearance", "mode", "light"); say(I18n.t("Listo, modo claro.")); celebrate(); return true;
         }
         if (/modo juego/.test(t)) {
             const off = /(desactiva|desactivar|desactives|apaga|apagar|quita|quitar|sal|salir|termina)/.test(t);
             Shell.setGameMode(!off);
-            say(off ? "Modo juego desactivado." : "Modo juego activado: el PC le da toda la potencia a tus juegos y silencia las notificaciones. Que te vaya bien.");
+            say(off ? "Modo juego desactivado." : I18n.t("Modo juego activado: el PC le da toda la potencia a tus juegos y silencia las notificaciones. Que te vaya bien."));
             celebrate(); return true;
         }
         if (/luz nocturna|filtro de luz azul|luz azul/.test(t)) {
             const off = /(desactiva|apaga|quita)/.test(t);
             if (Settings.display.nightLight === off) Shell.toggleNightLight();
-            say(off ? "Luz nocturna apagada." : "Luz nocturna encendida: la pantalla queda más cálida para tus ojos."); return true;
+            say(off ? "Luz nocturna apagada." : I18n.t("Luz nocturna encendida: la pantalla queda más cálida para tus ojos.")); return true;
         }
         if (/(cambia|cambiar|cambies|pon|ponme|otro|nuevo|elegir|elige) (el |un |de |mi )?fondo|fondo de pantalla|fondo animado/.test(t)) {
-            say("Te abro los fondos: elige el que más te guste.");
+            say(I18n.t("Te abro los fondos: elige el que más te guste."));
             later(() => { Shell.aiOpen = false; Shell.toggleWallpapers(); }); return true;
         }
         if (/^personaliza|personalizar|cambiar (el )?estilo|cambia (el )?estilo|estilo del escritorio/.test(t)) {
-            say("Te abro Personalizar."); later(() => { Shell.aiOpen = false; Shell.personalize(); }); return true;
+            say(I18n.t("Te abro Personalizar.")); later(() => { Shell.aiOpen = false; Shell.personalize(); }); return true;
         }
         if (/^(wifi|wi fi|internet|red)$|conecta(rme)? (a|al) (wifi|internet|red)|(abre|ver) (el )?wifi/.test(t)) {
-            say("Te muestro las redes."); later(() => { Shell.aiOpen = false; Shell.openWifi(); }); return true;
+            say(I18n.t("Te muestro las redes.")); later(() => { Shell.aiOpen = false; Shell.openWifi(); }); return true;
         }
 
         // ------------------------------------------------------- sistema
         if (/actualiza|actualizar|actualizaciones|actualices|update/.test(t)) {
             if (Updates.count > 0) {
-                say("Hay " + Updates.count + (Updates.count === 1 ? " actualización" : " actualizaciones") + ". Te abro la ventana para instalarlas.");
+                say(I18n.t("Hay ") + Updates.count + (Updates.count === 1 ? I18n.t(" actualización") : I18n.t(" actualizaciones")) + I18n.t(". Te abro la ventana para instalarlas."));
                 later(() => { Shell.aiOpen = false; Updates.update(); });
             } else {
                 Updates.check();
-                say("Revisé y tienes todo al día. Si aparece algo nuevo, te aviso en la barra.");
+                say(I18n.t("Revisé y tienes todo al día. Si aparece algo nuevo, te aviso en la barra."));
             }
             return true;
         }
         if (/captura|pantallazo|screenshot|foto (a|de) la pantalla/.test(t)) {
             const region = /(parte|recorte|recortar|zona|seleccion)/.test(t);
-            say(region ? "Elige con el mouse la parte que quieres capturar." : "Listo, tomo la captura.");
+            say(region ? I18n.t("Elige con el mouse la parte que quieres capturar.") : I18n.t("Listo, tomo la captura."));
             later(() => { Shell.aiOpen = false; Quickshell.execDetached(["sh", "-c", "sleep 0.5; quantum-screenshot " + (region ? "region" : "screen")]); });
             return true;
         }
         if (/^(bloquea|bloquear|bloquees)( el| la)?( pc| pantalla| computador| sesion)?$/.test(t)) {
-            say("Bloqueando…"); later(() => { Shell.aiOpen = false; Shell.lock(); }); return true;
+            say(I18n.t("Bloqueando…")); later(() => { Shell.aiOpen = false; Shell.lock(); }); return true;
         }
         if (/(apaga|apagar|apagues)( el| la)? (pc|computador|computadora|equipo|maquina|compu)|^apagar$|^apaga$/.test(t)) {
-            say("¿Apago el PC? Guarda tus cosas antes.", { type: "power", action: "poweroff", status: "ask" }); return true;
+            say(I18n.t("¿Apago el PC? Guarda tus cosas antes."), { type: "power", action: "poweroff", status: "ask" }); return true;
         }
         if (/(reinicia|reiniciar|reinicies)( el| la)?( pc| computador| computadora| equipo| maquina| compu)?$/.test(t)) {
-            say("¿Reinicio el PC? Guarda tus cosas antes.", { type: "power", action: "reboot", status: "ask" }); return true;
+            say(I18n.t("¿Reinicio el PC? Guarda tus cosas antes."), { type: "power", action: "reboot", status: "ask" }); return true;
         }
         if (/(suspende|suspender|suspendas|a dormir|duerme el pc)/.test(t)) {
-            say("¿Suspendo el PC? Se despierta al mover el mouse o tocar una tecla.", { type: "power", action: "suspend", status: "ask" }); return true;
+            say(I18n.t("¿Suspendo el PC? Se despierta al mover el mouse o tocar una tecla."), { type: "power", action: "suspend", status: "ask" }); return true;
         }
         if (/cierra(r)? (la )?sesion|cerrar sesion/.test(t)) {
-            say("Te abro el menú de apagado."); later(() => { Shell.aiOpen = false; Shell.toggleSession(); }); return true;
+            say(I18n.t("Te abro el menú de apagado.")); later(() => { Shell.aiOpen = false; Shell.toggleSession(); }); return true;
         }
 
         // ------------------------------------------------------- preguntas rápidas
         if (/que hora (es|son)|^hora$/.test(t)) {
-            say("Son las " + Qt.formatTime(new Date(), "HH:mm") + "."); return true;
+            say(I18n.t("Son las ") + Qt.formatTime(new Date(), "HH:mm") + "."); return true;
         }
         if (/que (dia|fecha) es|^fecha$|en que dia estamos/.test(t)) {
-            say("Hoy es " + Qt.locale("es_CL").toString(new Date(), "dddd d 'de' MMMM 'de' yyyy") + "."); return true;
+            say(I18n.t("Hoy es ") + I18n.qlocale.toString(new Date(), I18n.t("dddd d 'de' MMMM 'de' yyyy")) + "."); return true;
         }
         if (/bateria/.test(t) && !/instal/.test(t)) {
             const b = UPower.displayDevice;
-            if (!b?.isLaptopBattery) { say("Este PC no tiene batería: va enchufado a la corriente."); return true; }
-            say("La batería está al " + Math.round(b.percentage * 100) + " %" + (b.state === UPowerDeviceState.Charging ? " y cargando." : "."));
+            if (!b?.isLaptopBattery) { say(I18n.t("Este PC no tiene batería: va enchufado a la corriente.")); return true; }
+            say(I18n.t("La batería está al ") + Math.round(b.percentage * 100) + " %" + (b.state === UPowerDeviceState.Charging ? " y cargando." : "."));
             return true;
         }
 
         // ------------------------------------------------------- ayuda y sugerencias
         if (/(reportar|reporta|reporto|avisar|contar).*(problema|error|falla|bug)|algo (no funciona|anda mal|fallo)|tengo un problema|enviar? (una )?(sugerencia|idea)|tengo una (idea|sugerencia)|quiero (sugerir|proponer)/.test(t)) {
             const idea = /(sugerencia|idea|sugerir|proponer)/.test(t);
-            say(idea ? "Me encanta que tengas ideas. Te abro el formulario: lo lee directamente quien hace Quantum."
-                     : "Te abro «Ayuda y sugerencias». Cuéntanos qué pasó y lo revisamos.");
+            say(idea ? I18n.t("Me encanta que tengas ideas. Te abro el formulario: lo lee directamente quien hace Quantum.")
+                     : I18n.t("Te abro «Ayuda y sugerencias». Cuéntanos qué pasó y lo revisamos."));
             Quickshell.execDetached(["quantum-ayuda", idea ? "--sugerencia" : "--problema"]);
             later(() => { Shell.aiOpen = false; });
             return true;
@@ -319,7 +375,7 @@ Singleton {
         }
         if (/(cuantas|cuales|que|mis)( mis)? (apps|aplicaciones|programas)|(apps|aplicaciones|programas) (tengo|tenemos|hay|instalad)/.test(t)) {
             const n = Apps.all.length;
-            say("Tienes **" + n + "** apps instaladas. Las ves todas en el menú de Inicio (Super + Espacio), y en Quantum Store encuentras más.");
+            say(I18n.t("Tienes **") + n + I18n.t("** apps instaladas. Las ves todas en el menú de Inicio (Super + Espacio), y en Quantum Store encuentras más."));
             return true;
         }
 
@@ -327,7 +383,7 @@ Singleton {
         if ((m = t.match(/^(?:abre|abrir|abreme|abras|muestra|muestrame|ve a|ir a|entra a)\s+(?:la carpeta (?:de )?|mis |la de |las |los |el )?(descargas|documentos|imagenes|fotos|musica|videos|escritorio|carpeta personal|inicio|home)$/))) {
             const key = folders[m[1]];
             Quickshell.execDetached(["sh", "-c", key ? "xdg-open \"$(xdg-user-dir " + key + ")\"" : "xdg-open \"$HOME\""]);
-            say("Listo, abrí " + (key ? "tus " + m[1] : "tu carpeta personal") + "."); celebrate(); return true;
+            say(I18n.t("Listo, abrí ") + (key ? I18n.t("tus ") + I18n.t(m[1]) : I18n.t("tu carpeta personal")) + "."); celebrate(); return true;
         }
 
         // ---------------------------------------------------- buscar en internet
@@ -378,7 +434,7 @@ Singleton {
         } else {
             Qt.openUrlExternally(url);
         }
-        say("Busqué «" + sq.q + "» en " + (sq.site === "youtube" ? "YouTube" : "Google") + (app ? " con **" + app.name + "**." : "."));
+        say(I18n.t("Busqué «") + sq.q + I18n.t("» en ") + (sq.site === "youtube" ? "YouTube" : I18n.t("Google")) + (app ? I18n.t(" con **") + app.name + "**." : "."));
         celebrate();
         later(() => { Shell.aiOpen = false; });
     }
@@ -412,11 +468,11 @@ Singleton {
         return null;
     }
     function openApp(q: string): void {
-        if (!q) { say("¿Qué quieres que abra?"); return; }
+        if (!q) { say(I18n.t("¿Qué quieres que abra?")); return; }
         const app = findApp(q);
         if (app) {
             Apps.launch(app);
-            say(pick(["Listo, abrí **" + app.name + "**.", "Abriendo **" + app.name + "**.", "Ahí va **" + app.name + "**."]));
+            say(pick([I18n.t("Listo, abrí **") + app.name + "**.", I18n.t("Abriendo **") + app.name + "**.", I18n.t("Ahí va **") + app.name + "**."]));
             celebrate();
             later(() => { Shell.aiOpen = false; });     // como el menú de Inicio: se aparta
             return;
@@ -425,7 +481,7 @@ Singleton {
         const g = findGame(q);
         if (g) {
             Quickshell.execDetached(g.launch);
-            say("Abriendo **" + g.name + "**. Que lo disfrutes.");
+            say(I18n.t("Abriendo **") + g.name + I18n.t("**. Que lo disfrutes."));
             celebrate();
             later(() => { Shell.aiOpen = false; });
             return;
@@ -439,7 +495,7 @@ Singleton {
             later(() => { Shell.aiOpen = false; });
             return;
         }
-        say("No tienes **" + q + "** instalado. Lo busco en la Store…");
+        say(I18n.t("No tienes **") + q + I18n.t("** instalado. Lo busco en la Store…"));
         installApp(q, true);
     }
     function openId(ids: var): void {
@@ -475,15 +531,15 @@ Singleton {
     }
     function answerGames(): void {
         if (gamesProc.running || !gamesAt) { gamesPending = true; refreshGames(); return; }
-        const fotonCard = { type: "app", id: ["foton", "quantum-foton"], label: "Abrir Fotón", icon: "sports_esports" };
+        const fotonCard = { type: "app", id: ["foton", "quantum-foton"], label: I18n.t("Abrir Fotón"), icon: "sports_esports" };
         const n = games.length;
         if (!n) {
-            say("Todavía no encontré juegos instalados. Puedes instalarlos desde Steam o desde la tienda de Fotón.", fotonCard);
+            say(I18n.t("Todavía no encontré juegos instalados. Puedes instalarlos desde Steam o desde la tienda de Fotón."), fotonCard);
             return;
         }
         const names = games.slice(0, 5).map(g => g.name);
-        say("Tienes **" + n + "** " + (n === 1 ? "juego" : "juegos") + ": " + names.join(", ") +
-            (n > 5 ? " y " + (n - 5) + " más." : ".") + " Los ves todos en Fotón.", fotonCard);
+        say(I18n.t("Tienes **") + n + "** " + (n === 1 ? "juego" : "juegos") + ": " + names.join(", ") +
+            (n > 5 ? I18n.t(" y ") + (n - 5) + I18n.t(" más.") : ".") + I18n.t(" Los ves todos en Fotón."), fotonCard);
     }
 
     // --------------------------------------------------------------- instalar
@@ -493,12 +549,12 @@ Singleton {
     property string searchQuery: ""
 
     function installApp(q: string, quiet: bool): void {
-        if (!q) { say("¿Qué quieres que instale?"); return; }
-        if (searchProc.running) { say("Dame un segundo, sigo buscando lo anterior."); return; }
+        if (!q) { say(I18n.t("¿Qué quieres que instale?")); return; }
+        if (searchProc.running) { say(I18n.t("Dame un segundo, sigo buscando lo anterior.")); return; }
         const alias = installAliases[q];
         if (alias && alias[1]) say(alias[1]);
         searchQuery = q;
-        searchMsg = say(quiet ? "" : "Buscando **" + q + "**…", { type: "loading" });
+        searchMsg = say(quiet ? "" : I18n.t("Buscando **") + q + "**…", { type: "loading" });
         searchProc.command = helper.concat(["search", alias ? alias[0] : q]);
         searchProc.running = true;
     }
@@ -510,39 +566,39 @@ Singleton {
                 try { items = JSON.parse(text); } catch (e) {}
                 const q = root.searchQuery;
                 if (!items.length) {
-                    root.patch(root.searchMsg, { text: "No encontré **" + q + "** en la Store. Si es un juego de Steam, búscalo ahí:",
+                    root.patch(root.searchMsg, { text: I18n.t("No encontré **") + q + I18n.t("** en la Store. Si es un juego de Steam, búscalo ahí:"),
                                                  card: { type: "steam", query: q } });
                     return;
                 }
                 const best = items[0];
                 if (best.weak) {
-                    root.patch(root.searchMsg, { text: "No encontré exactamente **" + q + "**. ¿Es alguno de estos?",
+                    root.patch(root.searchMsg, { text: I18n.t("No encontré exactamente **") + q + I18n.t("**. ¿Es alguno de estos?"),
                                                  card: { type: "choices", items: items.slice(0, 3), query: q } });
                     return;
                 }
                 if (best.installed) {
-                    root.patch(root.searchMsg, { text: "**" + best.name + "** ya está instalado.", card: { type: "installed", item: best } });
+                    root.patch(root.searchMsg, { text: "**" + best.name + I18n.t("** ya está instalado."), card: { type: "installed", item: best } });
                     return;
                 }
-                root.patch(root.searchMsg, { text: "Encontré **" + best.name + "**. ¿Lo instalo?",
+                root.patch(root.searchMsg, { text: I18n.t("Encontré **") + best.name + I18n.t("**. ¿Lo instalo?"),
                                              card: { type: "install", status: "ask", item: best, alts: items.slice(1, 3) } });
             }
         }
     }
     // elegir una de las alternativas: la tarjeta pasa a pedir confirmación
     function chooseItem(msgId: int, item: var): void {
-        if (item.installed) { patch(msgId, { text: "**" + item.name + "** ya está instalado.", card: { type: "installed", item: item } }); return; }
-        patch(msgId, { text: "¿Instalo **" + item.name + "**?", card: { type: "install", status: "ask", item: item, alts: [] } });
+        if (item.installed) { patch(msgId, { text: "**" + item.name + I18n.t("** ya está instalado."), card: { type: "installed", item: item } }); return; }
+        patch(msgId, { text: I18n.t("¿Instalo **") + item.name + "**?", card: { type: "install", status: "ask", item: item, alts: [] } });
     }
 
     // ------------------------------------------------------------- desinstalar
     property int ownerMsg: 0
     property string ownerName: ""
     function removeApp(q: string): void {
-        if (!q) { say("¿Qué quieres que desinstale?"); return; }
+        if (!q) { say(I18n.t("¿Qué quieres que desinstale?")); return; }
         const app = findApp(q);
-        if (!app) { say("No encontré **" + q + "** entre tus apps. Revisa cómo se llama en el menú de Inicio."); return; }
-        if (ownerProc.running) { say("Dame un segundo."); return; }
+        if (!app) { say(I18n.t("No encontré **") + q + I18n.t("** entre tus apps. Revisa cómo se llama en el menú de Inicio.")); return; }
+        if (ownerProc.running) { say(I18n.t("Dame un segundo.")); return; }
         ownerName = app.name;
         ownerMsg = say("", { type: "loading" });
         ownerProc.command = helper.concat(["owner", app.id]);
@@ -556,12 +612,12 @@ Singleton {
                 try { r = JSON.parse(text); } catch (e) { r = { error: "x" }; }
                 const name = root.ownerName;
                 if (r.error === "protected") {
-                    root.patch(root.ownerMsg, { text: "**" + name + "** es parte de Quantum y lo necesitas para que el escritorio funcione, así que no lo voy a desinstalar.", card: null });
+                    root.patch(root.ownerMsg, { text: "**" + name + I18n.t("** es parte de Quantum y lo necesitas para que el escritorio funcione, así que no lo voy a desinstalar."), card: null });
                 } else if (r.error) {
-                    root.patch(root.ownerMsg, { text: "No pude saber cómo se instaló **" + name + "**. Puedes quitarlo desde Quantum Store.", card: { type: "store" } });
+                    root.patch(root.ownerMsg, { text: I18n.t("No pude saber cómo se instaló **") + name + I18n.t("**. Puedes quitarlo desde Quantum Store."), card: { type: "store" } });
                 } else {
                     r.name = name;
-                    root.patch(root.ownerMsg, { text: "¿Desinstalo **" + name + "**?" + (r.requiredBy?.length ? " Ojo: otras cosas lo usan (" + r.requiredBy.join(", ") + ")." : ""),
+                    root.patch(root.ownerMsg, { text: I18n.t("¿Desinstalo **") + name + "**?" + (r.requiredBy?.length ? I18n.t(" Ojo: otras cosas lo usan (") + r.requiredBy.join(", ") + ")." : ""),
                                                 card: { type: "remove", status: "ask", item: r } });
                 }
             }
@@ -585,7 +641,7 @@ Singleton {
             return;
         }
         if (c.type !== "install" && c.type !== "remove") return;
-        if (jobProc.running) { say("Estoy terminando con " + jobName + ". Cuando acabe, lo hago."); return; }
+        if (jobProc.running) { say(I18n.t("Estoy terminando con ") + jobName + I18n.t(". Cuando acabe, lo hago.")); return; }
         jobMsg = msgId;
         jobKind = c.type;
         jobItem = c.item;
@@ -598,7 +654,7 @@ Singleton {
     }
     function cancel(msgId: int): void {
         patchCard(msgId, { status: "cancelled" });
-        say(pick(["Está bien, no hago nada.", "Ok, lo dejamos así.", "Cancelado."]));
+        say(pick([I18n.t("Está bien, no hago nada."), I18n.t("Ok, lo dejamos así."), I18n.t("Cancelado.")]));
     }
     Process {
         id: jobProc
@@ -608,31 +664,31 @@ Singleton {
             const item = root.jobItem, name = root.jobName, inst = root.jobKind === "install";
             if (code === 0) {
                 root.patchCard(root.jobMsg, { status: "done" });
-                root.say(inst ? "Listo, **" + name + "** ya está instalado." : "Listo, desinstalé **" + name + "**.");
+                root.say(inst ? I18n.t("Listo, **") + name + I18n.t("** ya está instalado.") : I18n.t("Listo, desinstalé **") + name + "**.");
                 root.celebrate();
                 Sounds.play("notification");
             } else if (code === 126 || code === 127) {
                 // pkexec: se cerró la ventana de la contraseña
                 root.patchCard(root.jobMsg, { status: "ask" });
-                root.say("No escribiste la contraseña, así que no hice nada. Cuando quieras, vuelve a apretar el botón.");
+                root.say(I18n.t("No escribiste la contraseña, así que no hice nada. Cuando quieras, vuelve a apretar el botón."));
             } else {
                 root.patchCard(root.jobMsg, { status: "error" });
-                root.say(inst ? "No pude instalar **" + name + "**. Revisa tu internet e inténtalo de nuevo, o búscalo en Quantum Store."
-                              : "No pude desinstalar **" + name + "**. Inténtalo desde Quantum Store.", { type: "store" });
+                root.say(inst ? I18n.t("No pude instalar **") + name + I18n.t("**. Revisa tu internet e inténtalo de nuevo, o búscalo en Quantum Store.")
+                              : I18n.t("No pude desinstalar **") + name + I18n.t("**. Inténtalo desde Quantum Store."), { type: "store" });
                 console.warn("Quarki:", (jobErr.text || jobOut.text).slice(-600));
                 Sounds.play("error");
             }
             if (!Shell.aiOpen)
                 Quickshell.execDetached(["notify-send", "-a", "Quarki", "-i", "quantum-assistant",
-                    code === 0 ? (inst ? name + " ya está instalado" : name + " se desinstaló") : "Quarki no pudo terminar",
-                    code === 0 ? "Puedes abrirlo desde el menú de Inicio." : "Ábreme para ver qué pasó."]);
+                    code === 0 ? (inst ? name + I18n.t(" ya está instalado") : name + I18n.t(" se desinstaló")) : I18n.t("Quarki no pudo terminar"),
+                    code === 0 ? I18n.t("Puedes abrirlo desde el menú de Inicio.") : I18n.t("Ábreme para ver qué pasó.")]);
         }
     }
     // botón de una acción propuesta por la IA
     function runOrder(msgId: int, cmd: string): void {
         const msg = messages.find(m => m.id === msgId);
         if (msg?.card) patchCard(msgId, { done: (msg.card.done ?? []).concat([cmd]) });
-        if (!handle(cmd)) say("No supe cómo hacer «" + cmd + "».");
+        if (!handle(cmd)) say(I18n.t("No supe cómo hacer «") + cmd + "».");
     }
     // texto del botón: «abre stardew valley» → «Abre stardew valley»
     function orderLabel(cmd: string): string {
@@ -648,34 +704,149 @@ Singleton {
 
     function launchItem(item: var): void {
         Quickshell.execDetached(helper.concat(["launch", item.source, item.id]));
-        say("Abriendo **" + item.name + "**.");
+        say(I18n.t("Abriendo **") + item.name + "**.");
         celebrate();
         later(() => { Shell.aiOpen = false; });
     }
 
+    // Búsqueda real en internet (Wikipedia + Bing RSS + Google News RSS) para la herramienta search_web
+    Process {
+        id: webSearchProc
+        stdout: StdioCollector { id: webOut }
+        stderr: StdioCollector { id: webErr }
+        onExited: code => {
+            const item = root.webActive;
+            root.webActive = null;
+            let text = "";
+            try {
+                const j = JSON.parse(webOut.text || "{}");
+                if (code === 0 && Array.isArray(j.results) && j.results.length) {
+                    const lines = [];
+                    for (let i = 0; i < Math.min(5, j.results.length); i++) {
+                        const r = j.results[i] || {};
+                        const url = (r.url || "").indexOf("news.google.com/rss/articles") >= 0 ? "" : (r.url || "");
+                        lines.push((i + 1) + ". " + (r.title || "") + " (" + (r.source || "Web") + (r.date ? ", " + r.date : "") + "): " + (r.snippet || "") + (url ? " [" + url + "]" : ""));
+                    }
+                    text = I18n.t("Resultados de búsqueda en internet para «") + (item?.query || "") + I18n.t("». Úsalos para responder en español y menciona la fuente:") + "\n" + lines.join("\n");
+                } else {
+                    text = j.error || I18n.t("No encontré resultados en internet.");
+                }
+            } catch (e) {
+                text = code === 0 ? I18n.t("La búsqueda devolvió una respuesta inválida.") : (I18n.t("No pude buscar en internet: ") + (webErr.text || "").trim().slice(0, 160));
+            }
+            if (item?.id) Ai.provideToolResult(item.id, text);
+            root._webNext();
+        }
+    }
+    function _webNext(): void {
+        if (root.webActive || !root.webQueue.length) return;
+        root.webActive = root.webQueue[0];
+        root.webQueue = root.webQueue.slice(1);
+        webSearchProc.command = ["python3", "/usr/bin/quantum-ai", "web", root.webActive.query];
+        webSearchProc.running = true;
+    }
+
     // ------------------------------------------------------------ conversar (IA)
+    // Ejecuta una herramienta pedida por un modelo (function calling). Devuelve texto
+    // para herramientas síncronas o null si es asíncrona (search_web); en ese caso
+    // el resultado se entrega con Ai.provideToolResult(callId, texto).
+    function runTool(name: string, args: var, callId: string): var {
+        args = args || {};
+        const s = (k) => String(args[k] ?? "").trim();
+        switch (String(name || "")) {
+        case "open_app": {
+            const app = s("app");
+            if (!app) return "Falta el nombre de la aplicación.";
+            if (!findApp(app) && !findGame(app) && !sites[norm(app)]) {
+                installApp(app, true);
+                return "No parecía instalada; se buscó «" + app + "» en la tienda y se muestran opciones en pantalla.";
+            }
+            handle("abre " + app);
+            return "Se abrió " + app + ".";
+        }
+        case "install_app": {
+            const app = s("app");
+            if (!app) return "Falta el nombre de la aplicación.";
+            handle("instala " + app);
+            return "Se buscó «" + app + "» y se mostrará una tarjeta para que la persona confirme la instalación.";
+        }
+        case "uninstall_app": {
+            const app = s("app");
+            if (!app) return "Falta el nombre de la aplicación.";
+            handle("desinstala " + app);
+            return "Se preparó la desinstalación de «" + app + "»; requiere que la persona confirme en la tarjeta.";
+        }
+        case "search_web": {
+            const q = s("query");
+            if (!q) return "Falta el texto a buscar en internet.";
+            if (!callId) return "No pude buscar en internet sin identificador de herramienta.";
+            root.webQueue = root.webQueue.concat([{ id: callId, query: q }]);
+            root._webNext();
+            return null;
+        }
+        case "open_web": {
+            const q = s("query");
+            if (!q) return "Falta el texto a buscar.";
+            handle("busca " + q + " en internet");
+            return "Se abrió el navegador con la búsqueda de «" + q + "».";
+        }
+        case "volume_up": handle("sube el volumen"); return "Volumen subido.";
+        case "volume_down": handle("baja el volumen"); return "Volumen bajado.";
+        case "mute": handle("silencia"); return "Audio silenciado.";
+        case "brightness_up": handle("sube el brillo"); return "Brillo subido.";
+        case "brightness_down": handle("baja el brillo"); return "Brillo bajado.";
+        case "set_dark_mode": {
+            const on = args.enabled === true || args.enabled === "true";
+            handle(on ? "modo oscuro" : "modo claro");
+            return on ? "Modo oscuro activado." : "Modo claro activado.";
+        }
+        case "set_game_mode": {
+            const on = args.enabled === true || args.enabled === "true";
+            handle(on ? "modo juego" : "desactiva el modo juego");
+            return on ? "Modo juego activado." : "Modo juego desactivado.";
+        }
+        case "lock_screen": handle("bloquea la pantalla"); return "Pantalla bloqueada.";
+        case "take_screenshot": handle("toma una captura"); return "Captura de pantalla iniciada.";
+        case "open_settings": {
+            const app = norm(s("app"));
+            if (app === "personalizar" || app === "personalize") { handle("personalizar"); return "Se abrió Personalizar."; }
+            handle("abre centro quantum"); return "Se abrió el Centro Quantum.";
+        }
+        default:
+            return "Herramienta desconocida: " + name;
+        }
+    }
+
     function converse(): void {
         if (Ai.status !== "ready") {
-            say(pick(["Eso todavía no lo sé hacer.", "Mmm, eso no lo entendí."]) +
-                " Puedo abrir e instalar apps y juegos, cambiar el volumen, el brillo o el fondo, y más (escribe «ayuda»). " +
-                "Para conversar de cualquier tema, instala mi IA: funciona en tu PC, sin cuentas.", { type: "aiSetup" });
+            if (Ai.cloud && Ai.needsKey && !Ai.hasKey) {
+                say(I18n.t("Para usar la IA en la nube falta guardar tu clave API. Ábrela en «Ajustes de IA»."), { type: "aiSetup" });
+                return;
+            }
+            say(pick([I18n.t("Eso todavía no lo sé hacer."), I18n.t("Mmm, eso no lo entendí.")]) +
+                I18n.t(" Puedo abrir e instalar apps y juegos, cambiar el volumen, el brillo o el fondo, y más (escribe «ayuda»). ") +
+                I18n.t("Para conversar de cualquier tema, instala mi IA: funciona en tu PC, sin cuentas."), { type: "aiSetup" });
             return;
         }
         const history = messages.filter(m => m.text && !m.card?.type?.match(/loading/))
             .slice(-12).map(m => ({ role: m.from === "me" ? "user" : "assistant", content: m.text }));
         const id = say("", { type: "loading" });
         const appNames = Apps.all.map(a => a.name).slice(0, 80);
+        const toolsHelp = (Ai.cloud || Ai.localToolModel)
+            ? I18n.t("Para hacer algo en el PC usa las herramientas disponibles (open_app, install_app, uninstall_app, search_web, open_web, volume_up, volume_down, mute, brightness_up, brightness_down, set_dark_mode, set_game_mode, lock_screen, take_screenshot, open_settings). search_web busca en internet en tiempo real y devuelve resultados; úsalos para responder y cita la fuente. Si no puedes usar herramientas, escribe en la última línea una etiqueta [[orden: pedido simple]]. ")
+            : I18n.t("Para hacer algo en el PC escribe, sola en la última línea, la etiqueta [[orden: pedido simple]], por ejemplo ");
         const facts = "Datos reales de este PC (úsalos y no inventes otros): " +
             (userName ? "la persona se llama " + userName + ". " : "") +
-            "Hay " + Apps.all.length + " apps instaladas: " + appNames.join(", ") + ". " +
-            "Hay " + games.length + " juegos instalados" + (games.length ? ": " + games.slice(0, 40).map(g => g.name).join(", ") : "") + ". " +
-            "Para hacer algo en el PC escribe, sola en la última línea, la etiqueta [[orden: pedido simple]], por ejemplo " +
-            "[[orden: abre la terminal]], [[orden: busca recetas con queso en internet]], [[orden: sube el volumen]], " +
-            "[[orden: modo oscuro]], [[orden: instala minecraft]] o [[orden: abre hades]]. Puedes poner varias etiquetas.";
+            I18n.t("Hay ") + Apps.all.length + I18n.t(" apps instaladas: ") + appNames.join(", ") + ". " +
+            I18n.t("Hay ") + games.length + I18n.t(" juegos instalados") + (games.length ? ": " + games.slice(0, 40).map(g => g.name).join(", ") : "") + ". " +
+            toolsHelp +
+            (Ai.cloud ? "" : I18n.t("[[orden: abre la terminal]], [[orden: busca recetas con queso en internet]], [[orden: sube el volumen]], ") +
+                I18n.t("[[orden: modo oscuro]], [[orden: instala minecraft]] o [[orden: abre hades]]. Puedes poner varias etiquetas."));
         Ai.chat(history,
             acc => root.patch(id, { text: root.stripTags(acc), card: null }),
-            (text, err) => {
-                if (err && !text) { root.patch(id, { text: "No pude responder: " + err, card: null }); return; }
+            (text, err, cancelled) => {
+                if (cancelled) { root.patch(id, { text: I18n.t("Detenido."), card: null }); return; }
+                if (err && !text) { root.patch(id, { text: I18n.t("No pude responder: ") + err, card: null }); return; }
                 // lo que la IA propone hacer queda como botones: se hace solo si la persona lo aprieta
                 const re = /\[\[\s*(orden|abrir|instalar|desinstalar|buscar)\s*:\s*([^\]]+?)\s*\]\]/gi;
                 const verbs = { abrir: "abre ", instalar: "instala ", desinstalar: "desinstala ", buscar: "busca " };
@@ -686,7 +857,7 @@ Singleton {
                     const cmd = (v === "orden" ? "" : verbs[v]) + mm[2].trim();
                     if (orders.indexOf(cmd) < 0 && orders.length < 4) orders.push(cmd);
                 }
-                root.patch(id, { text: root.stripTags(text) || (orders.length ? "¿Lo hago?" : "Hecho."),
+                root.patch(id, { text: root.stripTags(text) || (orders.length ? I18n.t("¿Lo hago?") : I18n.t("Hecho.")),
                                  card: orders.length ? { type: "orders", items: orders } : null });
             }, facts);
     }
@@ -701,12 +872,18 @@ Singleton {
     }
 
     // --------------------------------------------------------------- inicio
-    Component.onCompleted: { Ai.check(); refreshGames(); if (!userName) nameProc.running = true; }
+    Component.onCompleted: {
+        Ai.toolRunner = (name, args, callId) => root.runTool(name, args, callId);
+        Ai.check(); refreshGames(); if (!userName) nameProc.running = true;
+    }
     Connections {
         target: Shell
         function onAiOpenChanged() {
-            if (!Shell.aiOpen) return;
-            if (Ai.status !== "ready") Ai.check();
+            if (!Shell.aiOpen) {
+                Ai.stop();
+                return;
+            }
+            Ai.check();
             root.refreshGames();
         }
     }

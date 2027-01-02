@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Effects
 import QtQuick.Layouts
 import QtQuick.Shapes
+import QtQuick.Window
 import Quickshell
 import qs.services
 import qs.components
@@ -117,15 +118,18 @@ Item {
     Rectangle {
         id: panel
         readonly property bool sides: Settings.lock.left.length + Settings.lock.right.length > 0 && root.width > 1100
+        // En pantallas chicas (1366×768, 1280×720…) todo se achica parejo: el diseño pide unos 1000 px de alto y lo
+        // de los costados y el nombre se salían de la pantalla (reporte #50).
+        readonly property real fit: Math.max(0.55, Math.min(1, root.height / 1000, root.width / (sides ? 1700 : 700)))
         anchors.centerIn: parent
-        width: sides ? Math.min(root.width - 120, 1560) : 560
-        height: Math.min(root.height - 140, 860)
+        width: sides ? Math.min(root.width / fit - 120, 1560) : 560
+        height: Math.min(root.height / fit - 140, 860)
         radius: 40
         color: Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, 0.78)
         border.width: 1
         border.color: Qt.rgba(1, 1, 1, 0.07)
         // entra creciendo con rebote; al desbloquear se agranda y se desvanece
-        scale: (0.9 + 0.1 * root.back(root.stage(0, 650))) * (1 + 0.06 * root.out)
+        scale: panel.fit * (0.9 + 0.1 * root.back(root.stage(0, 650))) * (1 + 0.06 * root.out)
         opacity: root.stage(0, 400) * (1 - root.out)
 
         // borde con el degradado de Quantum girando lento
@@ -265,17 +269,11 @@ Item {
                                 Txt { id: ap; anchors.centerIn: parent; text: clock.date.getHours() < 12 ? "AM" : "PM"; font.pixelSize: 34; font.weight: Font.Black; color: Theme.fg }
                             }
                         }
-                        // el personaje que gira, chiquito junto a la hora
-                        Spin {
-                            anchors.bottom: parent.bottom
-                            anchors.bottomMargin: 34
-                            width: 86; height: 86
-                        }
                     }
                     Txt {
                         readonly property real e: root.ease(root.stage(260, 600))
                         anchors.horizontalCenter: parent.horizontalCenter
-                        text: clock.date.toLocaleDateString(Qt.locale(), "dddd • d MMM").toUpperCase()
+                        text: clock.date.toLocaleDateString(I18n.qlocale, "dddd • d MMM").toUpperCase()
                         font.pixelSize: 22; font.weight: Font.Bold
                         font.letterSpacing: 1 + 8 * (1 - e)
                         color: Theme.fg
@@ -284,7 +282,7 @@ Item {
 
                     Item { width: 1; height: 36 }
 
-                    // foto de perfil en hexágono, con las órbitas de Quantum girando detrás
+                    // foto de perfil, con las órbitas de Quantum girando detrás
                     Item {
                         id: avatarBox
                         readonly property real e: root.stage(380, 800)
@@ -342,58 +340,12 @@ Item {
                             }
                         }
 
-                        Item {
-                            id: avatar
+                        UserAvatar {
                             anchors.centerIn: parent
-                            width: 330; height: 230
-                            readonly property string home: Quickshell.env("HOME") ?? ""
-                            readonly property var sources: ["file://" + home + "/.face", "file:///var/lib/AccountsService/icons/" + (Quickshell.env("USER") ?? "")]
-                            property int si: 0
-                            Image {
-                                id: face
-                                visible: false
-                                anchors.fill: parent
-                                sourceSize: Qt.size(660, 460)
-                                fillMode: Image.PreserveAspectCrop
-                                Component.onCompleted: source = avatar.sources[0]
-                                // si no hay foto, prueba la siguiente; al final queda el logo
-                                onStatusChanged: if (status === Image.Error) {
-                                    avatar.si++;
-                                    if (avatar.si < avatar.sources.length) source = avatar.sources[avatar.si];
-                                }
-                            }
-                            Shape {
-                                anchors.fill: parent
-                                preferredRendererType: Shape.CurveRenderer
-                                ShapePath {
-                                    strokeWidth: 3
-                                    strokeColor: root.lock.error ? Theme.error : Qt.rgba(1, 1, 1, 0.12)
-                                    fillColor: avatar.si < avatar.sources.length ? "transparent" : Theme.surfaceHigh
-                                    fillItem: avatar.si < avatar.sources.length ? face : null
-                                    startX: avatar.width * 0.22; startY: 0
-                                    PathLine { x: avatar.width * 0.78; y: 0 }
-                                    PathArc { x: avatar.width * 0.86; y: avatar.height * 0.08; radiusX: 30; radiusY: 30 }
-                                    PathLine { x: avatar.width; y: avatar.height * 0.46 }
-                                    PathArc { x: avatar.width; y: avatar.height * 0.54; radiusX: 30; radiusY: 30 }
-                                    PathLine { x: avatar.width * 0.86; y: avatar.height * 0.92 }
-                                    PathArc { x: avatar.width * 0.78; y: avatar.height; radiusX: 30; radiusY: 30 }
-                                    PathLine { x: avatar.width * 0.22; y: avatar.height }
-                                    PathArc { x: avatar.width * 0.14; y: avatar.height * 0.92; radiusX: 30; radiusY: 30 }
-                                    PathLine { x: 0; y: avatar.height * 0.54 }
-                                    PathArc { x: 0; y: avatar.height * 0.46; radiusX: 30; radiusY: 30 }
-                                    PathLine { x: avatar.width * 0.14; y: avatar.height * 0.08 }
-                                    PathArc { x: avatar.width * 0.22; y: 0; radiusX: 30; radiusY: 30 }
-                                }
-                            }
-                            // sin foto: logo de Quantum al centro, meciéndose suave
-                            Image {
-                                visible: avatar.si >= avatar.sources.length
-                                anchors.centerIn: parent
-                                width: 150; height: 150
-                                source: Quickshell.shellDir + "/assets/quantum-mark.svg"
-                                sourceSize: Qt.size(300, 300)
-                                rotation: Math.sin(root.time * 0.6) * 8
-                            }
+                            size: 230
+                            width: size; height: size
+                            border.width: 3
+                            border.color: root.lock.error ? Theme.error : Qt.rgba(1, 1, 1, 0.12)
                         }
                         // al entrar: check verde sobre la foto
                         Rectangle {
@@ -450,13 +402,19 @@ Item {
                                 onAccepted: root.preview ? root.closePreview() : root.lock.tryUnlock()
                                 Keys.onEscapePressed: if (root.preview) root.closePreview()
                                 // la tecla que despierta el campo dormido no se escribe
-                                Keys.onPressed: e => { if (!root.preview && root.lock.wake()) e.accepted = true; }
+                                // la tecla que despierta la pantalla ya cuenta como letra de la contraseña (antes se perdía
+                                // y había que tocar 3 veces, reporte #29); solo Enter y Esc no hacen nada al despertar
+                                Keys.onPressed: e => {
+                                    if (root.preview) return;
+                                    const woke = root.lock.wake();
+                                    if (woke && (e.key === Qt.Key_Return || e.key === Qt.Key_Enter || e.key === Qt.Key_Escape)) e.accepted = true;
+                                }
                                 Component.onCompleted: forceActiveFocus()
                                 TapHandler { onTapped: { root.lock.wake(); input.forceActiveFocus(); } }
                                 Txt {
                                     anchors.verticalCenter: parent.verticalCenter
                                     visible: !input.text
-                                    text: root.lock.busy ? "Verificando…" : (root.lock.asleep && !root.preview) ? "Presiona una tecla para escribir" : "Escribe tu contraseña"
+                                    text: root.lock.busy ? I18n.t("Verificando…") : (root.lock.asleep && !root.preview) ? I18n.t("Presiona una tecla para escribir") : I18n.t("Escribe tu contraseña")
                                     color: Theme.fgMuted
                                     font.pixelSize: Theme.textNormal + 1
                                 }
@@ -517,7 +475,7 @@ Item {
                     Item { width: 1; height: 14 }
                     Txt {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        text: root.lock.success ? "¡Hola de nuevo!" : root.lock.error || (Quickshell.env("USER") ?? "")
+                        text: root.lock.success ? I18n.t("¡Hola de nuevo!") : root.lock.error || (Quickshell.env("USER") ?? "")
                         color: root.lock.success ? "#3DDC84" : root.lock.error ? Theme.error : Theme.fgMuted
                         font.weight: Font.DemiBold
                         opacity: root.ease(root.stage(620, 600))
@@ -541,6 +499,6 @@ Item {
         spacing: 8
         opacity: 0.7 * root.ease(root.stage(900, 500)) * (1 - root.out)
         Image { width: 20; height: 20; source: Quickshell.shellDir + "/assets/quantum-mark.svg"; sourceSize: Qt.size(40, 40) }
-        Txt { text: "Quantum Linux"; color: "white" }
+        Txt { text: I18n.t("Quantum Linux"); color: "white" }
     }
 }

@@ -11,10 +11,10 @@ ColumnLayout {
     spacing: 18
     signal go(string id)
 
-    readonly property var styleNames: ({ quantum: "Quantum", clasico: "Clásico", moderno: "Moderno", muelle: "Muelle",
-                                         gamer: "Gamer", minimal: "Minimal", custom: "Tu propio estilo" })
+    readonly property var styleNames: ({ quantum: I18n.t("Quantum"), clasico: I18n.t("Clásico"), moderno: I18n.t("Moderno"), muelle: I18n.t("Muelle"),
+                                         gamer: I18n.t("Gamer"), minimal: I18n.t("Minimal"), custom: I18n.t("Tu propio estilo") })
     readonly property string shapeNow: Settings.dock.shape && Settings.dock.shape !== "auto" ? Settings.dock.shape
-        : !Settings.dock.floating && !Atomic.on ? "attached"
+        : !Settings.dock.floating ? "attached"
         : (Settings.layout.style === "single" || Settings.dock.position === "top") ? "floating" : "dock"
 
     // ------------------------------------------------------------ tu estilo
@@ -35,15 +35,15 @@ ColumnLayout {
             anchors.left: parent.left; anchors.right: mini.left; anchors.verticalCenter: parent.verticalCenter
             anchors.leftMargin: 26; anchors.rightMargin: 20
             spacing: 6
-            Txt { text: "TU ESTILO ACTUAL"; font.pixelSize: Theme.textSmall; font.weight: Font.Bold; font.letterSpacing: 1.2; color: Theme.primary }
+            Txt { text: I18n.t("TU ESTILO ACTUAL"); font.pixelSize: Theme.textSmall; font.weight: Font.Bold; font.letterSpacing: 1.2; color: Theme.primary }
             Txt { Layout.fillWidth: true; text: home.styleNames[Settings.ui.style] ?? Settings.ui.style; font.pixelSize: 32; font.weight: Font.Black; elide: Text.ElideRight }
-            Txt { Layout.fillWidth: true; text: Serp.on ? "Con la forma Serpantium." : Atomic.on ? "Con la forma Atomic (cristal)." : "Con la forma Caelestial."
+            Txt { Layout.fillWidth: true; text: Serp.on ? I18n.t("Con la forma Serpantium.") : Settings.ui.shell === "nimbus" ? I18n.t("Con la forma Nimbus.") : I18n.t("Con la forma Caelestial.")
                   color: Theme.fgMuted }
             RowLayout {
                 Layout.topMargin: 10
                 spacing: 10
-                PillButton { text: "Cambiar de estilo"; icon: "auto_awesome"; primary: true; onClicked: home.go("styles") }
-                PillButton { text: "Compartir mi estilo"; icon: "ios_share"; onClicked: home.go("styles") }
+                PillButton { text: I18n.t("Cambiar de estilo"); icon: "auto_awesome"; primary: true; onClicked: home.go("styles") }
+                PillButton { text: I18n.t("Compartir mi estilo"); icon: "ios_share"; onClicked: home.go("styles") }
             }
         }
     }
@@ -56,7 +56,7 @@ ColumnLayout {
 
         Tile {
             key: "colors"; title: "Fondo y colores"; icon: "wallpaper"
-            summary: (Settings.appearance.mode === "light" ? "Claro" : "Oscuro") + " · " + (Settings.appearance.dynamicColors ? "colores del fondo" : "acento propio")
+            summary: (Settings.appearance.mode === "light" ? I18n.t("Claro") : I18n.t("Oscuro")) + " · " + (Settings.appearance.dynamicColors ? I18n.t("colores del fondo") : I18n.t("acento propio"))
             Image {
                 anchors.fill: parent
                 readonly property string w: Settings.appearance.wallpaper
@@ -71,8 +71,8 @@ ColumnLayout {
         }
         Tile {
             key: "bar"; title: "Barra de tareas"; icon: "dock_to_bottom"; badge: "Nuevo"
-            summary: ({ floating: "Flotante", attached: "Pegada", dock: "Dock" })[home.shapeNow] + " · "
-                     + (Settings.dock.position === "top" ? "arriba" : "abajo")
+            summary: ({ floating: I18n.t("Flotante"), attached: I18n.t("Pegada"), dock: I18n.t("Dock") })[home.shapeNow] + " · "
+                     + (Settings.dock.position === "top" ? I18n.t("arriba") : I18n.t("abajo"))
             Rectangle {
                 readonly property bool atTop: Settings.dock.position === "top"
                 readonly property real m: home.shapeNow === "attached" ? 0 : 10
@@ -85,7 +85,7 @@ ColumnLayout {
         }
         Tile {
             key: "desktop"; title: "Escritorio"; icon: "desktop_windows"
-            summary: (Settings.appearance.desktopIcons ?? true) ? "Con íconos" : "Sin íconos"
+            summary: (Settings.appearance.desktopIcons ?? true) ? I18n.t("Con íconos") : I18n.t("Sin íconos")
             Grid {
                 x: 14; y: 14; columns: 2; spacing: 10
                 Repeater { model: ["#4FD8FF", "#FFB04F", "#B14DFF"]; Rectangle { required property string modelData; width: 26; height: 26; radius: 7; color: Theme.alpha(modelData, 0.6) } }
@@ -93,8 +93,8 @@ ColumnLayout {
         }
         Tile {
             key: "windows"; title: "Ventanas"; icon: "web_asset"
-            summary: ({ sharp: "Esquinas rectas", soft: "Esquinas suaves", round: "Esquinas redondas" })[Settings.windows.corners]
-                     + " · " + ({ none: "sin animaciones", fast: "rápidas", normal: "animadas", smooth: "suaves" })[Settings.windows.animations]
+            summary: ({ sharp: I18n.t("Esquinas rectas"), soft: I18n.t("Esquinas suaves"), round: I18n.t("Esquinas redondas") })[Settings.windows.corners]
+                     + " · " + ({ none: I18n.t("sin animaciones"), fast: I18n.t("rápidas"), normal: I18n.t("animadas"), smooth: I18n.t("suaves") })[Settings.windows.animations]
             Rectangle {
                 x: 22; y: 20; width: parent.width - 60; height: parent.height
                 radius: ({ sharp: 3, soft: 10, round: 18 })[Settings.windows.corners]
@@ -103,34 +103,24 @@ ColumnLayout {
         }
         Tile {
             key: "lock"; title: "Pantalla de bloqueo"; icon: "lock"
-            summary: ((Settings.lock.left ?? []).length + (Settings.lock.right ?? []).length) + " tarjetas"
+            summary: ((Settings.lock.left ?? []).length + (Settings.lock.right ?? []).length) + I18n.t(" tarjetas")
             Txt { anchors.centerIn: parent; text: Qt.formatTime(new Date(), Settings.clock.format24h ? "HH:mm" : "h:mm"); font.pixelSize: 34; font.weight: Font.Black }
         }
         Tile {
             key: "sounds"; title: "Sonidos"; icon: "music_note"
-            summary: Settings.sounds.enabled ? "Estilo " + Settings.sounds.pack : "Desactivados"
+            summary: Settings.sounds.enabled ? I18n.t("Estilo ") + Settings.sounds.pack : I18n.t("Desactivados")
             Icon { anchors.centerIn: parent; text: "graphic_eq"; size: 46; color: "#6EE7A6" }
         }
         Tile {
             key: "display"; title: "Pantalla"; icon: "brightness_6"
-            summary: Settings.display.nightLight ? "Luz nocturna activada" : "Luz nocturna apagada"
+            summary: Settings.display.nightLight ? I18n.t("Luz nocturna activada") : I18n.t("Luz nocturna apagada")
             Icon { anchors.centerIn: parent; text: "nights_stay"; size: 46; fill: 1; color: "#FFB35C" }
         }
         Tile {
             key: "input"; title: "Mouse y touchpad"; icon: "mouse"
-            summary: Settings.mouse.natural ? "Desplazamiento natural" : "Velocidad y clics"
+            summary: Settings.mouse.natural ? I18n.t("Desplazamiento natural") : I18n.t("Velocidad y clics")
             Icon { anchors.centerIn: parent; text: "mouse"; size: 46; color: "#9FB0FF" }
         }
-    }
-
-    PillButton {
-        id: resetBtn
-        Layout.alignment: Qt.AlignRight
-        property bool sure: false
-        text: sure ? "¿Seguro? Toca otra vez" : "Restablecer todo como viene Quantum"
-        icon: "restart_alt"; danger: true
-        onClicked: { if (!sure) { sure = true; sureTimer.restart(); return; } sure = false; Settings.resetAll(); }
-        Timer { id: sureTimer; interval: 3000; onTriggered: resetBtn.sure = false }
     }
 
     // ------------------------------------------------------------ una tarjeta de sección
@@ -164,7 +154,7 @@ ColumnLayout {
             visible: tile.badge !== ""
             anchors.right: parent.right; anchors.top: parent.top; anchors.margins: 10
             width: badgeT.implicitWidth + 16; height: 22; radius: 11; color: Qt.rgba(0, 0, 0, 0.6)
-            Txt { id: badgeT; anchors.centerIn: parent; text: tile.badge; font.pixelSize: Theme.textSmall - 1; font.weight: Font.Bold; color: "white" }
+            Txt { id: badgeT; anchors.centerIn: parent; text: I18n.t(tile.badge); font.pixelSize: Theme.textSmall - 1; font.weight: Font.Bold; color: "white" }
         }
         ColumnLayout {
             anchors.left: parent.left; anchors.right: parent.right; anchors.top: artBox.bottom
@@ -173,7 +163,7 @@ ColumnLayout {
             RowLayout {
                 spacing: 8
                 Icon { text: tile.icon; size: 19; color: Theme.primary }
-                Txt { text: tile.title; font.weight: Font.Bold; font.pixelSize: Theme.textNormal + 1 }
+                Txt { text: I18n.t(tile.title); font.weight: Font.Bold; font.pixelSize: Theme.textNormal + 1 }
             }
             Txt { Layout.fillWidth: true; text: tile.summary; color: Theme.fgMuted; font.pixelSize: Theme.textSmall + 1; elide: Text.ElideRight }
         }

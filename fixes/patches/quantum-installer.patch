@@ -1,0 +1,178 @@
+diff -ruN a/usr/lib/quantum/install/engine.py b/usr/lib/quantum/install/engine.py
+--- a/usr/lib/quantum/install/engine.py	2026-11-13 15:06:53.000000000 -0800
++++ b/usr/lib/quantum/install/engine.py	2026-12-26 14:06:10.470888800 -0800
+@@ -12,6 +12,7 @@
+ import os
+ import re
+ import shutil
++import stat
+ import subprocess
+ import sys
+ import time
+@@ -216,6 +217,9 @@
+     progress(0.2, _("Idioma y hora"))
+     run(["systemd-machine-id-setup", "--root", str(t)], check=False)
+     loc = ans.get("locale", "es_CL.UTF-8")
++    # Solo un locale con forma válida (sin saltos de línea ni rutas)
++    if not isinstance(loc, str) or not re.fullmatch(r"[A-Za-z0-9_.@-]{2,40}", loc):
++        loc = "es_CL.UTF-8"
+     gen = (t / "etc/locale.gen").read_text()
+     for l in {loc, "en_US.UTF-8"}:
+         gen = re.sub(rf"^#\s*({re.escape(l)} .*)$", r"\1", gen, flags=re.M)
+@@ -223,13 +227,21 @@
+     run(["locale-gen"], chroot=True)
+     (t / "etc/locale.conf").write_text(f"LANG={loc}\n")
+     tz = ans.get("timezone", "UTC")
+-    if (t / "usr/share/zoneinfo" / tz).exists():
+-        lt = t / "etc/localtime"
+-        lt.unlink(missing_ok=True)
+-        lt.symlink_to(f"/usr/share/zoneinfo/{tz}")
++    # Solo rutas IANA reales dentro de zoneinfo (nada de "", ".." ni directorios)
++    if not isinstance(tz, str) or not re.fullmatch(r"[A-Za-z0-9_+-]+(?:/[A-Za-z0-9_+-]+)*", tz) \
++            or not (t / "usr/share/zoneinfo" / tz).is_file():
++        tz = "UTC"
++    lt = t / "etc/localtime"
++    lt.unlink(missing_ok=True)
++    lt.symlink_to(f"/usr/share/zoneinfo/{tz}")
+     run(["hwclock", "--systohc"], chroot=True, check=False)
+-    kb = ans.get("keyboard", {})
++    kb = ans.get("keyboard", {}) if isinstance(ans.get("keyboard", {}), dict) else {}
+     lay, var = kb.get("layout") or "latam", kb.get("variant") or ""
++    # Solo valores xkb simples: sin comillas, saltos de línea ni secciones Xorg.
++    if not isinstance(lay, str) or not re.fullmatch(r"[A-Za-z0-9_.\-]+", lay):
++        lay = "latam"
++    if not isinstance(var, str) or not re.fullmatch(r"[A-Za-z0-9_.\-]*", var):
++        var = ""
+     (t / "etc/vconsole.conf").write_text(f"KEYMAP={KEYMAPS.get(lay, 'us')}\n")
+     x = t / "etc/X11/xorg.conf.d"
+     x.mkdir(parents=True, exist_ok=True)
+@@ -263,7 +275,8 @@
+     for g in ("gamemode", "autologin"):
+         run(["groupadd", "-f", "-r", g], chroot=True, check=False)
+     groups = "users,wheel,lp,video,network,storage,audio,gamemode" + (",autologin" if u.get("autologin") else "")
+-    run(["useradd", "-m", "-G", groups, "-s", "/bin/bash", "-c", u.get("name", login), login], chroot=True)
++    display_name = re.sub(r"[\r\n:]+", " ", str(u.get("name", login))).strip()[:120] or login
++    run(["useradd", "-m", "-G", groups, "-s", "/bin/bash", "-c", display_name, login], chroot=True)
+     run(["usermod", "-p", u["password"], login], chroot=True)
+     run(["chmod", "700", f"/home/{login}"], chroot=True)
+     sd = TARGET / "etc/sudoers.d"
+@@ -271,6 +284,10 @@
+     (sd / "10-installer").write_text("%wheel ALL=(ALL:ALL) ALL\n")
+     os.chmod(sd / "10-installer", 0o440)
+     host = ans.get("hostname") or f"{login}-quantum"
++    labels = host.split(".") if isinstance(host, str) and len(host) <= 64 else []
++    if not labels or any(not re.fullmatch(r"[A-Za-z0-9_](?:[A-Za-z0-9_-]{0,61}[A-Za-z0-9_])?", x)
++                         for x in labels):
++        raise RuntimeError("Nombre de equipo no válido")
+     (TARGET / "etc/hostname").write_text(host + "\n")
+     (TARGET / "etc/hosts").write_text(f"127.0.0.1 localhost\n::1 localhost\n127.0.1.1 {host}\n")
+     if u.get("autologin"):
+@@ -328,6 +345,7 @@
+             shutil.copy2(answers_dir / f, a / f)
+             os.chmod(a / f, 0o600)
+     (a / "mok-password").write_text(sb.get("mokPassword", "quantum"))
++    os.chmod(a / "mok-password", 0o600)
+     progress(0.7, _("Arranque seguro"))
+     run(["/usr/lib/quantum/secureboot/setup"], chroot=True)
+     progress(0.85, _("Buscando Windows"))
+@@ -336,41 +354,83 @@
+         (a / f).unlink(missing_ok=True)
+ 
+ 
++def _clean_label(value):
++    return re.sub(r"[\t\r\n]+", " ", str(value or "")).strip()
++
++
++def _pending_rows(items, id_pat):
++    """Filas «id\\tNombre» con id validado y nombre sin tabuladores/saltos de línea."""
++    rows = []
++    if not isinstance(items, list):
++        return rows
++    for pair in items:
++        if not isinstance(pair, (list, tuple)) or len(pair) < 2:
++            continue
++        ident, name = pair[0], pair[1]
++        if not isinstance(ident, str) or not re.fullmatch(id_pat, ident):
++            continue
++        rows.append("{0}\t{1}".format(ident, _clean_label(name) or ident))
++    return rows
++
++
+ def extras(ans, login, data_dir):
+     t = TARGET
+     run(["/usr/lib/quantum/installer/setup-snapper"], chroot=True, check=False)
+     progress(0.3, _("Tus apps"))
+     q = t / "var/lib/quantum"
+     q.mkdir(parents=True, exist_ok=True)
+-    rows = ["{0}	{1}".format(i, n) for i, n in ans.get("apps", []) + ans.get("games", []) if re.fullmatch(r"[A-Za-z0-9._-]+", i)]
++    rows = _pending_rows(ans.get("apps", []), r"[A-Za-z0-9._-]+") + _pending_rows(ans.get("games", []), r"[A-Za-z0-9._-]+")
+     if rows:
+         (q / "pending-apps").write_text("\n".join(rows) + "\n")
+-    st = ["{0}	{1}".format(i, n) for i, n in ans.get("steamGames", []) if re.fullmatch(r"[a-z0-9-]+", i)]
++    st = _pending_rows(ans.get("steamGames", []), r"[a-z0-9-]+")
+     if st:
+         (q / "pending-games").write_text("\n".join(st) + "\n")
+-    if ans.get("ai") and re.fullmatch(r"[a-z0-9._:-]+", ans["ai"]):
+-        (q / "ai-model").write_text(ans["ai"] + "\n")
+-        run(["pacman", "-Sy", "--needed", "--noconfirm", "ollama"], chroot=True, check=False)
++    model = ans.get("ai")
++    if isinstance(model, str) and re.fullmatch(r"[a-z0-9._:-]+", model):
++        (q / "ai-model").write_text(model + "\n")
++        run(["pacman", "-Syu", "--needed", "--noconfirm", "ollama"], chroot=True, check=False)
+         run(["systemctl", "enable", "ollama.service"], chroot=True, check=False)
+-    # «Mis cosas de Windows»: se copian al disco y el asistente las pasa al primer inicio
++    # «Mis cosas de Windows»: se copian al disco y el asistente las pasa al primer inicio.
++    # El pendrive es no confiable: nada de symlinks ni de seguir enlaces fuera de la carpeta.
+     src = None
+     for root in ([data_dir.parent] if data_dir else []) + [Path("/run/quantum-datos")]:
+-        if (root / "Quantum - Mis cosas de Windows" / "manifest.json").is_file():
+-            src = root / "Quantum - Mis cosas de Windows"
++        try:
++            root_res = Path(root).resolve()
++            cand = Path(root) / "Quantum - Mis cosas de Windows"
++            cand_res = cand.resolve()
++        except (OSError, RuntimeError, TypeError):
++            continue
++        manifest = cand / "manifest.json"
++        if cand.is_symlink() or manifest.is_symlink() or not cand_res.is_relative_to(root_res):
++            continue
++        if manifest.is_file():
++            src = cand_res
+             break
+     if ans.get("migrate") and src:
+         dst = q / "migrate" / "Quantum - Mis cosas de Windows"
+-        total = sum(f.stat().st_size for f in src.rglob("*") if f.is_file()) or 1
++        dst.mkdir(parents=True, exist_ok=True)
++        files = []
++        for dirpath, dirnames, filenames in os.walk(src, followlinks=False):
++            base = Path(dirpath)
++            dirnames[:] = [d for d in dirnames if not os.path.islink(base / d)]
++            rel_dir = base.relative_to(src)
++            (dst / rel_dir).mkdir(parents=True, exist_ok=True)
++            for name in filenames:
++                f = base / name
++                try:
++                    st_f = os.lstat(f)
++                except OSError:
++                    continue
++                if stat.S_ISREG(st_f.st_mode):        # solo archivos regulares
++                    files.append(f)
++        total = sum(f.stat().st_size for f in files) or 1
+         doneb = 0
+-        for f in src.rglob("*"):
++        for f in sorted(files):
+             r = dst / f.relative_to(src)
+-            if f.is_dir():
+-                r.mkdir(parents=True, exist_ok=True)
+-            elif f.is_file():
+-                r.parent.mkdir(parents=True, exist_ok=True)
+-                shutil.copy2(f, r)
+-                doneb += f.stat().st_size
+-                progress(0.4 + 0.6 * doneb / total, _("Copiando tus cosas de Windows"))
++            r.parent.mkdir(parents=True, exist_ok=True)
++            shutil.copy2(f, r, follow_symlinks=False)
++            doneb += f.stat().st_size
++            progress(0.4 + 0.6 * doneb / total, _("Copiando tus cosas de Windows"))
+         run(["chown", "-R", f"{login}:{login}", "/var/lib/quantum/migrate"], chroot=True)
+ 
+ 

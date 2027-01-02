@@ -1,6 +1,7 @@
 [Desktop Entry]
 Name=Quantum
 Comment=El escritorio de Quantum Linux
+Comment[en]=The Quantum Linux desktop
 Exec=/usr/bin/quantum-session
 TryExec=/usr/bin/quantum-session
 Type=Application

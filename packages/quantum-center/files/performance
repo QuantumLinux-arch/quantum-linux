@@ -7,6 +7,7 @@ set -euo pipefail
 
 STATE=/var/lib/quantum/performance
 REPO_URL=https://mirror.cachyos.org/cachyos-repo.tar.xz
+REPO_SHA256=5b3ba76080b570d9935e10ace5ef16f43667289b08752b03333a6546f0910020
 
 cpu_level() {
     local out
@@ -26,11 +27,19 @@ status() {
 with_cachyos_script() {
     local tmp
     tmp=$(mktemp -d)
-    trap 'rm -rf "$tmp"' RETURN
-    echo "==> Descargando el instalador oficial de los repos de CachyOS…"
-    curl -fL --progress-bar -o "$tmp/repo.tar.xz" "$REPO_URL"
-    tar -xf "$tmp/repo.tar.xz" -C "$tmp"
-    (cd "$tmp/cachyos-repo" && ./cachyos-repo.sh "$1")
+    trap 'rm -rf -- "$tmp"' RETURN EXIT INT TERM
+    echo "==> Descargando y verificando el instalador oficial de los repos de CachyOS…"
+    curl -fL --proto '=https' --tlsv1.2 --max-redirs 3 --max-filesize 1048576 --progress-bar -o "$tmp/repo.tar.xz" "$REPO_URL"
+    printf '%s  %s\n' "$REPO_SHA256" "$tmp/repo.tar.xz" | sha256sum -c --status - || {
+        echo "ERROR: la firma SHA-256 de cachyos-repo.tar.xz no coincide; se cancela por seguridad." >&2
+        return 1
+    }
+    if tar -tf "$tmp/repo.tar.xz" | grep -qE '(^/|(^|/)\.\.(/|$))'; then
+        echo "ERROR: archivo tar inválido." >&2
+        return 1
+    fi
+    tar --no-same-owner --no-same-permissions -xf "$tmp/repo.tar.xz" -C "$tmp"
+    (cd "$tmp/cachyos-repo" && bash ./cachyos-repo.sh "$1")
 }
 
 enable() {
@@ -38,10 +47,12 @@ enable() {
         echo "Tu procesador no es compatible con los paquetes optimizados (necesita x86-64-v3)."
         echo "Solo se activará el planificador para juegos."
     else
+        # el repo [cachyos] solo-kernel de Quantum choca con el instalador oficial: se quita y él pone los suyos
+        [ -x /usr/lib/quantum/cachyos-kernel-repo ] && /usr/lib/quantum/cachyos-kernel-repo remove
         with_cachyos_script --install
     fi
     echo "==> Activando el planificador para juegos (scx_lavd)…"
-    pacman -S --needed --noconfirm scx-scheds scx-tools
+    pacman -Syu --needed --noconfirm scx-scheds scx-tools
     cat > /etc/scx_loader.toml <<'EOF'
 # Quantum Linux: planificador para juegos (modo rendimiento)
 default_sched = "scx_lavd"
@@ -58,6 +69,10 @@ disable() {
     rm -f /etc/scx_loader.toml
     if grep -q '^\[cachyos' /etc/pacman.conf; then
         with_cachyos_script --remove
+    fi
+    # si el sistema arranca con el kernel de CachyOS, su repo vuelve (solo el kernel) para que siga actualizándose
+    if pacman -Q linux-cachyos >/dev/null 2>&1 && [ -x /usr/lib/quantum/cachyos-kernel-repo ]; then
+        /usr/lib/quantum/cachyos-kernel-repo add
     fi
     rm -f "$STATE"
     echo

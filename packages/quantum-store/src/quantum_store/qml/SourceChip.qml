@@ -11,7 +11,7 @@ Rectangle {
         id: lbl
         anchors.centerIn: parent
         text: theme.sourceName(parent.source)
-        font.pixelSize: 11
+        font.pixelSize: 12
         font.weight: Font.Bold
         color: theme.sourceColor(parent.source)
     }

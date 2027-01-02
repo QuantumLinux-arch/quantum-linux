@@ -9,18 +9,98 @@ mem=$(awk '/^MemTotal:/ {print $2}' /proc/meminfo 2>/dev/null)
 if [ -z "${QSG_RENDER_LOOP:-}" ] && [ "${mem:-0}" -gt 0 ] && [ "$mem" -lt 4194304 ]; then
     export QSG_RENDER_LOOP=basic
 fi
+# Limita arenas por hilo de glibc y devuelve memoria libre al SO tras descargar paneles perezosos.
+export MALLOC_ARENA_MAX="${MALLOC_ARENA_MAX:-2}"
+export MALLOC_TRIM_THRESHOLD_="${MALLOC_TRIM_THRESHOLD_:-131072}"
+
+cache="${XDG_CACHE_HOME:-$HOME/.cache}/quickshell"
+state="${XDG_STATE_HOME:-$HOME/.local/state}/quantum"
+mkdir -p "$state"
+# Un reinicio manual durante la espera también pasa por este supervisor.
+exec 9>"${XDG_RUNTIME_DIR:-$state}/quantum-shell-supervisor-${WAYLAND_DISPLAY##*/}.lock"
+flock -n 9 || exit 0
+
+# Cachés de la GPU y de QML: si cambió Quickshell, Qt o el driver gráfico (Mesa/NVIDIA), las de antes pueden
+# hacer caer el escritorio (pasó con Qt 6.12: pantalla negra después de la contraseña, que ni las instantáneas
+# arreglaban porque la caché vive en la carpeta personal). Se borran y Quickshell las vuelve a crear.
+wipe_cache() { rm -rf "$cache"/qtpipelinecache-* "$cache"/qtshadercache-* "$cache"/qmlcache; }
+ver=$(pacman -Q quickshell qt6-base qt6-declarative mesa nvidia-utils 2>/dev/null | tr '\n' ' ')
+if [ "$ver" != "$(cat "$state/shell-cache-version" 2>/dev/null)" ]; then
+    wipe_cache
+    echo "$ver" > "$state/shell-cache-version"
+fi
+
 # Si el escritorio se acaba de caer (Quickshell guarda un reporte), se ofrece contarnos qué pasó.
-crashes="${XDG_CACHE_HOME:-$HOME/.cache}/quickshell/crashes"
-stamp="${XDG_STATE_HOME:-$HOME/.local/state}/quantum/ultima-caida"
+crashes="$cache/crashes"
+stamp="$state/ultima-caida"
 last=$(ls -1t "$crashes" 2>/dev/null | head -1)
 if [ -n "$last" ] && [ "$last" != "$(cat "$stamp" 2>/dev/null)" ] && command -v quantum-ayuda >/dev/null; then
-    mkdir -p "$(dirname "$stamp")"; echo "$last" > "$stamp"
+    echo "$last" > "$stamp"
     # solo si fue hace poco (una caída vieja no se anuncia al encender)
     if [ -n "$(find "$crashes/$last" -maxdepth 0 -mmin -5 2>/dev/null)" ]; then
         ( sleep 6
           r=$(notify-send -a "Quantum" -i quantum-ayuda -A "contar=Contarnos qué pasó" \
               "El escritorio se reinició por un error" "Ya está funcionando. Si nos cuentas qué hacías, lo arreglamos más rápido.")
-          [ "$r" = contar ] && exec quantum-ayuda --caida ) >/dev/null 2>&1 &
+          [ "$r" = contar ] && exec quantum-ayuda --caida ) 9>&- >/dev/null 2>&1 &
     fi
 fi
-exec qs -c quantum "$@"
+
+log() { logger -t quantum-shell-start -- "$*"; }
+
+# wlopm consulta la energía (DPMS puede mantener el modo configurado). Si
+# el compositor no ofrece ese protocolo, consultar las salidas habilitadas.
+sin_salidas() {
+    if salidas=$(timeout 3 wlopm 2>/dev/null); then
+        if [ -z "$salidas" ]; then return 0; fi
+        if printf '%s\n' "$salidas" | awk '$1 != "NOOP-1" && $NF == "on" {hay=1} END {exit !hay}'; then
+            return 1
+        fi
+        if printf '%s\n' "$salidas" | awk '$NF !~ /^(on|off)$/ {exit 1}'; then return 0; fi
+    fi
+    salidas=$(timeout 3 wlr-randr --json 2>/dev/null) || return 1
+    printf '%s\n' "$salidas" | jq -e 'type == "array" and all(.[]; .name == "NOOP-1" or .enabled == false)' >/dev/null 2>&1
+}
+
+avisa_fallo() {
+    titulo="No se pudo iniciar Quantum Shell"
+    mensaje="Guarda tu trabajo y vuelve a iniciar sesión."
+    timeout 5 notify-send -u critical -a Quantum -i dialog-error "$titulo" "$mensaje" && return
+    # Quantum Shell suele ser el servidor de notificaciones. Si cayó, muestra un diálogo por separado.
+    python3 -c 'import sys
+from PyQt6.QtWidgets import QApplication, QMessageBox
+app = QApplication([])
+QMessageBox.critical(None, sys.argv[1], sys.argv[2])' "$titulo" "$mensaje"
+}
+
+reinicios=
+while :; do
+    qs -c quantum "$@" 9>&-
+    code=$?
+    case $code in
+        0|129|130|143) exit $code ;;          # salida normal, cierre de sesión o reinicio pedido
+    esac
+    if sin_salidas; then
+        log "Quickshell terminó con código $code sin salidas activas. Esperando una pantalla."
+        while sin_salidas; do sleep 1; done
+        log "Fin de la espera de pantalla. Se vuelve a iniciar Quickshell."
+    fi
+    read -r uptime resto < /proc/uptime
+    ahora=${uptime%%.*}
+    vigentes=
+    total=0
+    for instante in $reinicios; do
+        if [ "$((ahora - instante))" -lt 120 ]; then
+            vigentes="$vigentes $instante"
+            total=$((total + 1))
+        fi
+    done
+    if [ "$total" -ge 5 ]; then
+        log "Quickshell terminó con código $code. Se alcanzó el límite de reinicios."
+        avisa_fallo 9>&- >/dev/null 2>&1 &
+        exit "$code"
+    fi
+    reinicios="$vigentes $ahora"
+    log "Quickshell terminó con código $code. Reinicio $((total + 1)) de 5."
+    wipe_cache
+    sleep 1
+done
