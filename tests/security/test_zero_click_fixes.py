@@ -150,20 +150,6 @@ class RedosTests(unittest.TestCase):
         self.assertIn("textFormat: Text.PlainText", card)
         self.assertNotIn("onLinkActivated", card)
 
-    def test_genius_song_url_solo_genius(self):
-        import importlib.machinery
-        import importlib.util
-
-        path = ROOT / "packages/quantum-shell/files/aurora/genius-lyrics.py"
-        loader = importlib.machinery.SourceFileLoader("genius_test", str(path))
-        spec = importlib.util.spec_from_loader("genius_test", loader)
-        mod = importlib.util.module_from_spec(spec)
-        loader.exec_module(mod)
-        self.assertEqual(mod._song_url("/Lyrics"), "https://genius.com/Lyrics")
-        for bad in ("@evil.com/x", "//evil.com/x", "https://evil.com/x", "/a\\b",
-                    "/x\x00y", "relative", None, ""):
-            self.assertEqual(mod._song_url(bad), "", repr(bad))
-
     def test_lyrics_y_apk_acotados(self):
         mac = (ROOT / "packages/quantum-shell/files/aurora/MacWidgets.qml").read_text(encoding="utf-8")
         self.assertIn("slice(0, 600000)", mac)
@@ -303,9 +289,9 @@ class PendientesTests(unittest.TestCase):
         self.assertIn("(?!.*\\.\\.)", e)
         self.assertIn("readonly property var syms: root.safeStockSymbols", e)
         m = (ROOT / "packages/quantum-shell/files/aurora/MacWidgets.qml").read_text(encoding="utf-8")
-        self.assertNotIn("MacShell/genius-lyrics.py", m)
-        self.assertIn('Qt.resolvedUrl("genius-lyrics.py")', m)
-        self.assertIn('python3 \\"$5\\"', m)
+        # las letras salen solo de LRCLIB: no se ejecuta ningún script aparte
+        self.assertNotIn("genius", m.lower())
+        self.assertFalse((ROOT / "packages/quantum-shell/files/aurora/genius-lyrics.py").exists())
 
     def test_aurora_texto_plano_notificaciones_mpris_y_lyrics(self):
         aurora = ROOT / "packages/quantum-shell/files/aurora"
