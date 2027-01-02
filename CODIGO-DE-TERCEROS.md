@@ -4,7 +4,7 @@ Este archivo reúne las partes de este repositorio que vienen de otros proyectos
 
 - **Revisado:** commit `a1019b0967` de esta rama, el 1 de enero de 2027.
 - **Cómo:** se comparó línea por línea con el código público de cada proyecto, sin contar espacios ni líneas muy cortas. Los números de línea son de ese commit.
-- **Después de la revisión:** se quitaron el fondo `beako.jpg` y los logos de ejemplo, y se agregaron las licencias que faltaban.
+- **Después de la revisión:** se quitaron el fondo `beako.jpg`, los logos de ejemplo, las portadas de juegos y el buscador de letras de Genius. También se agregaron las licencias que faltaban y se fechó el código que coincide con AnuraOS.
 - **No cubre** los programas que se instalan como paquetes de Arch, CachyOS o Flathub: cada uno trae su licencia.
 
 ## Resumen
@@ -22,14 +22,14 @@ Este archivo reúne las partes de este repositorio que vienen de otros proyectos
 | [Programa para Windows](#7-pasar-a-quantumexe) | Librerías de Rust | MIT, Apache-2.0 y otras | Avisos incluidos |
 | [Fuentes](#8-fuentes) | Open Runde, Inter, Material Symbols | OFL-1.1 y Apache-2.0 | Licencias incluidas |
 | [Imágenes](#9-imágenes) | Varios autores | Sin licencia indicada | **Por aclarar** |
-| [Coincidencias con AnuraOS](#10-coincidencias-con-anuraos) | Origen común, falta saber la dirección | GPL-3.0-or-later en los dos | Crédito incluido, **dirección por aclarar** |
+| [Coincidencias con AnuraOS](#10-coincidencias-con-anuraos) | **Quantum**; AnuraOS lo adaptó | GPL-3.0-or-later en los dos | No es código de terceros |
 
 ## 1. Aurora (MacShell)
 
 - **Origen:** [github.com/0-ss/MacShell](https://github.com/0-ss/MacShell), comparado con el commit `a4144b3db2`
 - **Autoría:** Rickky (0-ss), con vSuol como colaborador. Adaptado a Quantum por Interactive proyects.
 - **Licencia:** MIT, en [`packages/quantum-shell/files/aurora/LICENSE`](packages/quantum-shell/files/aurora/LICENSE)
-- **Cuánto coincide:** 24.306 de 24.755 líneas de código (98 %). 80 de los 101 archivos son idénticos.
+- **Cuánto coincide:** 24.306 de 24.755 líneas de código (98 %). 80 de los 101 archivos son idénticos. Después se quitó `genius-lyrics.py`.
 - **Datos de emojis:** `EmojiData.js` sale de [gemoji](https://github.com/github/gemoji), de GitHub (MIT).
 
 <details>
@@ -127,7 +127,6 @@ Este archivo reúne las partes de este repositorio que vienen de otros proyectos
 | [`genie.frag.qsb`](packages/quantum-shell/files/aurora/genie.frag.qsb) | `MacShell/genie.frag.qsb` | Idéntico |
 | [`genie.vert`](packages/quantum-shell/files/aurora/genie.vert) | `MacShell/genie.vert` | Idéntico |
 | [`genie.vert.qsb`](packages/quantum-shell/files/aurora/genie.vert.qsb) | `MacShell/genie.vert.qsb` | Idéntico |
-| [`genius-lyrics.py`](packages/quantum-shell/files/aurora/genius-lyrics.py) | `MacShell/genius-lyrics.py` | 117 de 134 (87 %) |
 | [`lang/es.js`](packages/quantum-shell/files/aurora/lang/es.js) | `MacShell/lang/es.js` | 657 de 730 (90 %) |
 | [`lang/ru.js`](packages/quantum-shell/files/aurora/lang/ru.js) | `MacShell/lang/ru.js` | 638 de 646 (98 %) |
 | [`liquidglass-fixed.frag.qsb`](packages/quantum-shell/files/aurora/liquidglass-fixed.frag.qsb) | `MacShell/liquidglass-fixed.frag.qsb` | Idéntico |
@@ -254,22 +253,34 @@ La OFL pide que el aviso y la licencia acompañen a la fuente. Inter los mencion
 |---|---|---|
 | Fondo `beako.jpg`, de `quantum-branding` | Dibujo de **ryota (ry_o_ta)**, Pixiv 59187847 (2016, ya no disponible). Recortado y ampliado | **Retirado.** Lo reemplaza «Biblioteca», hecho por Quantum |
 | Foto de usuario por defecto (`beako.png`, en `quantum-branding` de la ISO 3.0) | Dibujo de **kanmimi (かんみみ)**, [Pixiv 56833463](https://www.pixiv.net/artworks/56833463) (2016) | No está en este repositorio. **Falta cambiarla en la próxima ISO** |
-| 10 de las 18 imágenes de `packages/quantum-calamares-config/files/branding/quantum/games/` | Portadas oficiales de Steam: CS2, Dota 2, TF2, Overwatch, Marvel Rivals, Warframe, eFootball, Brawlhalla, Stumble Guys y Master Duel | De sus empresas. Sin aviso |
-| Las otras 8 de esa carpeta | Hechas con capturas e íconos de Flathub | De cada proyecto. Sin aviso |
-| `packages/quantum-foton/files/catalog/art/` | Steam y Flathub, con [`make-art.py`](packages/quantum-foton/files/catalog/make-art.py) | Igual que las anteriores |
+| `packages/quantum-calamares-config/files/branding/quantum/games/` y `packages/quantum-foton/files/catalog/art/` | Dibujos propios, hechos con [`make-art.py`](packages/quantum-foton/files/catalog/make-art.py): degradado, órbitas, un ícono de Material Symbols y el nombre del juego | Reemplazan a las portadas de Steam y a las capturas de Flathub |
 | Íconos de apps en `quantum-calamares-config` y `quantum-center` | Logos de cada app | Marcas de sus dueños |
 
 Los dos dibujos son de Beatrice, personaje de *Re:Zero*, obra publicada por KADOKAWA. No tenían crédito ni permiso a la vista. Siguen en el historial de Git y en las ISO ya publicadas.
 
 ## 10. Coincidencias con AnuraOS
 
-[AnuraOS](https://web.anuraos.workers.dev) es otra distro basada en Arch y CachyOS, con licencia GPL-3.0-or-later. Al comparar su código con el de este repositorio aparecen partes que coinciden. Las rutas y líneas de AnuraOS son de la copia revisada el 1 de enero de 2027.
+[AnuraOS](https://web.anuraos.workers.dev) es otra distro basada en Arch y CachyOS, con licencia GPL-3.0-or-later. Antes se llamaba RanitaxOS. Al comparar su código con el de este repositorio aparecen partes que coinciden. Las rutas y líneas de AnuraOS son de la copia revisada el 1 de enero de 2027.
 
-> **Qué está comprobado.** Las coincidencias fuertes incluyen funciones, mensajes y comentarios casi iguales. Son demasiado específicas para ser casualidad: esas partes tienen un origen común.
+> **De dónde viene.** Estas partes pasaron de Quantum a AnuraOS. Su primera versión, que se llamaba RanitaxOS, lo decía en su propio `CREDITOS.md`: «La interfaz de RanitaxOS es una copia adaptada de Quantum Shell», con el commit [`e59154a`](https://github.com/QuantumLinux-arch/quantum-linux/commit/e59154a). También nombraba la pantalla «Tus apps», su módulo de instalación y los perfiles. Está en la ISO [`ranitaxos-2026.12.09-v1.1`](https://sourceforge.net/projects/ranitaxos/files/), en `/usr/share/doc/ranitax-interfaz/`.
 >
-> **Qué no se sabe.** La comparación no dice en qué dirección pasó el código: de AnuraOS a Quantum, de Quantum a AnuraOS, o a los dos desde una misma fuente. Para eso hace falta el historial de ambos proyectos.
->
-> **Licencia.** Los dos proyectos usan GPL-3.0-or-later, que permite compartir código si se conservan los avisos de autor, se indican los cambios y se publica el código fuente. AnuraOS figura en [`CREDITOS.md`](CREDITOS.md#anuraos).
+> **Licencia.** Quantum usa GPL-3.0-or-later, que permite hacerlo si se conservan los avisos y se indican los cambios. RanitaxOS daba el crédito. El 1 de enero de 2027, el repositorio de AnuraOS todavía tenía estas partes, pero no mencionaba a Quantum.
+
+Las fechas coinciden con eso. Todo aparece en Quantum entre tres y siete semanas antes:
+
+| Parte | En Quantum | En AnuraOS |
+|---|---|---|
+| Módulo que instala las apps | 30 oct 2026, [`461921e`](https://github.com/QuantumLinux-arch/quantum-linux/commit/461921e) | 21 dic 2026, [`ecfb1a2`](https://github.com/riiisitass/AnuraOS/commit/ecfb1a2) |
+| Pantalla para elegir apps y sus descripciones | 30 oct 2026, [`37e9a85`](https://github.com/QuantumLinux-arch/quantum-linux/commit/37e9a85) y [`8bd4910`](https://github.com/QuantumLinux-arch/quantum-linux/commit/8bd4910) | 12 dic 2026, [`62c23fb`](https://github.com/riiisitass/AnuraOS/commit/62c23fb) |
+| Estilos de sonido | 31 oct 2026, [`efb32cc`](https://github.com/QuantumLinux-arch/quantum-linux/commit/efb32cc) | 12 dic 2026, [`345e266`](https://github.com/riiisitass/AnuraOS/commit/345e266) |
+| Perfiles de uso | 13 nov 2026, paquete `quantum-shell-1.0.0-71` | 12 dic 2026, [`345e266`](https://github.com/riiisitass/AnuraOS/commit/345e266) |
+| Procesador, memoria y red | 30 oct 2026, [`37e9a85`](https://github.com/QuantumLinux-arch/quantum-linux/commit/37e9a85) | 12 dic 2026, [`a1ff778`](https://github.com/riiisitass/AnuraOS/commit/a1ff778) y siguientes |
+| Íconos del escritorio | 7 y 19 nov 2026, paquetes `quantum-shell` 51 y 84 | 15 dic 2026 |
+| Diseños de ventanas | 1 nov 2026, [`93089c5`](https://github.com/QuantumLinux-arch/quantum-linux/commit/93089c5) | 22 dic 2026, [`01eb04e`](https://github.com/riiisitass/AnuraOS/commit/01eb04e) |
+
+De las 151 líneas de los bloques, 150 se pudieron fechar: **las 150 aparecen antes en Quantum**. La primera pantalla de apps de AnuraOS tiene 149 de sus 236 líneas iguales a la versión de Quantum del 30 de octubre, y 95 iguales a las de diciembre.
+
+Las fechas de Quantum son las que puso GitHub al recibir cada commit o paquete de [`quantum-repo`](https://github.com/QuantumLinux-arch/quantum-repo/releases). Las de AnuraOS son las de sus propios commits, que son anteriores a su publicación en GitHub el 20 de diciembre de 2026. Todas están en hora UTC.
 
 | Parte | Nivel | Qué coincide |
 |---|---|---|
@@ -676,11 +687,10 @@ Estos archivos del modo en vivo se llaman igual en los dos. Quantum los borra en
 
 - [x] **Fondo `beako.jpg`:** retirado.
 - [ ] **Foto de usuario por defecto:** cambiarla en la próxima ISO.
-- [ ] **Juegos:** agregar un aviso de a quién pertenecen las portadas.
+- [x] **Juegos:** reemplazar las portadas por dibujos propios.
 - [x] **Fuentes:** instalar la licencia de Open Runde con `quantum-shell`.
 - [x] **Programa para Windows:** incluir los avisos de sus librerías.
-- [x] **AnuraOS:** agregar el crédito.
-- [ ] **AnuraOS:** aclarar la dirección con el historial de los dos proyectos.
+- [x] **AnuraOS:** aclarar el origen: viene de Quantum.
 
 ## 12. Límites de esta revisión
 

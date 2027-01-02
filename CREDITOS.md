@@ -18,19 +18,6 @@ El detalle de qué archivos son, cuánto coinciden y los textos de las licencias
 | **Colaboradores de [shim](https://github.com/rhboot/shim)** y **Fedora** | Arranque seguro ya firmado | `quantum-secureboot` | BSD-2-Clause |
 | **GitHub** | Datos de emojis de [gemoji](https://github.com/github/gemoji) | Estilo Aurora | MIT |
 
-## AnuraOS
-
-**Equipo de [AnuraOS](https://web.anuraos.workers.dev)** (GPL-3.0-or-later).
-
-Hay código de Quantum que coincide con el de AnuraOS en estas partes:
-
-- el módulo que instala las apps y la pantalla para elegirlas;
-- los estilos de sonido y los perfiles de uso;
-- el medidor de procesador y memoria, y el estado de la red;
-- los íconos del escritorio y los diseños de ventanas.
-
-Coinciden funciones, mensajes y comentarios, así que no es casualidad: esas partes tienen un origen común. **Lo que falta saber es la dirección**, es decir, cuál de los dos lo escribió primero o si ambos partieron de una misma fuente. El crédito queda puesto mientras se aclara. El código está en la [sección 10](CODIGO-DE-TERCEROS.md#10-coincidencias-con-anuraos) del otro archivo.
-
 ## Inspiración
 
 Estos proyectos inspiraron estilos de Quantum. En la comparación no apareció código copiado de ellos.
@@ -57,7 +44,7 @@ Beatrice es un personaje de *Re:Zero*, de **Tappei Nagatsuki**, publicado por **
 |---|---|---|
 | **Laurids Kern** | [Open Runde](https://github.com/lauridskern/open-runde), derivada de Inter | OFL-1.1 |
 | **The Inter Project Authors** | [Inter](https://github.com/rsms/inter) | OFL-1.1 |
-| **Google** | [Material Symbols](https://github.com/google/material-design-icons) | Apache-2.0 |
+| **Google** | [Material Symbols](https://github.com/google/material-design-icons), también en los dibujos de los juegos | Apache-2.0 |
 
 ## Temas de íconos
 
@@ -101,7 +88,7 @@ Estas librerías usan otras a su vez. La lista completa, con sus licencias, est�
 
 ## Juegos
 
-Las portadas, capturas, nombres y logos pertenecen a sus dueños. Quantum los muestra para identificar cada juego. Que aparezcan aquí no significa que sus dueños apoyen el proyecto.
+Los nombres de los juegos pertenecen a sus dueños. Quantum los usa solo para identificarlos, con dibujos propios en lugar de sus portadas. La tienda Fotón muestra las portadas de Steam directamente desde Steam. Que aparezcan aquí no significa que sus dueños apoyen el proyecto.
 
 <details>
 <summary>Juegos de Steam (21)</summary>
